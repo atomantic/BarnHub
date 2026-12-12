@@ -17,6 +17,7 @@ struct InvoiceHistoryView: View {
     }
 
     var body: some View {
+        let invoices = self.invoices
         Group {
             if invoices.isEmpty {
                 EmptyStateView(
@@ -51,7 +52,7 @@ struct InvoiceHistoryView: View {
                     // only selects the row, so the invoice never opened there.
                     .foregroundStyle(.primary)
                 }
-                .onDelete(perform: deleteInvoices)
+                .onDelete { deleteInvoices(invoices, at: $0) }
                 }
             }
         }
@@ -62,7 +63,10 @@ struct InvoiceHistoryView: View {
     }
 
     private func reshareInvoice(_ invoice: Invoice) {
-        guard let data = invoice.pdfData else { return }
+        guard let data = invoice.pdfData else {
+            toast.show(appLocalized("This file is still downloading from iCloud. Try again in a moment.", comment: "Toast when a synced document's file hasn't arrived yet"), isError: true)
+            return
+        }
         let fileName = Invoice.fileName(clientName: client?.fullName ?? "Client", startDate: invoice.startDate, endDate: invoice.endDate)
         let tempURL: URL
         do {
@@ -75,7 +79,7 @@ struct InvoiceHistoryView: View {
         sharedPDF = SharedFile(url: tempURL)
     }
 
-    private func deleteInvoices(at offsets: IndexSet) {
+    private func deleteInvoices(_ invoices: [Invoice], at offsets: IndexSet) {
         for index in offsets {
             let invoice = invoices[index]
             BarnHubLogger.info("Deleting invoice createdAt=\(invoice.createdAt.shortFormatted)")

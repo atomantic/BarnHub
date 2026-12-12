@@ -48,10 +48,9 @@ struct ContentView: View {
             if !hasCompletedFirstLaunch && StorageMode.current != .inMemoryFallback {
                 showFirstLaunchSheet = true
             }
-            // Sample data must never schedule reminders or cancel real ones: the
-            // Debug build shares BarnHub's bundle ID, and so its notifications.
-            // Without attach, later sync requests have no context and do nothing.
-            if StorageMode.current != .inMemorySeed && StorageMode.current != .persistentTest {
+            // Neither sample data nor an empty fallback after a store failure
+            // should replace the persistent store's pending notifications.
+            if StorageMode.current == .cloudKit {
                 notificationService.attach(to: modelContext)
                 notificationService.requestSync(delay: .zero)
             }
@@ -61,7 +60,10 @@ struct ContentView: View {
             routeNotificationTap()
         }
         .onChange(of: scenePhase) {
-            if scenePhase == .active { notificationService.requestSync() }
+            if scenePhase == .active {
+                syncMonitor.updateAccountAvailability()
+                notificationService.requestSync()
+            }
         }
         .onChange(of: notificationDelegate.pendingDeepLink) { routeNotificationTap() }
         .onOpenURL { url in

@@ -308,6 +308,15 @@ final class DataImportServiceTests: XCTestCase {
         XCTAssertEqual(txns.map(\.type), [.expense, .expense])
     }
 
+    func test_importTransactions_rejectsOverflowAndStillImportsValidRows() throws {
+        let csv = "Amount,Memo\n1e999,infinite\n-1e30,too large\n123456789123456789,cents overflow\n25,valid"
+        let result = try DataImportService.importTransactions(from: csv, context: context, options: losAngeles)
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(result.skipReasons[.invalidAmount], 3)
+        XCTAssertEqual(DataImportService.centsKey(12.345), "1235")
+        XCTAssertEqual(DataImportService.centsKey(.infinity), "inf")
+    }
+
     func test_importTransactions_malformedRows_reportedWithReasons() throws {
         let csv = """
         Date,Type,Amount,Memo

@@ -127,6 +127,16 @@ struct InvoiceGeneratorView: View {
             }.value
             let (pdfData, written) = result
 
+            guard case .success(let tempURL) = written else {
+                toast.show(appLocalized("Failed to save invoice"), isError: true)
+                return
+            }
+            // Rendering can outlive the client if a CloudKit deletion arrives.
+            guard let owner = self.client else {
+                ShareTempFiles.discardShareFolder(tempURL.deletingLastPathComponent())
+                toast.show(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true)
+                return
+            }
             let invoice = Invoice(
                 startDate: start,
                 endDate: end,
@@ -134,18 +144,18 @@ struct InvoiceGeneratorView: View {
                 createdAt: .now,
                 pdfData: pdfData
             )
-            invoice.client = client
             modelContext.insert(invoice)
+            invoice.client = owner
+            guard modelContext.saveWithLogging() else {
+                modelContext.delete(invoice)
+                ShareTempFiles.discardShareFolder(tempURL.deletingLastPathComponent())
+                toast.show(appLocalized("Failed to save invoice"), isError: true)
+                return
+            }
 
             BarnHubLogger.success("Invoice generated transactions=\(lineItemCount) excluded=\(excludedCount)")
 
-            switch written {
-            case .success(let tempURL):
-                sharedPDF = SharedFile(url: tempURL)
-            case .failure(let error):
-                BarnHubLogger.error("Failed to write invoice PDF error=\(error.localizedDescription)")
-                toast.show(appLocalized("Failed to save invoice"), isError: true)
-            }
+            sharedPDF = SharedFile(url: tempURL)
         }
     }
 }

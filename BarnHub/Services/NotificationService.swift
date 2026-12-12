@@ -87,15 +87,14 @@ enum NotificationPlanner {
     static let summaryIdentifier = "morning-summary"
 
     /// - Parameters:
-    ///   - lateIdentifiersAlreadyScheduled: "fire soon" requests already handed
-    ///     to the system today. Once delivered (no longer pending) they are not
-    ///     planned again, or every app activation would repeat them.
+    ///   - scheduledIdentifiers: regular and "fire soon" requests already
+    ///     handed to the system. Don't repeat a delivered alert on activation.
     ///   - pendingIdentifiers: identifiers currently pending.
     static func plan(
         items: [NotificationDueItem],
         now: Date,
         calendar: Calendar = .current,
-        lateIdentifiersAlreadyScheduled: Set<String> = [],
+        scheduledIdentifiers: Set<String> = [],
         pendingIdentifiers: Set<String> = []
     ) -> NotificationPlan {
         let today = calendar.startOfDay(for: now)
@@ -118,8 +117,18 @@ enum NotificationPlanner {
             } else {
                 // Due today but 8:00 has passed (e.g. added this afternoon):
                 // notify once, shortly, instead of dropping it.
-                let identifier = "\(item.key)-\(stamp)-late"
-                if lateIdentifiersAlreadyScheduled.contains(identifier),
+                let regular = "\(item.key)-\(stamp)"
+                if pendingIdentifiers.contains(regular) {
+                    // At the delivery boundary leave the original request alone.
+                    planned.append(PlannedNotification(
+                        identifier: regular, title: item.title, body: item.body, deepLink: item.deepLink,
+                        fireDate: fireDate, trigger: .at(fireDate)
+                    ))
+                    continue
+                }
+                guard !scheduledIdentifiers.contains(regular) else { continue }
+                let identifier = "\(regular)-late"
+                if scheduledIdentifiers.contains(identifier),
                    !pendingIdentifiers.contains(identifier) {
                     continue
                 }
@@ -216,7 +225,7 @@ final class NotificationService {
     @ObservationIgnored private var queuedSync: (context: ModelContext, revision: Int)?
     @ObservationIgnored private var revision = 0
 
-    private static let lateIdentifiersKey = "net.shadowpuppet.BarnBook.notifications.lateIdentifiers"
+    private static let scheduledIdentifiersKey = "net.shadowpuppet.BarnBook.notifications.lateIdentifiers"
 
     init(
         center: NotificationCenterScheduling = UNUserNotificationCenter.current(),
@@ -256,13 +265,13 @@ final class NotificationService {
     /// Removes every pending and delivered BarnHub notification, after Delete All
     /// Data. The save hook's sync would drop pending requests for deleted records
     /// too, but only when authorized and attached; this also clears delivered
-    /// ones and the morning summary. Static so the Mac Settings window, which has
-    /// no NotificationService in its environment, can call it.
+    /// ones and the morning summary.
     static func cancelAllNotifications() {
+        guard StorageMode.current == .cloudKit else { return }
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
-        UserDefaults.standard.removeObject(forKey: lateIdentifiersKey)
+        UserDefaults.standard.removeObject(forKey: scheduledIdentifiersKey)
         BarnHubLogger.info("Cancelled all notifications")
     }
 
@@ -358,12 +367,12 @@ final class NotificationService {
             pending.map { ($0.identifier, $0.content.userInfo["fingerprint"] as? String) },
             uniquingKeysWith: { first, _ in first }
         )
-        var lateIdentifiers = storedLateIdentifiers(today: currentDate)
+        var scheduled = Set(defaults.stringArray(forKey: Self.scheduledIdentifiersKey) ?? [])
         let plan = NotificationPlanner.plan(
             items: items,
             now: currentDate,
             calendar: calendar,
-            lateIdentifiersAlreadyScheduled: lateIdentifiers,
+            scheduledIdentifiers: scheduled,
             pendingIdentifiers: Set(pendingFingerprints.keys)
         )
         let wanted = Dictionary(plan.all.map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first })
@@ -376,12 +385,23 @@ final class NotificationService {
             center.removePendingNotificationRequests(withIdentifiers: stale)
         }
 
+        // Keep today's delivery history across relaunches plus future requests
+        // still in the plan. Drop cancelled future requests so they can be re-added.
+        let stamp = NotificationPlanner.dayStamp(currentDate, calendar: calendar)
+        let pastItemHour = calendar.component(.hour, from: currentDate) >= NotificationPlanner.itemHour
+        scheduled = scheduled.filter {
+            (!includeReminders && $0.hasPrefix("reminder-")) ||
+            (pastItemHour && $0.hasSuffix("-\(stamp)")) || $0.hasSuffix("-\(stamp)-late")
+        }
+        for item in plan.items where pendingFingerprints[item.identifier] == item.fingerprint {
+            scheduled.insert(item.identifier)
+        }
         // An add can suspend while a save arrives. Record successfully-added
-        // late requests even then, and let the replacement pass reconcile them.
+        // requests even then, and let the replacement pass reconcile them.
         defer {
-            let stored = defaults.stringArray(forKey: Self.lateIdentifiersKey) ?? []
-            if Set(stored) != lateIdentifiers {
-                defaults.set(lateIdentifiers.sorted(), forKey: Self.lateIdentifiersKey)
+            let stored = defaults.stringArray(forKey: Self.scheduledIdentifiersKey) ?? []
+            if Set(stored) != scheduled {
+                defaults.set(scheduled.sorted(), forKey: Self.scheduledIdentifiersKey)
             }
         }
         var added = 0
@@ -390,7 +410,7 @@ final class NotificationService {
             do {
                 try await center.add(makeRequest(planned))
                 added += 1
-                if planned.trigger == .soon { lateIdentifiers.insert(planned.identifier) }
+                if planned.identifier != NotificationPlanner.summaryIdentifier { scheduled.insert(planned.identifier) }
             } catch {
                 BarnHubLogger.error("Failed to schedule notification id=\(planned.identifier): \(error.localizedDescription)")
             }
@@ -410,13 +430,6 @@ final class NotificationService {
             BarnHubLogger.error("Reminder reconciliation failed: \(error.localizedDescription)")
             return false
         }
-    }
-
-    /// Late identifiers scheduled today (older days are dropped).
-    private func storedLateIdentifiers(today: Date) -> Set<String> {
-        let suffix = "-\(NotificationPlanner.dayStamp(today, calendar: calendar))-late"
-        let stored = defaults.stringArray(forKey: Self.lateIdentifiersKey) ?? []
-        return Set(stored.filter { $0.hasSuffix(suffix) })
     }
 
     private func makeRequest(_ planned: PlannedNotification) -> UNNotificationRequest {

@@ -1,8 +1,10 @@
 import SwiftUI
+import SwiftData
 
 @Observable
 final class ToastState {
     var isPresented = false
+    private(set) var isClosing = false
     var message = ""
     var isError = false
 
@@ -27,6 +29,8 @@ final class ToastState {
     /// which left Save needing Cancel. Elsewhere (a pushed form) it calls `fallback`.
     @MainActor
     func closeAfterToast(fallback: @escaping @MainActor () -> Void) {
+        guard !isClosing else { return }
+        isClosing = true
         Task {
             do {
                 try await Task.sleep(for: .seconds(0.5))
@@ -74,6 +78,7 @@ struct ToastStateModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .disabled(state.isClosing)
             .onAppear { state.closeFormSheet = closeFormSheet }
             .overlay(alignment: .top) {
                 if state.isPresented {
@@ -89,5 +94,29 @@ struct ToastStateModifier: ViewModifier {
                 try? await Task.sleep(for: .seconds(2))
                 if state.isPresented { state.isPresented = false }
             }
+    }
+}
+
+extension ModelContext {
+    /// A form applies its draft synchronously between prepare and save. Flush
+    /// earlier edits first so a failed save can roll back just this attempt.
+    @MainActor
+    func prepareForEdit(reportingTo toast: ToastState) -> Bool {
+        guard !toast.isClosing else { return false }
+        guard !hasChanges || saveWithLogging() else {
+            toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
+            return false
+        }
+        return true
+    }
+
+    @MainActor
+    func saveEdit(reportingTo toast: ToastState) -> Bool {
+        guard saveWithLogging() else {
+            rollback()
+            toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
+            return false
+        }
+        return true
     }
 }

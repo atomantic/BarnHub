@@ -174,7 +174,7 @@ private struct HomeDashboard: View {
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
             dataVersion &+= 1
         }
-        .onChange(of: syncMonitor.lastSuccessfulSync) { dataVersion &+= 1 }
+        .onChange(of: syncMonitor.importVersion) { dataVersion &+= 1 }
     }
 
     private var headerSection: some View {

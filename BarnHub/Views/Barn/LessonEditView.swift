@@ -108,6 +108,7 @@ struct LessonEditView: View {
     }
 
     private func save() {
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         // Never insert a replacement for a record deleted while the form was open.
         guard !wasDeletedElsewhere else {
             toast.showAndDismiss(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true, dismiss: dismiss)
@@ -142,7 +143,7 @@ struct LessonEditView: View {
             lesson.client = nil
         }
 
-        modelContext.saveWithLogging()
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
         toast.showAndDismiss(isNew ? appLocalized("Lesson added") : appLocalized("Lesson updated"), dismiss: dismiss)
     }
 }

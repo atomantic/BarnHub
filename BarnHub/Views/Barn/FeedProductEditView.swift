@@ -11,10 +11,9 @@ struct FeedProductEditView: View {
     @State private var brand = ""
     @State private var notes = ""
     @State private var defaultUnit: FeedUnit = .scoops
-    @State private var photoData: Data?
-    @State private var thumbnailData: Data?
+    @State private var photo = PhotoDraft()
+    @State private var didLoad = false
     @State private var selectedPhoto: PhotosPickerItem?
-    @State private var photoLoadTask: Task<Void, Never>?
     @State private var showCamera = false
     @State private var toast = ToastState()
 
@@ -24,11 +23,12 @@ struct FeedProductEditView: View {
     private var wasDeletedElsewhere: Bool { modelContext.isDeletedRecord(productID, as: FeedProduct.self) }
 
     var body: some View {
+        let hasPhoto = photo.data != nil
         Form {
             Section {
                 VStack(spacing: 12) {
-                    if photoData != nil {
-                        CachedPhotoView(data: photoData, maxPixelSize: 360) { image in
+                    if hasPhoto {
+                        CachedPhotoView(data: photo.data, maxPixelSize: 360) { image in
                             image
                                 .resizable()
                                 .scaledToFill()
@@ -47,7 +47,7 @@ struct FeedProductEditView: View {
 
                     HStack(spacing: 16) {
                         PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                            Label(photoData == nil ? "Add Photo" : "Change Photo", systemImage: "photo")
+                            Label(hasPhoto ? "Change Photo" : "Add Photo", systemImage: "photo")
                                 .font(.subheadline)
                         }
 
@@ -60,11 +60,10 @@ struct FeedProductEditView: View {
                         }
                         #endif
 
-                        if photoData != nil {
+                        if hasPhoto {
                             Button(role: .destructive) {
                                 withAnimation {
-                                    photoData = nil
-                                    thumbnailData = nil
+                                    photo.remove()
                                     selectedPhoto = nil
                                 }
                             } label: {
@@ -103,7 +102,7 @@ struct FeedProductEditView: View {
             // reachable and sits next to Cancel when the form opens as a sheet.
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(photo.isLoading || selectedPhoto != nil || name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .inlineNavTitle()
@@ -112,56 +111,41 @@ struct FeedProductEditView: View {
         .task { loadExisting() }
         .onChange(of: selectedPhoto) { _, newItem in
             guard let newItem else { return }
-            photoLoadTask?.cancel()
-            photoLoadTask = Task {
-                do {
-                    guard let data = try await newItem.loadTransferable(type: Data.self) else { return }
-                    let processed = await ImageProcessing.processPhoto(from: data)
-                    guard !Task.isCancelled else { return }
-                    apply(processed)
-                    selectedPhoto = nil
-                } catch is CancellationError {
-                    // cancelled
-                } catch {
-                    toast.show(appLocalized("Failed to load photo"), isError: true)
-                }
+            selectedPhoto = nil
+            photo.replace {
+                guard let data = try? await newItem.loadTransferable(type: Data.self), !Task.isCancelled else { return nil }
+                return await ImageProcessing.processPhoto(from: data)
+            } onFailure: {
+                toast.show(appLocalized("Failed to load photo", comment: "Photo loading error"), isError: true)
             }
         }
         #if os(iOS)
         .fullScreenCover(isPresented: $showCamera) {
             CameraView { capture in
-                photoLoadTask?.cancel()
-                photoLoadTask = Task {
-                    let processed = await ImageProcessing.processPhoto(from: capture.image, orientation: capture.orientation)
-                    guard !Task.isCancelled else { return }
-                    apply(processed)
+                photo.replace {
+                    await ImageProcessing.processPhoto(from: capture.image, orientation: capture.orientation)
+                } onFailure: {
+                    toast.show(appLocalized("Failed to load photo", comment: "Photo loading error"), isError: true)
                 }
             }
         }
         #endif
-        .onDisappear { photoLoadTask?.cancel() }
-    }
-
-    private func apply(_ processed: ImageProcessing.ProcessedPhoto?) {
-        guard let processed else {
-            toast.show(appLocalized("Failed to load photo"), isError: true)
-            return
-        }
-        photoData = processed.photo
-        thumbnailData = processed.thumbnail
+        .onDisappear { photo.cancel() }
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
+        didLoad = true
         guard let product = existingProduct else { return }
         name = product.name
         brand = product.brand
         notes = product.notes
         defaultUnit = product.defaultUnit
-        photoData = product.photoData
-        thumbnailData = product.thumbnailData
+        photo.load(product.photoData)
     }
 
     private func save() {
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         // Never insert a replacement for a record deleted while the form was open.
         guard !wasDeletedElsewhere else {
             toast.showAndDismiss(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true, dismiss: dismiss)
@@ -175,23 +159,21 @@ struct FeedProductEditView: View {
             product.brand = brand
             product.notes = notes
             product.defaultUnit = defaultUnit
-            product.photoData = photoData
-            product.thumbnailData = thumbnailData
-            BarnHubLogger.info("Updating feed product name=\(trimmedName)")
+            photo.apply(to: product)
+            BarnHubLogger.info("Updating feed product")
         } else {
             let product = FeedProduct(
                 name: trimmedName,
                 brand: brand,
                 notes: notes,
-                defaultUnit: defaultUnit,
-                photoData: photoData
+                defaultUnit: defaultUnit
             )
-            product.thumbnailData = thumbnailData
+            photo.apply(to: product)
             modelContext.insert(product)
-            BarnHubLogger.info("Creating feed product name=\(trimmedName)")
+            BarnHubLogger.info("Creating feed product")
         }
 
-        modelContext.saveWithLogging()
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
         toast.showAndDismiss(
             isNew ? appLocalized("Product added") : appLocalized("Product updated"),
             dismiss: dismiss

@@ -2,13 +2,16 @@ import Foundation
 import SwiftData
 
 extension ModelContext {
-    func saveWithLogging() {
+    @discardableResult
+    func saveWithLogging() -> Bool {
         do {
             try save()
             BarnHubLogger.success("ModelContext saved")
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: self)
+            return true
         } catch {
             BarnHubLogger.error("ModelContext save failed error=\(error.localizedDescription)")
+            return false
         }
     }
 
@@ -273,7 +276,7 @@ extension RecordRemoval {
         for transaction in client.transactions ?? [] { transaction.client = nil }
         for lesson in client.lessons ?? [] { lesson.client = nil }
         // Save the unlinks before deleting, so the delete can't cascade to them.
-        context.saveWithLogging()
+        guard context.saveWithLogging() else { return }
         for invoice in client.invoices ?? [] { context.delete(invoice) }
         for document in client.documents ?? [] { context.delete(document) }
         context.deleteWithLogging(client)
@@ -291,7 +294,7 @@ extension RecordRemoval {
     static func delete(_ horse: Horse, in context: ModelContext) {
         for lesson in horse.lessons ?? [] { lesson.horse = nil }
         // Save the unlink before deleting, so the delete can't cascade to them.
-        context.saveWithLogging()
+        guard context.saveWithLogging() else { return }
         context.deleteWithLogging(horse)
     }
 }

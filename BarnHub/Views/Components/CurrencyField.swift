@@ -72,7 +72,8 @@ struct CurrencyField: View {
             }
         }
         let digits = integerPart.filter(isDigit)
-        guard let number = Double("\(digits.isEmpty ? "0" : digits).\(fractionPart.isEmpty ? "0" : fractionPart)") else { return nil }
+        guard let number = Double("\(digits.isEmpty ? "0" : digits).\(fractionPart.isEmpty ? "0" : fractionPart)"),
+              Int(exactly: (number * 100).rounded()) != nil else { return nil }
         return isNegative ? -number : number
     }
 }

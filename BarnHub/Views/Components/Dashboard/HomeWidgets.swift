@@ -51,6 +51,10 @@ struct HomeTodayWidget: View {
                 icon = "hammer.fill"
                 color = .orange
                 action = { routerRef.navigate(to: BarnRoute.farrierSchedule, tab: .schedule) }
+            case .dentist:
+                icon = "mouth.fill"
+                color = .purple
+                action = { routerRef.navigate(to: BarnRoute.dentistSchedule, tab: .schedule) }
             case .reminder:
                 icon = "bell.fill"
                 color = .barnGreen

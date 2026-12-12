@@ -276,7 +276,7 @@ struct DataManagementView: View {
 
     private func exportData(_ type: ExportDataType) {
         // The export reads the store from a background context, so flush pending edits first.
-        modelContext.saveWithLogging()
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         let container = modelContext.container
         let options = CSVOptions()
         let title = appLocalized("Exporting…", comment: "CSV export progress title")
@@ -417,7 +417,7 @@ struct DataManagementView: View {
 
     private func performRestore(_ url: URL) {
         // The restore reads through background contexts, so flush pending edits first.
-        modelContext.saveWithLogging()
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         let container = modelContext.container
         let options = CSVOptions()
         csvJob.run(title: appLocalized("Restoring…", comment: "Restore All Data progress title")) { progress, step in
@@ -465,7 +465,7 @@ struct DataManagementView: View {
     /// The deletes already saved cannot be cancelled.
     private func deleteAllData(keepDocuments: Bool) {
         // Pending edits are saved first so they're deleted too, not saved again afterwards.
-        modelContext.saveWithLogging()
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         let container = modelContext.container
         csvJob.run(title: appLocalized("Deleting…", comment: "Delete All Data progress title"), isCancellable: false) { progress, _ in
             let actor = CSVDataActor(modelContainer: container)

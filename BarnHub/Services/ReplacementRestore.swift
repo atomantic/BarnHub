@@ -261,6 +261,8 @@ struct ReplacementRestore: Sendable {
         defer { try? manager.removeItem(at: staging) }
         guard budget >= Self.metadataReserve else { throw Error.budgetExceeded }
         try manifest.verify(in: source, copyingTo: bundle, budget: budget - Self.metadataReserve)
+        let options = CSVOptions(timeZone: manifest.timeZone, locale: manifest.locale)
+        try DataRestoreService.validateReplacement(in: bundle, options: options)
         try data.write(to: bundle.appendingPathComponent(AllDataManifest.fileName), options: .atomic)
         let journal = Journal(version: 1, storeURL: storeURL, retention: try RecordRemoval.retention(in: container, keepDocuments: keepDocuments))
         let journalData = try JSONEncoder().encode(journal)

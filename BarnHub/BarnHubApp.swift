@@ -101,7 +101,7 @@ struct BarnHubApp: App {
                 StorageMode.current = .persistentTest
             } else {
                 config = isSeedMode
-                    ? ModelConfiguration(isStoredInMemoryOnly: true)
+                    ? ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
                     : ModelConfiguration(cloudKitDatabase: .automatic)
             }
             #if DEBUG
@@ -123,7 +123,7 @@ struct BarnHubApp: App {
             do {
                 let fallback = try ModelContainer(
                     for: BarnHubSchema.schema,
-                    configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+                    configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
                 )
                 StorageMode.current = .inMemoryFallback
                 return fallback
@@ -232,6 +232,7 @@ struct BarnHubApp: App {
                 .environment(storeService)
                 .environment(appearanceManager)
                 .environment(syncMonitor)
+                .environment(notificationService)
                 .modelContainer(modelContainer)
         }
         #endif

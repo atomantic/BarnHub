@@ -103,15 +103,14 @@ struct HorseDocumentsView: View {
                         } else {
                             toast.show(appLocalized("Failed to load photo"), isError: true)
                         }
+                    } else if !Task.isCancelled {
+                        toast.show(appLocalized("Failed to load photo", comment: "Photo loading error"), isError: true)
                     }
-                } catch is CancellationError {
-                    return
                 } catch {
-                    await MainActor.run {
-                        toast.show(appLocalized("Failed to load photo"), isError: true)
-                    }
+                    guard !Task.isCancelled else { return }
+                    toast.show(appLocalized("Failed to load photo", comment: "Photo loading error"), isError: true)
                 }
-                await MainActor.run { selectedPhoto = nil }
+                if !Task.isCancelled { selectedPhoto = nil }
             }
         }
         #if os(iOS)
@@ -217,10 +216,11 @@ struct HorseDocumentsView: View {
 
     private func addDocument(title: String, type: DocumentType, data: Data) {
         guard let horse else { return }
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         let doc = HorseDocument(title: title, documentType: type, fileData: data)
         doc.horse = horse
         modelContext.insert(doc)
-        modelContext.saveWithLogging()
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
         toast.show(appLocalized("Document added"))
         BarnHubLogger.success("Horse document added type=\(type.rawValue) documents=\(horse.documents?.count ?? 0)")
     }
