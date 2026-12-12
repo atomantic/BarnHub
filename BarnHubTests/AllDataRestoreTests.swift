@@ -273,7 +273,7 @@ final class AllDataRestoreTests: XCTestCase {
         let due = date(2026, 1, 31)
         let root = Reminder(title: "Deworm", dueDate: due, frequency: .monthly)
         context.insert(root)
-        let next = try XCTUnwrap(ReminderService.setCompleted(root, true, in: context, now: due, calendar: calendar))
+        let next = try XCTUnwrap(try ReminderService.setCompleted(root, true, in: context, now: due, calendar: calendar))
         next.notes = "Edited successor"
         ReminderService.recordEdit(next, scheduleChanged: false, contentChanged: true, calendar: calendar)
         let independent = Reminder(title: next.title, dueDate: next.dueDate, frequency: next.frequency)
@@ -295,7 +295,7 @@ final class AllDataRestoreTests: XCTestCase {
         let restoredBackup = try decoder.decode(Reminder.RecurrenceBackup.self, from: Data(restoredNext.recurrenceBackup.utf8))
         XCTAssertEqual(restoredBackup, successorBackup)
         XCTAssertEqual(restoredNext.seriesID, restoredRoot.seriesID)
-        ReminderService.setCompleted(restoredRoot, false, in: restored, now: due, calendar: calendar)
+        try ReminderService.setCompleted(restoredRoot, false, in: restored, now: due, calendar: calendar)
         XCTAssertEqual(try restored.fetchCount(FetchDescriptor<Reminder>()), 3)
         XCTAssertEqual(restoredNext.notes, "Edited successor")
         let repeated = try await restore(folder)

@@ -314,18 +314,21 @@ final class NotificationService {
     }
 
     private func performSync(context: ModelContext) async {
+        let includeReminders: Bool
         do {
             try ReminderService.reconcile(in: context)
+            includeReminders = true
         } catch {
+            context.rollback()
             BarnHubLogger.error("Reminder reconciliation failed: \(error.localizedDescription)")
-            return
+            includeReminders = false
         }
         isAuthorized = Self.allowsScheduling(await center.currentAuthorizationStatus())
         guard isAuthorized else { return }
 
         let items: [NotificationDueItem]
         do {
-            items = try Self.dueItems(in: context)
+            items = try Self.dueItems(in: context, includeReminders: includeReminders)
         } catch {
             BarnHubLogger.error("Notification sync fetch failed: \(error.localizedDescription)")
             return
@@ -347,8 +350,9 @@ final class NotificationService {
         )
         let wanted = Dictionary(plan.all.map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first })
 
-        let stale = pendingFingerprints.compactMap { identifier, fingerprint in
-            wanted[identifier]?.fingerprint == fingerprint ? nil : identifier
+        let stale = pendingFingerprints.compactMap { identifier, fingerprint -> String? in
+            if !includeReminders && identifier.hasPrefix("reminder-") { return nil }
+            return wanted[identifier]?.fingerprint == fingerprint ? nil : identifier
         }
         if !stale.isEmpty {
             center.removePendingNotificationRequests(withIdentifiers: stale)
@@ -400,7 +404,7 @@ final class NotificationService {
     /// record. An older record's `nextDueDate` is superseded by the newer visit,
     /// so it is never scheduled. Assigns missing notification keys (rows created
     /// before the key existed) and saves them.
-    static func dueItems(in context: ModelContext) throws -> [NotificationDueItem] {
+    static func dueItems(in context: ModelContext, includeReminders: Bool = true) throws -> [NotificationDueItem] {
         var items: [NotificationDueItem] = []
         var assignedKeys = false
         func key(_ prefix: String, _ stored: inout UUID?) -> String {
@@ -417,15 +421,17 @@ final class NotificationService {
             return detail.isEmpty ? name : "\(name) — \(detail)"
         }
 
-        let reminderTitle = appLocalized("Reminder", comment: "Notification title for a reminder")
-        let reminders = try context.fetch(FetchDescriptor<Reminder>(predicate: #Predicate { !$0.isCompleted }))
-        for reminder in reminders {
-            let text = reminder.horse.map { "\(reminder.title) — \($0.name)" } ?? reminder.title
-            items.append(NotificationDueItem(
-                key: reminder.occurrence.map { "reminder-series-\($0.key)" }
-                    ?? key("reminder", &reminder.notificationKey), kind: .reminder, title: reminderTitle,
-                body: text, deepLink: "barnhub://schedule/reminders", dueDate: reminder.dueDate
-            ))
+        if includeReminders {
+            let reminderTitle = appLocalized("Reminder", comment: "Notification title for a reminder")
+            let reminders = try context.fetch(FetchDescriptor<Reminder>(predicate: #Predicate { !$0.isCompleted }))
+            for reminder in reminders {
+                let text = reminder.horse.map { "\(reminder.title) — \($0.name)" } ?? reminder.title
+                items.append(NotificationDueItem(
+                    key: reminder.occurrence.map { "reminder-series-\($0.key)" }
+                        ?? key("reminder", &reminder.notificationKey), kind: .reminder, title: reminderTitle,
+                    body: text, deepLink: "barnhub://schedule/reminders", dueDate: reminder.dueDate
+                ))
+            }
         }
 
         let vetTitle = appLocalized("Vet Appointment Due", comment: "Notification title for vet appointment")

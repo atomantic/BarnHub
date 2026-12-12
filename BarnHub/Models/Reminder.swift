@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SwiftData
 
@@ -22,7 +23,11 @@ final class Reminder {
     var seriesTimeZone: String? = nil
     var seriesEdited: Bool? = nil
     var seriesReopened: Bool? = nil
-    var seriesOriginalNotes: String? = nil
+    var seriesCompletionChangedAt: Date? = nil
+    var seriesHorseEdited: Bool? = nil
+    var seriesCopiedNotesDigest: Data? = nil
+
+    var notesDigest: Data { Data(SHA256.hash(data: Data(notes.utf8))) }
 
     struct Occurrence: Hashable {
         let series: UUID
@@ -47,7 +52,11 @@ final class Reminder {
         let timeZone: String?
         let edited: Bool?
         let reopened: Bool?
-        let originalNotes: String?
+        let completionChangedAt: Date?
+        let horseEdited: Bool?
+        let copiedNotesDigest: Data?
+
+        var occurrence: Occurrence { Occurrence(series: seriesID, step: step) }
     }
 
     var recurrenceBackup: String {
@@ -55,7 +64,9 @@ final class Reminder {
         let metadata = RecurrenceBackup(seriesID: occurrence.series, step: occurrence.step,
                                         predecessor: predecessorStep, anchor: seriesAnchor,
                                         anchorStep: seriesAnchorStep, timeZone: seriesTimeZone,
-                                        edited: seriesEdited, reopened: seriesReopened, originalNotes: seriesOriginalNotes)
+                                        edited: seriesEdited, reopened: seriesReopened,
+                                        completionChangedAt: seriesCompletionChangedAt, horseEdited: seriesHorseEdited,
+                                        copiedNotesDigest: seriesCopiedNotesDigest)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         guard let data = try? encoder.encode(metadata) else { return "" }
@@ -72,7 +83,9 @@ final class Reminder {
         seriesTimeZone = metadata.timeZone
         seriesEdited = metadata.edited
         seriesReopened = metadata.reopened
-        seriesOriginalNotes = metadata.originalNotes
+        seriesCompletionChangedAt = metadata.completionChangedAt
+        seriesHorseEdited = metadata.horseEdited
+        seriesCopiedNotesDigest = metadata.copiedNotesDigest
     }
 
     @Relationship(deleteRule: .nullify)
