@@ -198,7 +198,7 @@ final class DashboardQueriesTests: XCTestCase {
         XCTAssertEqual(newest.vet.count, 2, "one entry per horse")
         XCTAssertEqual(Set(NewestCareRecords.current(due, newest: newest.vet).map(\.vetName)), ["latest", "other", "none"])
         // The same records NotificationService schedules.
-        let notified = NotificationService.latestPerHorse(due, horse: { $0.horse }, date: { $0.date }, due: { $0.nextDueDate })
+        let notified = NotificationCandidates.latestPerHorse(due, horse: { $0.horse }, date: { $0.date }, due: { $0.nextDueDate })
         XCTAssertEqual(Set(notified.map(\.vetName)), ["latest", "other", "none"])
     }
 
@@ -264,7 +264,7 @@ final class DashboardQueriesTests: XCTestCase {
 
         // The same records NotificationService schedules.
         let allVet = try context.fetch(FetchDescriptor<VetRecord>())
-        let notified = NotificationService.latestPerHorse(allVet, horse: { $0.horse }, date: { $0.date }, due: { $0.nextDueDate })
+        let notified = NotificationCandidates.latestPerHorse(allVet, horse: { $0.horse }, date: { $0.date }, due: { $0.nextDueDate })
         XCTAssertEqual(Set(notified.compactMap { $0.nextDueDate == nil ? nil : $0.vetName }), Set(vet.map(\.vetName)))
     }
 
@@ -450,9 +450,8 @@ struct PerformanceSeed {
     )
 
     @MainActor
-    func insert(into context: ModelContext) throws {
+    func insert(into context: ModelContext, now: Date = .now) throws {
         var rng = SplitMix64(seed: 32)
-        let now = Date.now
         func date(daysBack: Int, daysForward: Int) -> Date {
             let span = Double(daysBack + daysForward) * 86_400
             return now.addingTimeInterval(-Double(daysBack) * 86_400 + span * rng.nextUnit())
