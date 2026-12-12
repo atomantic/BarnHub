@@ -9,6 +9,7 @@
 ### Bug Fixes
 
 - iCloud sync status stays paused after a failed transfer until that direction recovers, even if the opposite direction syncs successfully (#99).
+- Recurring reminders keep their series across iCloud sync and All Data backups. Reopening a completed reminder keeps an edited successor, and independent reminders with the same name stay separate (#100).
 
 ## 1.7.1
 

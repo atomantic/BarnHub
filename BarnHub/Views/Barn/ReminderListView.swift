@@ -126,7 +126,14 @@ struct ReminderListView: View {
     }
 
     private func toggleCompletion(_ reminder: Reminder) {
-        ReminderService.setCompleted(reminder, !reminder.isCompleted, in: modelContext)
+        do {
+            try ReminderService.setCompleted(reminder, !reminder.isCompleted, in: modelContext)
+        } catch {
+            modelContext.rollback()
+            BarnHubLogger.error("Reminder save failed: \(error.localizedDescription)")
+            toast.show(appLocalized("Could not save reminder", comment: "Toast when a reminder update fails"), isError: true)
+            return
+        }
         toast.show(reminder.isCompleted
             ? appLocalized("Marked complete", comment: "Toast after marking a reminder complete")
             : appLocalized("Marked incomplete", comment: "Toast after marking a reminder not complete"))
