@@ -42,7 +42,7 @@ struct BarnHubApp: App {
     @State private var appearanceManager = AppearanceManager()
     @State private var notificationService = NotificationService()
     @State private var syncMonitor = SyncMonitor()
-    @State private var replacement = ReplacementRestoreJob()
+    @State private var replacement = ReplacementRestoreJob(recovery: Self.replacementRecovery)
     @AppStorage("net.shadowpuppet.BarnBook.appLocale") private var appLocaleID: String = ""
 
     private var appLocale: Locale {
@@ -69,20 +69,51 @@ struct BarnHubApp: App {
         #endif
     }
 
+    /// A separate on-disk store lets UI tests exercise replacement without an
+    /// iCloud account. A UUID isolates each test's data and recovery journal.
+    private static var restoreTestDirectory: URL? {
+        #if DEBUG
+        if isSeedModeRequested,
+           let value = UserDefaults.standard.string(forKey: "BarnHubRestoreTestStore"),
+           let identifier = UUID(uuidString: value) {
+            return FileManager.default.temporaryDirectory.appendingPathComponent(identifier.uuidString, isDirectory: true)
+        }
+        #endif
+        return nil
+    }
+
+    private static var replacementRecovery: ReplacementRestore {
+        if let testDirectory = restoreTestDirectory {
+            return ReplacementRestore(directory: testDirectory.appendingPathComponent("replacement", isDirectory: true))
+        }
+        return .deviceLocal
+    }
+
     private var modelContainer: ModelContainer = {
         let isSeedMode = Self.isSeedModeRequested
-        let config = isSeedMode
-            ? ModelConfiguration(isStoredInMemoryOnly: true)
-            : ModelConfiguration(cloudKitDatabase: .automatic)
+        let testDirectory = Self.restoreTestDirectory
         StorageMode.current = isSeedMode ? .inMemorySeed : .cloudKit
         do {
+            let config: ModelConfiguration
+            if let testDirectory {
+                try FileManager.default.createDirectory(at: testDirectory, withIntermediateDirectories: true)
+                config = ModelConfiguration(url: testDirectory.appendingPathComponent("test.store"), cloudKitDatabase: .none)
+                StorageMode.current = .persistentTest
+            } else {
+                config = isSeedMode
+                    ? ModelConfiguration(isStoredInMemoryOnly: true)
+                    : ModelConfiguration(cloudKitDatabase: .automatic)
+            }
+            #if DEBUG
+            let shouldSeed = isSeedMode && (testDirectory == nil || !FileManager.default.fileExists(atPath: config.url.path))
+            #endif
             let container = try ModelContainer(
                 for: BarnHubSchema.schema,
                 migrationPlan: BarnHubMigrationPlan.self,
                 configurations: config
             )
             #if DEBUG
-            if isSeedMode {
+            if shouldSeed {
                 PreviewSampleData.populate(container: container)
             }
             #endif
@@ -119,7 +150,8 @@ struct BarnHubApp: App {
                 .environment(syncMonitor)
                 .task {
                     ShareTempFiles.purgeLeftoversAtLaunch()
-                    Task.detached(priority: .utility) { ReplacementRestore.deviceLocal.purgeStaging() }
+                    let recovery = Self.replacementRecovery
+                    Task.detached(priority: .utility) { recovery.purgeStaging() }
                     // Refresh status only — never request cold. The actual permission
                     // request happens after the user opts in via FirstLaunchSheet.
                     await notificationService.refreshAuthorizationStatus()

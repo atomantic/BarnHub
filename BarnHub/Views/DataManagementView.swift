@@ -728,11 +728,16 @@ enum DataResetAction: Equatable {
 /// from either entry point while the journal is pending.
 @MainActor @Observable
 final class ReplacementRestoreJob {
-    private let recovery = ReplacementRestore.deviceLocal
+    private let recovery: ReplacementRestore
     fileprivate let job = CSVJob()
-    private(set) var pending = ReplacementRestore.deviceLocal.hasPending
+    private(set) var pending: Bool
     private(set) var failure: String?
     private(set) var result: DataRestoreService.Result?
+
+    init(recovery: ReplacementRestore) {
+        self.recovery = recovery
+        pending = recovery.hasPending
+    }
 
     var isVisible: Bool { pending || job.title != nil || failure != nil || result != nil }
 

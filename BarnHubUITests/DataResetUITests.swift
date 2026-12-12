@@ -68,9 +68,11 @@ final class DataResetUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["All data deleted"].waitForExistence(timeout: 2), "nothing was deleted")
     }
 
-    /// Needs an All Data "BarnHub Export" folder in On My iPhone / On My
-    /// iPad on the simulator; skipped otherwise.
+    /// Needs a manifest-backed "BarnHub Export" folder in On My iPhone/iPad.
     func testRestore_deleteAllDataThenRestore() throws {
+        app.terminate()
+        app.launchArguments += ["-BarnHubRestoreTestStore", UUID().uuidString]
+        app.launch()
         openDataManagement()
         app.buttons["Restore All Data"].firstMatch.tap()
         let local = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'On My'")).firstMatch
