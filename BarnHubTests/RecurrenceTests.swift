@@ -45,7 +45,7 @@ final class RecurrenceTests: XCTestCase {
         reminder.horse = horse
         try context.save()
 
-        ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
+        try ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
 
         let open = try incomplete(in: context)
         XCTAssertEqual(open.count, 1)
@@ -65,7 +65,7 @@ final class RecurrenceTests: XCTestCase {
         context.insert(reminder)
         try context.save()
 
-        XCTAssertNil(ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar))
+        XCTAssertNil(try ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar))
         XCTAssertTrue(try incomplete(in: context).isEmpty)
     }
 
@@ -75,13 +75,13 @@ final class RecurrenceTests: XCTestCase {
         context.insert(reminder)
         try context.save()
 
-        ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
-        ReminderService.setCompleted(reminder, false, in: context, now: now, calendar: calendar)
+        try ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
+        try ReminderService.setCompleted(reminder, false, in: context, now: now, calendar: calendar)
         XCTAssertEqual(try incomplete(in: context).map(\.dueDate), [day(0)],
                        "Un-completing removes the untouched next occurrence")
 
-        ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
-        ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
+        try ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
+        try ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
         XCTAssertEqual(try incomplete(in: context).count, 1)
     }
 
@@ -91,11 +91,11 @@ final class RecurrenceTests: XCTestCase {
         context.insert(reminder)
         try context.save()
 
-        ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
+        try ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
         XCTAssertEqual(try incomplete(in: context).map(\.dueDate), [day(1)])
 
         // Two days later the next step as of today is day 2, not day 1.
-        ReminderService.setCompleted(reminder, false, in: context, now: day(2, hour: 10), calendar: calendar)
+        try ReminderService.setCompleted(reminder, false, in: context, now: day(2, hour: 10), calendar: calendar)
         XCTAssertEqual(try incomplete(in: context).map(\.dueDate), [day(0)],
                        "The day-1 occurrence goes away even though it isn't today's next step")
     }
@@ -106,11 +106,11 @@ final class RecurrenceTests: XCTestCase {
         context.insert(reminder)
         try context.save()
 
-        let first = try XCTUnwrap(ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar))
+        let first = try XCTUnwrap(try ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar))
         reminder.isCompleted = false  // reopened without going through the service
         try context.save()
 
-        XCTAssertNil(ReminderService.setCompleted(reminder, true, in: context, now: day(2, hour: 10), calendar: calendar))
+        XCTAssertNil(try ReminderService.setCompleted(reminder, true, in: context, now: day(2, hour: 10), calendar: calendar))
         XCTAssertEqual(try incomplete(in: context).map(\.dueDate), [first.dueDate])
     }
 
@@ -122,8 +122,8 @@ final class RecurrenceTests: XCTestCase {
         context.insert(later)
         try context.save()
 
-        ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
-        ReminderService.setCompleted(reminder, false, in: context, now: now, calendar: calendar)
+        try ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
+        try ReminderService.setCompleted(reminder, false, in: context, now: now, calendar: calendar)
         XCTAssertEqual(try incomplete(in: context).map(\.dueDate).sorted(), [day(0), day(60)])
     }
 
@@ -133,7 +133,7 @@ final class RecurrenceTests: XCTestCase {
         context.insert(reminder)
         try context.save()
 
-        ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
+        try ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
 
         XCTAssertEqual(try incomplete(in: context).map(\.dueDate), [day(1)],
                        "Next weekly step on or after today (-20 + 21 = +1)")
@@ -143,6 +143,213 @@ final class RecurrenceTests: XCTestCase {
         let jan31 = calendar.date(from: DateComponents(year: 2026, month: 1, day: 31))!
         let mar = ReminderFrequency.monthly.advance(jan31, by: 2, calendar: calendar)!
         XCTAssertEqual(calendar.component(.day, from: mar), 31)
+    }
+
+    func test_sameNameAndDueDate_startIndependentSeries() throws {
+        let context = try makeContext()
+        let original = Reminder(title: "Feed", dueDate: day(0), frequency: .daily)
+        let independent = Reminder(title: "Feed", dueDate: day(1), frequency: .daily)
+        context.insert(original)
+        context.insert(independent)
+        try context.save()
+
+        let generated = try XCTUnwrap(try ReminderService.setCompleted(original, true, in: context, now: now, calendar: calendar))
+        XCTAssertEqual(generated.dueDate, independent.dueDate)
+        try ReminderService.setCompleted(original, false, in: context, now: now, calendar: calendar)
+        XCTAssertEqual(Set(try incomplete(in: context).map(\.persistentModelID)),
+                       [original.persistentModelID, independent.persistentModelID])
+    }
+
+    func test_completingSuccessiveMonths_keepsTheSeriesAnchor() throws {
+        let context = try makeContext()
+        let january = calendar.date(from: DateComponents(year: 2026, month: 1, day: 31))!
+        let original = Reminder(dueDate: january, frequency: .monthly)
+        context.insert(original)
+        let february = try XCTUnwrap(try ReminderService.setCompleted(original, true, in: context, now: january, calendar: calendar))
+        let march = try XCTUnwrap(try ReminderService.setCompleted(february, true, in: context, now: february.dueDate, calendar: calendar))
+        XCTAssertEqual(calendar.component(.day, from: february.dueDate), 28)
+        XCTAssertEqual(calendar.component(.day, from: march.dueDate), 31)
+        XCTAssertEqual(march.seriesID, original.seriesID)
+        XCTAssertEqual(march.seriesStep, 2)
+    }
+
+    /// Copies the persisted fields into a separate device's store as an import.
+    private func importReminder(_ source: Reminder, into context: ModelContext) throws -> Reminder {
+        let received = Reminder(title: source.title, notes: source.notes, dueDate: source.dueDate,
+                                isCompleted: source.isCompleted, frequency: source.frequency)
+        received.notificationKey = source.notificationKey
+        received.restoreRecurrence(try JSONDecoder().decode(Reminder.RecurrenceBackup.self,
+                                                            from: Data(source.recurrenceBackup.utf8)))
+        context.insert(received)
+        try context.save()
+        return received
+    }
+
+    func test_offlineCompletionReconcilesInEitherOrderAndPreservesNotes() throws {
+        let firstDevice = try makeContext()
+        let secondDevice = try makeContext()
+        let root = Reminder(title: "Feed", notes: "Original", dueDate: day(0), frequency: .daily)
+        firstDevice.insert(root)
+        ReminderService.recordEdit(root, scheduleChanged: true, calendar: calendar)
+        try firstDevice.save()
+        let secondRoot = try importReminder(root, into: secondDevice)
+        let first = try XCTUnwrap(try ReminderService.setCompleted(root, true, in: firstDevice, now: now, calendar: calendar))
+        let second = try XCTUnwrap(try ReminderService.setCompleted(secondRoot, true, in: secondDevice, now: now, calendar: calendar))
+        XCTAssertEqual(first.occurrence, second.occurrence)
+        XCTAssertNotEqual(first.notificationKey, second.notificationKey)
+        first.notes = "Check water"
+        second.notes = "Count flakes"
+        let independent = Reminder(title: "Feed", dueDate: day(1), frequency: .daily)
+
+        var winnerKeys: Set<UUID> = []
+        for order in [[first, second], [second, first]] {
+            let device = try makeContext()
+            let parent = try importReminder(root, into: device)
+            let separateTask = Reminder(title: independent.title, dueDate: independent.dueDate, frequency: .daily)
+            device.insert(separateTask)
+            for row in order {
+                _ = try importReminder(row, into: device)
+                try ReminderService.reconcile(in: device)
+            }
+            let successor = try XCTUnwrap(try incomplete(in: device).first { $0.occurrence == first.occurrence })
+            winnerKeys.insert(try XCTUnwrap(successor.notificationKey))
+            XCTAssertEqual(successor.notes, "Check water\n\nCount flakes")
+            XCTAssertEqual(try incomplete(in: device).count, 2)
+
+            try ReminderService.setCompleted(parent, false, in: device, now: now, calendar: calendar)
+            XCTAssertEqual(try incomplete(in: device).count, 3)
+            XCTAssertNil(try ReminderService.setCompleted(parent, true, in: device, now: now, calendar: calendar))
+            XCTAssertEqual(try incomplete(in: device).count, 2)
+        }
+        XCTAssertEqual(winnerKeys.count, 1)
+    }
+
+    func test_undoOnAnotherDevice_removesASuccessorImportedLater() throws {
+        let source = try makeContext()
+        let root = Reminder(title: "Feed", dueDate: day(0), frequency: .daily)
+        source.insert(root)
+        let successor = try XCTUnwrap(try ReminderService.setCompleted(root, true, in: source, now: now, calendar: calendar))
+
+        let destination = try makeContext()
+        let importedRoot = try importReminder(root, into: destination)
+        try ReminderService.setCompleted(importedRoot, false, in: destination, now: day(2), calendar: calendar)
+        _ = try importReminder(successor, into: destination)
+        try ReminderService.reconcile(in: destination)
+
+        XCTAssertEqual(try incomplete(in: destination).map(\.seriesStep), [0])
+    }
+
+    func test_reconciliationCombinesNotesAndRescheduleFromSeparateCopies() throws {
+        let context = try makeContext()
+        let original = Reminder(title: "Feed", dueDate: day(0), frequency: .daily)
+        context.insert(original)
+        let notesCopy = try XCTUnwrap(try ReminderService.setCompleted(original, true, in: context, now: now, calendar: calendar))
+        let scheduleCopy = try importReminder(notesCopy, into: context)
+        notesCopy.notificationKey = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        scheduleCopy.notificationKey = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
+        notesCopy.notes = "Count the flakes"
+        scheduleCopy.dueDate = day(3)
+        scheduleCopy.frequency = .weekly
+        scheduleCopy.title = "Feed check"
+        ReminderService.recordEdit(scheduleCopy, scheduleChanged: true, titleChanged: true, now: now, calendar: calendar)
+        try context.save()
+
+        try ReminderService.reconcile(in: context)
+
+        XCTAssertEqual(try incomplete(in: context).count, 1)
+        XCTAssertEqual(notesCopy.dueDate, day(3))
+        XCTAssertEqual(notesCopy.seriesAnchor, day(3))
+        XCTAssertEqual(notesCopy.frequency, .weekly)
+        XCTAssertEqual(notesCopy.title, "Feed check")
+        XCTAssertEqual(notesCopy.notes, "Count the flakes")
+    }
+
+    func test_laterOccurrenceWithAMissingKeyGetsItsOwnPhysicalKey() throws {
+        let context = try makeContext()
+        let root = Reminder(dueDate: day(0), frequency: .daily)
+        context.insert(root)
+        let next = try XCTUnwrap(try ReminderService.setCompleted(root, true, in: context, now: now, calendar: calendar))
+        next.notificationKey = nil
+        try context.save()
+
+        try ReminderService.setCompleted(next, true, in: context, now: day(1), calendar: calendar)
+
+        XCTAssertEqual(next.seriesID, root.seriesID)
+        XCTAssertNotNil(next.notificationKey)
+        XCTAssertNotEqual(next.notificationKey, root.notificationKey)
+    }
+
+    func test_reconciliationPrefersLaterCompletionOverStaleUndo() throws {
+        let source = try makeContext()
+        let reminder = Reminder(dueDate: day(0), frequency: .daily)
+        source.insert(reminder)
+        try ReminderService.setCompleted(reminder, true, in: source, now: day(0), calendar: calendar)
+        try ReminderService.setCompleted(reminder, false, in: source, now: day(1), calendar: calendar)
+
+        let recipient = try makeContext()
+        let staleUndo = try importReminder(reminder, into: recipient)
+        staleUndo.notificationKey = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let successor = try XCTUnwrap(try ReminderService.setCompleted(reminder, true, in: source, now: day(2), calendar: calendar))
+        _ = try importReminder(reminder, into: recipient)
+        _ = try importReminder(successor, into: recipient)
+        try ReminderService.reconcile(in: recipient)
+
+        XCTAssertTrue(staleUndo.isCompleted)
+        XCTAssertNil(staleUndo.seriesReopened)
+        XCTAssertEqual(try incomplete(in: recipient).map(\.dueDate), [day(2)])
+    }
+
+    func test_reconciliationPreservesHorseLinkAndHonorsAnExplicitClear() throws {
+        let minKey = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let maxKey = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
+        for cleared in [false, true] {
+            let context = try makeContext()
+            let series = UUID()
+            let winner = Reminder(title: "Feed", dueDate: day(1))
+            let duplicate = Reminder(title: "Feed", dueDate: day(1))
+            winner.notificationKey = minKey
+            duplicate.notificationKey = maxKey
+            for row in [winner, duplicate] {
+                row.seriesID = series
+                row.seriesStep = 1
+                row.predecessorStep = 0
+                context.insert(row)
+            }
+            let horse = Horse(name: "Bella")
+            context.insert(horse)
+            if cleared {
+                winner.horse = horse
+                ReminderService.recordEdit(duplicate, scheduleChanged: false, horseChanged: true)
+            } else {
+                duplicate.horse = horse
+            }
+            try context.save()
+            try ReminderService.reconcile(in: context)
+
+            XCTAssertEqual(winner.horse?.name, cleared ? nil : "Bella")
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<Reminder>()), 1)
+        }
+    }
+
+    func test_offlineCompletionOnDifferentDays_keepsEarliestUntouchedSuccessor() throws {
+        let source = try makeContext()
+        let otherDevice = try makeContext()
+        let root = Reminder(dueDate: day(0), frequency: .daily)
+        source.insert(root)
+        ReminderService.recordEdit(root, scheduleChanged: true, calendar: calendar)
+        try source.save()
+        let otherRoot = try importReminder(root, into: otherDevice)
+        let early = try XCTUnwrap(try ReminderService.setCompleted(root, true, in: source, now: day(1), calendar: calendar))
+        let later = try XCTUnwrap(try ReminderService.setCompleted(otherRoot, true, in: otherDevice, now: day(2), calendar: calendar))
+
+        for order in [[early, later], [later, early]] {
+            let receivingStore = try makeContext()
+            for row in order {
+                _ = try importReminder(row, into: receivingStore)
+                try ReminderService.reconcile(in: receivingStore)
+            }
+            XCTAssertEqual(try incomplete(in: receivingStore).map(\.dueDate), [day(1)])
+        }
     }
 
     // MARK: - Lessons

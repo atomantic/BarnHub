@@ -188,6 +188,46 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertEqual(center.removeCount, 0)
     }
 
+    func test_candidateScanCoalescesOccurrencesImportedAfterReconciliation() async throws {
+        let context = try makeContext()
+        let series = UUID()
+        let first = Reminder(title: "Feed", dueDate: day(2))
+        first.notificationKey = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let second = Reminder(title: "Feed", dueDate: day(3))
+        second.notificationKey = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
+        for copy in [first, second] {
+            copy.seriesID = series
+            copy.seriesStep = 1
+            context.insert(copy)
+        }
+        try context.save()
+
+        let snapshot = try await NotificationCandidates.scan(in: context.container)
+        XCTAssertEqual(snapshot.items.map(\.dueDate), [day(2)])
+        XCTAssertEqual(snapshot.items.map(\.key), ["reminder-series-\(series.uuidString)-1"])
+    }
+
+    func test_importedCopiesOfRecurringOccurrence_scheduleOneRequest() async throws {
+        let context = try makeContext()
+        let series = UUID()
+        for copy in [Reminder(title: "Feed", dueDate: day(3)), Reminder(title: "Feed", dueDate: day(3))] {
+            copy.seriesID = series
+            copy.seriesStep = 1
+            copy.predecessorStep = 0
+            context.insert(copy)
+        }
+        try context.save()
+
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+        XCTAssertEqual(itemRequests(center).count, 1)
+        XCTAssertEqual(center.addCount, 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Reminder>()), 1)
+        let stamp = NotificationPlanner.dayStamp(day(3), calendar: calendar)
+        XCTAssertNotNil(center.requests["reminder-series-\(series.uuidString)-1-\(stamp)"])
+    }
+
     func test_identifiersUseStoredKey() async throws {
         let context = try makeContext()
         let reminder = Reminder(title: "Vaccinate", dueDate: day(2))

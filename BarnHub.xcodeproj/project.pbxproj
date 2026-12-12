@@ -56,6 +56,7 @@
 		28BD6B5FCC74B289029B6DC5 /* TransactionRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEA99F03E1B72A946035663D /* TransactionRowView.swift */; };
 		2A210E5A43639493D0748D17 /* Routes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92C3E00B82BEDE322C7C8474 /* Routes.swift */; };
 		3178329AF5DF0E2532D684D4 /* Reminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2652CE0F629C99F95508DF5 /* Reminder.swift */; };
+		4A275D807F1C41CDAC315472 /* BarnHubSchemaV1.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA52236C8B8D443EA861D84A /* BarnHubSchemaV1.swift */; };
 		3317A4E4101048B982C83535 /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98791B230125578C3586BE55 /* Color+Brand.swift */; };
 		3331BBFC3EB11A5BA9B24A41 /* SummaryCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = SUMMCARD00112233AABB0001 /* SummaryCard.swift */; };
 		35B59EFCC0E73FCFD72E0F3E /* ClientDocumentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DC18AA0C1B44C3484703B2D /* ClientDocumentsView.swift */; };
@@ -113,6 +114,7 @@
 		6D9D1281FC23234FD21E8CB6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CC3340C45202B29152467289 /* Assets.xcassets */; };
 		6E4E6A10028C0E50D6BB0913 /* BarnHubProducts.storekit in Resources */ = {isa = PBXBuildFile; fileRef = AA11223344556677AABB000D /* BarnHubProducts.storekit */; };
 		6F2082EDF8064FDEF27EE5BE /* Reminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2652CE0F629C99F95508DF5 /* Reminder.swift */; };
+		85D3FE97A01646538932B531 /* BarnHubSchemaV1.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA52236C8B8D443EA861D84A /* BarnHubSchemaV1.swift */; };
 		716573F758EAE2A00E101EC4 /* ClientDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EED6C703CC7A27FF0D19AC1 /* ClientDocument.swift */; };
 		BAF339757A773E0B89048E24 /* HorseDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B633B5D058042761A458610 /* HorseDocument.swift */; };
 		72FDBF1590C23A0C725FD997 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C87672D6719409A6B5AEE4D7 /* NotificationService.swift */; };
@@ -461,6 +463,7 @@
 		CE768E67ED8208EC1BC695B8 /* View+Toast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "View+Toast.swift"; sourceTree = "<group>"; };
 		D01D4B1C5E53EE1D71A6A086 /* ModelContext+Helpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ModelContext+Helpers.swift"; sourceTree = "<group>"; };
 		D2652CE0F629C99F95508DF5 /* Reminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminder.swift; sourceTree = "<group>"; };
+		CA52236C8B8D443EA861D84A /* BarnHubSchemaV1.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarnHubSchemaV1.swift; sourceTree = "<group>"; };
 		D4E5F60718293041B2C3D4E5 /* ReportsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportsView.swift; sourceTree = "<group>"; };
 		D4E8F52A3B1C6D90A7F24E88 /* WeightChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeightChartView.swift; sourceTree = "<group>"; };
 		DA98B1AD6F6380A991933EEB /* EmptyStateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyStateView.swift; sourceTree = "<group>"; };
@@ -772,6 +775,7 @@
 				35D07C62E43221D107F38191 /* FeedPlanEntry.swift */,
 				C2A190DB466D9CAD6AB34833 /* FeedProduct.swift */,
 				D2652CE0F629C99F95508DF5 /* Reminder.swift */,
+				CA52236C8B8D443EA861D84A /* BarnHubSchemaV1.swift */,
 				5BD6FC53E1EA941C370B70F5 /* SupplyItem.swift */,
 				AADD112233445566LESS0001 /* Lesson.swift */,
 				3B9960085725FD7B2D959B29 /* Transaction.swift */,
@@ -1142,6 +1146,7 @@
 				2CCCA7647794340CD2721473 /* FeedPlanEntry.swift in Sources */,
 				18EF50A28941205C01A9BCA5 /* FeedProduct.swift in Sources */,
 				6F2082EDF8064FDEF27EE5BE /* Reminder.swift in Sources */,
+				85D3FE97A01646538932B531 /* BarnHubSchemaV1.swift in Sources */,
 				8C4899F08B9237E107503E5A /* SupplyItem.swift in Sources */,
 				DF64EAA9B3F9B995F6FBC740 /* Transaction.swift in Sources */,
 				49FCAA7CFB776EBAED74D492 /* VetRecord.swift in Sources */,
@@ -1288,6 +1293,7 @@
 				A9BD98DB23C4FAD1C2FE2E94 /* FeedPlanEntry.swift in Sources */,
 				170B306BFCE3A42B5FAD40DF /* FeedProduct.swift in Sources */,
 				3178329AF5DF0E2532D684D4 /* Reminder.swift in Sources */,
+				4A275D807F1C41CDAC315472 /* BarnHubSchemaV1.swift in Sources */,
 				6BCEAFCD0BAFFF213E1D7B82 /* SupplyItem.swift in Sources */,
 				EF3E795ACB2AA94E4B1E06EE /* Transaction.swift in Sources */,
 				476E83C7E956AB45BF4C59A3 /* VetRecord.swift in Sources */,

@@ -85,23 +85,33 @@ struct ReminderEditView: View {
             modelContext.insert(reminder)
         }
 
-        reminder.title = title.trimmingCharacters(in: .whitespaces)
-        reminder.notes = notes.trimmingCharacters(in: .whitespaces)
+        let newTitle = title.trimmingCharacters(in: .whitespaces)
+        let newNotes = notes.trimmingCharacters(in: .whitespaces)
+        let scheduleChanged = reminder.dueDate != dueDate || reminder.frequency != frequency
+        let titleChanged = reminder.title != newTitle
+        let horseChanged = reminder.horse?.persistentModelID != selectedHorseID
+        reminder.title = newTitle
+        reminder.notes = newNotes
         reminder.dueDate = dueDate
         reminder.frequency = frequency
-
-        if let horseID = selectedHorseID {
-            reminder.horse = modelContext.existingModel(for: horseID)
-        } else {
-            reminder.horse = nil
-        }
+        reminder.horse = modelContext.existingModel(for: selectedHorseID)
+        ReminderService.recordEdit(reminder, scheduleChanged: scheduleChanged, titleChanged: titleChanged,
+                                   horseChanged: horseChanged)
 
         // Saves, and creates the next occurrence when a recurring reminder is
         // completed here.
-        if reminder.isCompleted != isCompleted {
-            ReminderService.setCompleted(reminder, isCompleted, in: modelContext)
-        } else {
-            modelContext.saveWithLogging()
+        do {
+            if reminder.isCompleted != isCompleted {
+                try ReminderService.setCompleted(reminder, isCompleted, in: modelContext)
+            } else {
+                try modelContext.save()
+                NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)
+            }
+        } catch {
+            modelContext.rollback()
+            BarnHubLogger.error("Reminder save failed: \(error.localizedDescription)")
+            toast.show(appLocalized("Could not save reminder", comment: "Toast when a reminder update fails"), isError: true)
+            return
         }
         toast.showAndDismiss(isNew ? appLocalized("Reminder added") : appLocalized("Reminder updated"), dismiss: dismiss)
     }
