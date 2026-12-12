@@ -301,7 +301,8 @@ struct ReplacementRestore: Sendable {
             try loaded.verify(in: bundle, budget: budget - Self.metadataReserve)
             manifest = loaded
         }
-        try RecordRemoval.deleteAllData(in: container, retaining: journal.retention, progress: { progress?($0 / 2) },
+        let retention = try journal.retention.resolved(in: container)
+        try RecordRemoval.deleteAllData(in: container, retaining: retention, progress: { progress?($0 / 2) },
                                         afterSave: { try checkpoint?(.deletionSaved) })
         let options = CSVOptions(timeZone: manifest.timeZone, locale: manifest.locale)
         let restorer = DataRestoreService.Restorer(root: bundle, container: container, options: options, replacement: true,

@@ -801,6 +801,76 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    func test_replacementKeepsDocumentsAddedAfterExportAcrossRelaunch() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        let horse = Horse(name: "Juniper")
+        let client = Client(firstName: "Test", lastName: "Rider")
+        context.insert(horse)
+        context.insert(client)
+        horse.clients = [client]
+        context.insert(SupplyItem(name: "Hay"))
+        try context.save()
+        let folder = try await exportAllData()
+
+        // These files cannot be recovered from the export if deletion removes them.
+        let horseDoc = HorseDocument(title: "Papers", documentType: .pdf, fileData: Data([1, 2]))
+        let clientDoc = ClientDocument(title: "Contract", documentType: .pdf, fileData: Data([3, 4]))
+        context.insert(horseDoc)
+        context.insert(clientDoc)
+        horseDoc.horse = horse
+        clientDoc.client = client
+        context.insert(BarnNote(content: "Remove this note", date: .now))
+        try context.save()
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: true, progress: nil, step: nil) {
+            if $0 == .restoreSaved { throw CocoaError(.userCancelled) }
+        }) { XCTAssertEqual(($0 as? CocoaError)?.code, .userCancelled) }
+        XCTAssertTrue(recovery.hasPending)
+        try usePersistentStore(in: root)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<HorseDocument>()), 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ClientDocument>()), 1)
+        _ = try recovery.resume(in: container)
+        let check = ModelContext(container)
+        let papers = try check.fetch(FetchDescriptor<HorseDocument>())
+        let contracts = try check.fetch(FetchDescriptor<ClientDocument>())
+        XCTAssertEqual(papers.count, 1)
+        XCTAssertEqual(contracts.count, 1)
+        XCTAssertEqual(papers.first?.fileData, Data([1, 2]))
+        XCTAssertEqual(contracts.first?.fileData, Data([3, 4]))
+        XCTAssertEqual(papers.first?.horse?.name, "Juniper")
+        XCTAssertEqual(contracts.first?.client?.lastName, "Rider")
+        XCTAssertEqual(papers.first?.horse?.clients?.first?.lastName, "Rider")
+        XCTAssertEqual(try check.fetchCount(FetchDescriptor<Horse>()), 1)
+        XCTAssertEqual(try check.fetchCount(FetchDescriptor<Client>()), 1)
+        XCTAssertEqual(try check.fetchCount(FetchDescriptor<BarnNote>()), 0)
+        XCTAssertFalse(recovery.hasPending)
+    }
+
+    func test_replacementStopsBeforeDeletionIfRetainedDocumentIsMissing() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        context.insert(SupplyItem(name: "Hay"))
+        try context.save()
+        let folder = try await exportAllData()
+        let papers = HorseDocument(title: "Papers", fileData: Data([1, 2]))
+        context.insert(papers)
+        try context.save()
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: true, progress: nil, step: nil) {
+            if $0 == .deletionSaved { throw CocoaError(.userCancelled) }
+        }) { XCTAssertEqual(($0 as? CocoaError)?.code, .userCancelled) }
+        try usePersistentStore(in: root)
+        context.delete(try XCTUnwrap(context.fetch(FetchDescriptor<HorseDocument>()).first))
+        context.insert(BarnNote(content: "Should survive the failed retry", date: .now))
+        try context.save()
+        XCTAssertThrowsError(try recovery.resume(in: container)) {
+            XCTAssertEqual($0 as? ReplacementRestore.Error, .noPersistentStore)
+        }
+        XCTAssertTrue(recovery.hasPending)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<BarnNote>()), 1)
+    }
+
     func test_replacement_reopensSameStoreAfterInterruptedDeleteAndDiskErrorDuringRestore() async throws {
         let root = try makeRecoveryDirectory()
         try usePersistentStore(in: root)

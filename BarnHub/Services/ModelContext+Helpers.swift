@@ -108,6 +108,34 @@ enum RecordRemoval {
     struct Retention: Codable {
         var ids = Set<PersistentIdentifier>()
         var clientLinks: [PersistentIdentifier: Set<PersistentIdentifier>] = [:]
+
+        /// Rebind the journal to identifiers fetched from the open store.
+        /// A Codable round trip can change SwiftData's in-memory ID equality.
+        /// Match the full encoded identity, including the store, before deleting.
+        func resolved(in container: ModelContainer) throws -> Self {
+            guard !ids.isEmpty else { return self }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let scan = ModelContext(container)
+            let types: [any PersistentModel.Type] = [Horse.self, Client.self, HorseDocument.self, ClientDocument.self]
+            var live: [Data: PersistentIdentifier] = [:]
+            for type in types {
+                for id in try RecordRemoval.identifiers(type, in: scan) {
+                    let key = try encoder.encode(id)
+                    guard live.updateValue(id, forKey: key) == nil else { throw ReplacementRestore.Error.noPersistentStore }
+                }
+            }
+            func resolve(_ id: PersistentIdentifier) throws -> PersistentIdentifier {
+                guard let match = live[try encoder.encode(id)] else { throw ReplacementRestore.Error.noPersistentStore }
+                return match
+            }
+            var result = Self()
+            result.ids = Set(try ids.map(resolve))
+            for (horse, clients) in clientLinks {
+                result.clientLinks[try resolve(horse)] = Set(try clients.map(resolve))
+            }
+            return result
+        }
     }
 
     static func retention(in container: ModelContainer, keepDocuments: Bool) throws -> Retention {
