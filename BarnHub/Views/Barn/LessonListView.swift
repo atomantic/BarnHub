@@ -41,7 +41,10 @@ struct LessonListView: View {
                         }
                         .foregroundStyle(.primary)  // not .tint(.primary): a hierarchical tint can loop endlessly on Mac Catalyst
                     }
-                    .onDelete(perform: deleteLessons)
+                    .onDelete { offsets in
+                        for index in offsets { modelContext.delete(displayedLessons[index]) }
+                        modelContext.saveWithLogging()
+                    }
                 }
             }
         }
@@ -117,11 +120,5 @@ struct LessonListView: View {
             }
         }
         .padding(.vertical, 2)
-    }
-
-    private func deleteLessons(at offsets: IndexSet) {
-        for index in offsets {
-            modelContext.deleteWithLogging(displayedLessons[index])
-        }
     }
 }

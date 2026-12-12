@@ -23,10 +23,9 @@ struct HorseEditView: View {
     @State private var gender: HorseGender = .mare
     @State private var isActive = true
 
-    @State private var photoData: Data?
-    @State private var thumbnailData: Data?
+    @State private var photo = PhotoDraft()
+    @State private var didLoad = false
     @State private var selectedPhoto: PhotosPickerItem?
-    @State private var photoLoadTask: Task<Void, Never>?
 
     @State private var toast = ToastState()
 
@@ -35,7 +34,7 @@ struct HorseEditView: View {
     /// Editing a record that was deleted meanwhile (here or on another device).
     private var wasDeletedElsewhere: Bool { modelContext.isDeletedRecord(horseID, as: Horse.self) }
 
-    private var addPhotoLabel: LocalizedStringKey { photoData == nil ? "Add Photo" : "Change Photo" }
+    private var addPhotoLabel: LocalizedStringKey { photo.data == nil ? "Add Photo" : "Change Photo" }
     private var navigationTitleKey: LocalizedStringKey { isNew ? "New Horse" : "Edit Horse" }
 
     // MARK: - Shared Form Sections
@@ -43,8 +42,8 @@ struct HorseEditView: View {
     private var photoSection: some View {
         Section {
             VStack(spacing: 12) {
-                if photoData != nil {
-                    CachedPhotoView(data: photoData, maxPixelSize: 360) { image in
+                if photo.data != nil {
+                    CachedPhotoView(data: photo.data, maxPixelSize: 360) { image in
                         image
                             .resizable()
                             .scaledToFill()
@@ -68,11 +67,10 @@ struct HorseEditView: View {
                             .font(.subheadline)
                     }
 
-                    if photoData != nil {
+                    if photo.data != nil {
                         Button(role: .destructive) {
                             withAnimation {
-                                photoData = nil
-                                thumbnailData = nil
+                                photo.remove()
                                 selectedPhoto = nil
                             }
                         } label: {
@@ -143,7 +141,7 @@ struct HorseEditView: View {
                 // always reachable and sits next to Cancel when shown as a sheet.
                 ToolbarItem(placement: .pinnedConfirmation) {
                     Button(isNew ? "Add" : "Save") { save() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(photo.isLoading || selectedPhoto != nil || name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .deletedRecordNotice(wasDeletedElsewhere)
@@ -151,27 +149,15 @@ struct HorseEditView: View {
             .task { loadExisting() }
             .onChange(of: selectedPhoto) { _, newItem in
                 guard let newItem else { return }
-                photoLoadTask?.cancel()
-                photoLoadTask = Task {
-                    do {
-                        guard let data = try await newItem.loadTransferable(type: Data.self) else { return }
-                        let processed = await ImageProcessing.processPhoto(from: data)
-                        guard !Task.isCancelled else { return }
-                        guard let processed else {
-                            toast.show(appLocalized("Failed to load photo"), isError: true)
-                            return
-                        }
-                        photoData = processed.photo
-                        thumbnailData = processed.thumbnail
-                        selectedPhoto = nil
-                    } catch is CancellationError {
-                        // Cancelled by a newer selection
-                    } catch {
-                        toast.show(appLocalized("Failed to load photo"), isError: true)
-                    }
+                selectedPhoto = nil
+                photo.replace {
+                    guard let data = try? await newItem.loadTransferable(type: Data.self), !Task.isCancelled else { return nil }
+                    return await ImageProcessing.processPhoto(from: data)
+                } onFailure: {
+                    toast.show(appLocalized("Failed to load photo", comment: "Photo loading error"), isError: true)
                 }
             }
-            .onDisappear { photoLoadTask?.cancel() }
+            .onDisappear { photo.cancel() }
     }
 
     @ViewBuilder
@@ -214,6 +200,8 @@ struct HorseEditView: View {
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
+        didLoad = true
         guard let horse = existingHorse else { return }
         name = horse.name
         breed = horse.breed
@@ -226,11 +214,11 @@ struct HorseEditView: View {
         stallNumber = horse.stallNumber
         gender = horse.gender
         isActive = horse.isActive
-        photoData = horse.photoData
-        thumbnailData = horse.thumbnailData
+        photo.load(horse.photoData)
     }
 
     private func save() {
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         // Never insert a replacement for a record deleted while the form was open.
         guard !wasDeletedElsewhere else {
             toast.showAndDismiss(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true, dismiss: dismiss)
@@ -252,8 +240,7 @@ struct HorseEditView: View {
             horse.stallNumber = stallNumber
             horse.gender = gender
             horse.isActive = isActive
-            horse.photoData = photoData
-            horse.thumbnailData = thumbnailData
+            photo.apply(to: horse)
             BarnHubLogger.info("Updating horse")
         } else {
             let horse = Horse(
@@ -267,16 +254,15 @@ struct HorseEditView: View {
                 feedingSchedule: feedingSchedule,
                 stallNumber: stallNumber,
                 gender: gender,
-                isActive: isActive,
-                photoData: photoData
+                isActive: isActive
             )
-            horse.thumbnailData = thumbnailData
+            photo.apply(to: horse)
             modelContext.insert(horse)
             BarnHubLogger.info("Creating horse")
             newHorse = horse
         }
 
-        modelContext.saveWithLogging()
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
         // Show the new horse beside the list when the split is up. Read the ID only
         // after saving: before that it's temporary, and a view that resolves a
         // temporary ID traps once SwiftData swaps in the permanent one.

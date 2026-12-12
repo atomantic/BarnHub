@@ -47,10 +47,13 @@ enum DataRestoreService {
     }
 
     enum RestoreError: LocalizedError, Equatable {
-        case notAnExport
+        case notAnExport, incompleteExport
 
         var errorDescription: String? {
-            appLocalized("This folder isn't a BarnHub All Data export. Choose the BarnHub Export folder that All Data saved.",
+            if self == .incompleteExport {
+                return appLocalized("The export is empty or incomplete. Nothing was deleted.", comment: "Replacement restore validation failed")
+            }
+            return appLocalized("This folder isn't a BarnHub All Data export. Choose the BarnHub Export folder that All Data saved.",
                          comment: "Restore All Data error: the picked folder has no All Data files")
         }
     }
@@ -86,6 +89,29 @@ enum DataRestoreService {
         return resolved
     }
 
+    /// Check the staged rows with the real decoder before publishing the
+    /// recovery journal. A valid checksum alone cannot detect skipped rows.
+    static func validateReplacement(in staged: URL, options: CSVOptions) throws {
+        let scratch = try ShareTempFiles.makeShareFolder()
+        defer { ShareTempFiles.discardShareFolder(scratch) }
+        let config = ModelConfiguration(url: scratch.appendingPathComponent("Validation.store"), cloudKitDatabase: .none)
+        let container = try ModelContainer(for: BarnHubSchema.schema, configurations: config)
+        let trial = Restorer(root: staged, container: container, options: options, replacement: true)
+        let result = try trial.run(progress: nil, step: nil)
+        guard result.imported > 0, result.skipped == 0, result.filesMissing == 0 else {
+            throw RestoreError.incompleteExport
+        }
+        try Task.checkCancellation()
+    }
+
+    private static func containedFile(_ path: String, in root: URL) -> URL? {
+        let components = path.split(separator: "/")
+        guard !path.hasPrefix("/"), !components.contains(where: { $0 == ".." || $0 == "." }) else { return nil }
+        let url = root.appendingPathComponent(path)
+        guard url.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/") else { return nil }
+        return url
+    }
+
     // MARK: - Restorer
 
     /// One restore run. Not thread-safe: create and use it on one actor.
@@ -104,24 +130,18 @@ enum DataRestoreService {
         private var context: ModelContext
         private(set) var result = Result()
 
-        /// A saved record this restore inserted, with how to delete it again.
-        private struct Inserted {
-            let id: PersistentIdentifier
+        /// Track the permanent IDs per entity, so rollback can fetch live
+        /// records in batches without retaining a closure for every row.
+        private struct InsertedGroup {
+            let type: any PersistentModel.Type
             let isOwner: Bool
-            /// Deletes the record if it still exists (a cascade may have removed it).
-            let delete: (ModelContext) -> Void
+            var ids: [PersistentIdentifier] = []
         }
 
-        /// Inserted into `context` but not saved yet: the model, and how to
-        /// make its `Inserted` entry once its ID is permanent.
-        private var unsaved: [(model: any PersistentModel, saved: () -> Inserted)] = []
-        /// Unsaved horses, clients and products with their export IDs; their
-        /// permanent IDs are recorded once saved.
-        private var unsavedOwners: [(exportID: String, model: any PersistentModel)] = []
+        private var unsaved: [(model: any PersistentModel, exportID: String?)] = []
         private var pendingBytes = 0
-        /// Saved records this restore inserted, in insert order.
-        private var inserted: [Inserted] = []
-        private var insertedSet: Set<PersistentIdentifier> = []
+        private var inserted: [ObjectIdentifier: InsertedGroup] = [:]
+        private var insertedOwners: Set<PersistentIdentifier> = []
         /// Children inserted into `context` but not saved yet, with the owner
         /// list each one goes into.
         private var unsavedLinks: [(key: LinkKey, child: any PersistentModel)] = []
@@ -253,14 +273,7 @@ enum DataRestoreService {
 
         private func insert<T: PersistentModel>(_ model: T, exportID: String? = nil, bytes: Int = 0) {
             context.insert(model)
-            let isOwner = exportID != nil
-            unsaved.append((model, {
-                let id = model.persistentModelID
-                return Inserted(id: id, isOwner: isOwner) { context in
-                    if let existing: T = context.existingModel(for: id) { context.delete(existing) }
-                }
-            }))
-            if let exportID { unsavedOwners.append((exportID, model)) }
+            unsaved.append((model, exportID))
             pendingBytes += bytes
         }
 
@@ -324,15 +337,17 @@ enum DataRestoreService {
             guard context.hasChanges else { return }
             try context.save()
             try afterSave?()
-            for (_, saved) in unsaved {
-                let record = saved()
-                inserted.append(record)
-                insertedSet.insert(record.id)
+            for (model, exportID) in unsaved {
+                let id = model.persistentModelID
+                let type = Swift.type(of: model)
+                inserted[ObjectIdentifier(type), default: InsertedGroup(type: type, isOwner: exportID != nil)].ids.append(id)
+                if let exportID {
+                    owners[exportID] = id
+                    insertedOwners.insert(id)
+                }
             }
-            for (exportID, model) in unsavedOwners { owners[exportID] = model.persistentModelID }
             for (key, child) in unsavedLinks { unlinked[key]?.children.append(child.persistentModelID) }
             unsaved.removeAll()
-            unsavedOwners.removeAll()
             unsavedLinks.removeAll()
             pendingBytes = 0
             context = Self.makeContext(container)
@@ -361,22 +376,33 @@ enum DataRestoreService {
                     try cleanup.save()
                     cleanup = Self.makeContext(container)
                 }
-                for (i, record) in inserted.reversed().filter({ !$0.isOwner }).enumerated() {
-                    record.delete(cleanup)
-                    if i % rowsPerSave == rowsPerSave - 1 {
-                        try cleanup.save()
-                        cleanup = Self.makeContext(container)
+                if cleanup.hasChanges { try cleanup.save() }
+                for ownersLast in [false, true] {
+                    for group in inserted.values where group.isOwner == ownersLast {
+                        try deleteInserted(group.type, ids: group.ids)
                     }
                 }
-                for record in inserted where record.isOwner { record.delete(cleanup) }
-                try cleanup.save()
-                BarnHubLogger.info("Restore rolled back records=\(inserted.count) links=\(addedLinks.count)")
+                let count = inserted.values.reduce(0) { $0 + $1.ids.count }
+                BarnHubLogger.info("Restore rolled back records=\(count) links=\(addedLinks.count)")
             } catch {
                 BarnHubLogger.error("Restore rollback failed error=\(error.localizedDescription)")
             }
             inserted.removeAll()
             addedLinks.removeAll()
             linked.removeAll()
+        }
+
+        /// An owner may already have cascaded a deletion. Fetch only surviving
+        /// IDs, then delete models individually so CloudKit sees each deletion.
+        private func deleteInserted<T: PersistentModel>(_: T.Type, ids: [PersistentIdentifier]) throws {
+            let size = min(rowsPerSave, 500)
+            for start in stride(from: 0, to: ids.count, by: size) {
+                let batch = Array(ids[start..<min(start + size, ids.count)])
+                let cleanup = Self.makeContext(container)
+                let descriptor = FetchDescriptor<T>(predicate: #Predicate { batch.contains($0.persistentModelID) })
+                for row in try cleanup.fetch(descriptor) { cleanup.delete(row) }
+                try cleanup.save()
+            }
         }
 
         // MARK: Lookups
@@ -560,9 +586,7 @@ enum DataRestoreService {
         /// one that leaves the folder.
         private func fileURL(_ row: DataImportService.Row, _ column: String) -> URL? {
             guard let path = row.text(column) else { return nil }
-            let components = path.split(separator: "/")
-            guard !path.hasPrefix("/"), !components.contains(where: { $0 == ".." || $0 == "." }) else { return nil }
-            return root.appendingPathComponent(path)
+            return DataRestoreService.containedFile(path, in: root)
         }
 
         /// Runs `body`, turning a thrown `Skip` into a skipped row.
@@ -727,7 +751,7 @@ enum DataRestoreService {
                     return .duplicate
                 }
                 horse.clients = (horse.clients ?? []) + [client]
-                if !insertedSet.contains(horse.persistentModelID), !insertedSet.contains(client.persistentModelID) {
+                if !insertedOwners.contains(horse.persistentModelID), !insertedOwners.contains(client.persistentModelID) {
                     addedLinks.append((horse.persistentModelID, client.persistentModelID))
                 }
                 return .inserted
@@ -736,7 +760,7 @@ enum DataRestoreService {
 
         private func restoreTransactions(_ progress: (Double) -> Void) throws {
             func txnKey(day: String, type: TransactionType, category: TransactionCategory, amount: Double, memo: String, client: String) -> String {
-                key(day, type.rawValue, category.rawValue, String(Int((amount * 100).rounded())), memo, client)
+                key(day, type.rawValue, category.rawValue, DataImportService.centsKey(amount), memo, client)
             }
             var existing = try existingRecords(Transaction.self) {
                 txnKey(day: day($0.date), type: $0.type, category: $0.category, amount: $0.amount, memo: $0.memo, client: clientKey($0.client))

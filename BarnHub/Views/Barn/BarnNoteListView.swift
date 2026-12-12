@@ -169,7 +169,11 @@ struct BarnNoteListView: View {
 
     private func deleteNotes(from groupNotes: [BarnNote], at offsets: IndexSet) {
         for index in offsets {
-            modelContext.deleteWithLogging(groupNotes[index])
+            modelContext.delete(groupNotes[index])
+        }
+        guard modelContext.saveWithLogging() else {
+            toast.show(appLocalized("Failed to delete data"), isError: true)
+            return
         }
         toast.show(appLocalized("Note deleted"))
     }

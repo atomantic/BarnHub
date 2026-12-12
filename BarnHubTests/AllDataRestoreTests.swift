@@ -711,6 +711,20 @@ final class AllDataRestoreTests: XCTestCase {
         return root
     }
 
+    func test_replacementRejectsAnEmptyExportBeforeDeletion() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        let folder = try await exportAllData()
+        try seed()
+        let before = try snapshot()
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)) {
+            XCTAssertEqual($0 as? DataRestoreService.RestoreError, .incompleteExport)
+        }
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     func test_replacement_rejectsTruncatedRowsAndSubstitutedAttachmentsBeforeAnyDeletion() async throws {
         let root = try makeRecoveryDirectory()
         try usePersistentStore(in: root)
@@ -814,12 +828,12 @@ final class AllDataRestoreTests: XCTestCase {
         try usePersistentStore(in: root)
 
         var saves = 0
-        XCTAssertThrowsError(try recovery.resume(in: container) {
+        XCTAssertThrowsError(try recovery.resume(in: container, checkpoint: {
             if $0 == .restoreSaved {
                 saves += 1
                 if saves == 10 { throw CocoaError(.fileWriteOutOfSpace) }
             }
-        }) {
+        })) {
             XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteOutOfSpace)
         }
         XCTAssertTrue(recovery.hasPending)

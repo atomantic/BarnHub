@@ -152,6 +152,13 @@ struct CSVAmountParser {
     }
 
     func parse(_ raw: String) -> Double? {
+        // Imported amounts are also converted to integer cents and whole
+        // weights. Double accepts infinity and exponents far beyond Int.
+        guard let value = parseNumber(raw), Int(exactly: (abs(value) * 100).rounded()) != nil else { return nil }
+        return value
+    }
+
+    private func parseNumber(_ raw: String) -> Double? {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return nil }
 
@@ -532,10 +539,15 @@ struct DataImportService {
         return [fullName, email].map { $0.lowercased() }.joined(separator: "\u{1F}")
     }
 
+    /// Legacy or synced amounts may predate input validation.
+    static func centsKey(_ amount: Double) -> String {
+        Int(exactly: (amount * 100).rounded()).map(String.init) ?? String(amount)
+    }
+
     /// Transactions match on day, type, category, amount (to the cent), memo and client name.
     static func transactionKey(day: String, type: TransactionType, category: TransactionCategory, amount: Double, memo: String, clientName: String) -> String {
-        let cents = Int((amount * 100).rounded())
-        return [day, type.rawValue, category.rawValue, String(cents), memo.lowercased(), clientName.lowercased()]
+        let cents = centsKey(amount)
+        return [day, type.rawValue, category.rawValue, cents, memo.lowercased(), clientName.lowercased()]
             .joined(separator: "\u{1F}")
     }
 

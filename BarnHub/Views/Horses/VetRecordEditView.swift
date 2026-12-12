@@ -120,6 +120,7 @@ struct VetRecordEditView: View {
     }
 
     private func save() {
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         // Never insert a replacement for a record deleted while the form was open.
         guard !wasDeletedElsewhere else {
             toast.showAndDismiss(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true, dismiss: dismiss)
@@ -144,15 +145,16 @@ struct VetRecordEditView: View {
         record.nextDueDate = followUp.hasNextDue ? followUp.nextDueDate : nil
         record.reminderFrequency = followUp.frequency
 
-        modelContext.saveWithLogging()
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
         toast.showAndDismiss(appLocalized("Vet record saved", comment: "Toast after saving a vet record"), dismiss: dismiss)
     }
 
     private func deleteRecord() {
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         guard let record = existingRecord else { return }
         BarnHubLogger.info("Deleting vet record")
         modelContext.delete(record)
-        modelContext.saveWithLogging()
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
         toast.showAndDismiss(appLocalized("Vet record deleted", comment: "Toast after deleting a vet record"), dismiss: dismiss)
     }
 }

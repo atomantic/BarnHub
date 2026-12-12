@@ -352,6 +352,47 @@ final class RecurrenceTests: XCTestCase {
         }
     }
 
+    func test_oldDailySeriesStillSchedulesInCurrentWindow() throws {
+        let anchor = day(-20_000, hour: 9)
+        let lesson = Lesson(date: anchor, frequency: .daily)
+        XCTAssertEqual(lesson.occurrences(from: now, to: day(2, hour: 9), calendar: calendar),
+                       [day(1, hour: 9), day(2, hour: 9)])
+        XCTAssertEqual(lesson.scheduledDate(onOrAfter: now, calendar: calendar), day(0, hour: 9))
+        let reminder = Reminder(dueDate: anchor, frequency: .daily)
+        let context = try makeContext()
+        context.insert(reminder)
+        try context.save()
+        let next = try ReminderService.setCompleted(reminder, true, in: context, now: now, calendar: calendar)
+        XCTAssertEqual(next?.dueDate, day(0, hour: 9))
+    }
+
+    func test_firstStepMatchesCalendarAcrossMonthEndsAndDST() throws {
+        var local = calendar
+        local.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let anchor = try XCTUnwrap(local.date(from: DateComponents(year: 2020, month: 1, day: 31, hour: 2, minute: 30)))
+        for frequency in ReminderFrequency.allCases where frequency != .once {
+            for index in [0, 1, 2, 37, 38, 39, 400] {
+                let date = try XCTUnwrap(frequency.advance(anchor, by: index, calendar: local))
+                XCTAssertEqual(frequency.firstStep(from: anchor, onOrAfter: date, calendar: local), index)
+                XCTAssertEqual(frequency.firstStep(from: anchor, onOrAfter: date.addingTimeInterval(1), calendar: local), index + 1)
+            }
+        }
+    }
+
+    func test_similarRemindersAndEditedSuccessorsSurviveUndo() throws {
+        let context = try makeContext()
+        let original = Reminder(title: "Feed", dueDate: day(0, hour: 17), frequency: .daily)
+        let morning = Reminder(title: "Feed", dueDate: day(1, hour: 8), frequency: .daily)
+        context.insert(original)
+        context.insert(morning)
+        try context.save()
+        let next = try XCTUnwrap(ReminderService.setCompleted(original, true, in: context, now: now, calendar: calendar))
+        next.notes = "New ration"
+        try context.save()
+        try ReminderService.setCompleted(original, false, in: context, now: now, calendar: calendar)
+        XCTAssertEqual(try incomplete(in: context).count, 3)
+    }
+
     // MARK: - Lessons
 
     func test_weeklyLesson_appearsOnFutureCalendarDates() {

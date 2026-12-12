@@ -5,9 +5,14 @@
 ### Improvements
 
 - Saving changes and importing iCloud updates scan notification candidates in the background, keeping BarnHub responsive with long care histories (#102).
+- Long-running schedules skip past occurrences efficiently, and cancelling a large import of an All Data backup rolls back records in batches.
 
 ### Bug Fixes
 
+- Forms keep edits visible when saving fails. Import and currency handling tolerate out-of-range values.
+- Home and Schedule refresh after iCloud imports, and overlapping transfers keep the sync indicator active.
+- Opening BarnHub after a scheduled alert no longer triggers a second reminder for the same day.
+- Replacement restores check that the staged backup can be imported before deleting existing data.
 - iCloud sync status stays paused after a failed transfer until that direction recovers, even if the opposite direction syncs successfully (#99).
 - Recurring reminders keep their series across iCloud sync and All Data backups. Reopening a completed reminder keeps an edited successor, and independent reminders with the same name stay separate (#100).
 - All Data exports include an integrity manifest. BarnHub checks the backup before replacing records and can resume an interrupted replacement on the same device (#101).

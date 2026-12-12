@@ -109,6 +109,23 @@ final class NotificationServiceTests: XCTestCase {
 
     // MARK: - Cap
 
+    func test_regularAlertDoesNotFireAgainAsLateAfterRelaunch() async throws {
+        let context = try makeContext()
+        context.insert(Reminder(title: "Feed", dueDate: day(0)))
+        try context.save()
+        let center = FakeNotificationCenter()
+        let early = day(-1, hour: 14)
+        let service = NotificationService(center: center, defaults: defaults, calendar: calendar, now: { early })
+        await service.sync(context: context)
+        let morning = try XCTUnwrap(itemRequests(center).first)
+        center.deliver(morning.identifier)
+
+        context.insert(Reminder(title: "New today", dueDate: day(0)))
+        try context.save()
+        await makeService(center).sync(context: context)
+        XCTAssertEqual(itemRequests(center).map(\.content.body), ["New today"])
+    }
+
     func test_hundredHorsesWithThreeDueDates_staysUnderLimitAndKeepsSoonest() async throws {
         let context = try makeContext()
         var expected: [Date] = []

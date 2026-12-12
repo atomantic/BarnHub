@@ -105,16 +105,13 @@ enum ReminderService {
         let today = scheduleCalendar.startOfDay(for: now)
         let anchor = reminder.seriesAnchor ?? reminder.dueDate
         let anchorStep = reminder.seriesAnchorStep ?? occurrence.step
-        guard (0..<Int.max / 12 - 10_000).contains(occurrence.step),
-              (0...occurrence.step).contains(anchorStep) else { return nil }
-        for increment in 1..<10_000 {
-            let step = occurrence.step + increment
-            guard let due = reminder.frequency.advance(anchor, by: step - anchorStep, calendar: scheduleCalendar) else {
-                return nil
-            }
-            if due >= today { return (step, due) }
-        }
-        return nil
+        guard (0..<Int.max / 12).contains(occurrence.step),
+              (0...occurrence.step).contains(anchorStep),
+              let first = reminder.frequency.firstStep(from: anchor, onOrAfter: today, calendar: scheduleCalendar)
+        else { return nil }
+        let offset = max(first, occurrence.step - anchorStep + 1)
+        guard let due = reminder.frequency.advance(anchor, by: offset, calendar: scheduleCalendar) else { return nil }
+        return (anchorStep + offset, due)
     }
 
     private static func isUntouched(_ reminder: Reminder) -> Bool {

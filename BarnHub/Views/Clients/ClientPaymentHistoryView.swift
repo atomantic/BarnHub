@@ -9,8 +9,11 @@ struct ClientPaymentHistoryView: View {
         modelContext.existingModel(for: clientID)
     }
 
-    private var sortedTransactions: [Transaction] {
-        (client?.transactions ?? []).sorted { $0.date > $1.date }
+    @Query private var sortedTransactions: [Transaction]
+
+    init(clientID: PersistentIdentifier) {
+        self.clientID = clientID
+        _sortedTransactions = Query(filter: Transaction.forClient(clientID), sort: \Transaction.date, order: .reverse)
     }
 
     var body: some View {

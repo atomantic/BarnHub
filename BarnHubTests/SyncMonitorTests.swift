@@ -70,32 +70,75 @@ final class SyncMonitorTests: XCTestCase {
 final class SyncMonitorEventTests: XCTestCase {
     func test_firstExportFailureSurvivesSuccessfulImportUntilExportRecovers() {
         let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let exportID = UUID()
         let first = Date(timeIntervalSinceReferenceDate: 100)
         let second = first.addingTimeInterval(1)
         let third = second.addingTimeInterval(1)
 
-        monitor.recordEvent(.export, startDate: first, endDate: nil, succeeded: false)
+        monitor.record(.export, id: exportID, start: first, end: nil, succeeded: false)
         XCTAssertEqual(monitor.status, .syncing)
-        monitor.recordEvent(.export, startDate: first, endDate: first, succeeded: false)
+        monitor.record(.export, id: exportID, start: first, end: first, succeeded: false)
         XCTAssertEqual(monitor.status, .failed)
         XCTAssertNil(monitor.lastSuccessfulSync)
 
-        monitor.recordEvent(.import, startDate: second, endDate: second, succeeded: true)
+        monitor.record(.import, id: UUID(), start: second, end: second, succeeded: true)
         XCTAssertEqual(monitor.status, .failed)
         XCTAssertEqual(monitor.lastSuccessfulSync, second)
 
-        monitor.recordEvent(.export, startDate: third, endDate: nil, succeeded: false)
+        let retry = UUID()
+        monitor.record(.export, id: retry, start: third, end: nil, succeeded: false)
         XCTAssertEqual(monitor.status, .syncing)
-        monitor.recordEvent(.export, startDate: third, endDate: third, succeeded: true)
+        monitor.record(.export, id: retry, start: third, end: third, succeeded: true)
         XCTAssertEqual(monitor.status, .succeeded(third))
         XCTAssertEqual(monitor.lastSuccessfulSync, third)
+    }
+
+    func test_overlappingImportsStayBusyUntilBothFinish() {
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let first = UUID(), second = UUID(), start = Date()
+        monitor.record(.import, id: first, start: start, end: nil, succeeded: false)
+        monitor.record(.import, id: second, start: start, end: nil, succeeded: false)
+        monitor.record(.import, id: first, start: start, end: start, succeeded: true)
+        XCTAssertEqual(monitor.status, .syncing)
+        monitor.record(.import, id: second, start: start, end: start, succeeded: true)
+        XCTAssertEqual(monitor.status, .succeeded(start))
+        XCTAssertEqual(monitor.importVersion, 2)
+    }
+
+    func test_failedExportSurvivesSuccessfulImportUntilRetried() {
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let start = Date()
+        monitor.record(.export, id: UUID(), start: start, end: start, succeeded: false)
+        XCTAssertEqual(monitor.status, .failed)
+        monitor.record(.import, id: UUID(), start: start, end: start, succeeded: true)
+        XCTAssertEqual(monitor.status, .failed)
+        let retry = UUID()
+        monitor.record(.export, id: retry, start: start, end: nil, succeeded: false)
+        XCTAssertEqual(monitor.status, .syncing)
+        let end = start.addingTimeInterval(10)
+        monitor.record(.export, id: retry, start: start, end: end, succeeded: true)
+        XCTAssertEqual(monitor.status, .succeeded(end))
+        XCTAssertEqual(monitor.importVersion, 1)
+        monitor.record(.import, id: UUID(), start: start, end: start.addingTimeInterval(1), succeeded: true)
+        XCTAssertEqual(monitor.lastSuccessfulSync, end)
+        XCTAssertEqual(monitor.importVersion, 2)
+    }
+
+    func test_setupFailureAndRecoveryDoNotCountAsDataSync() {
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let start = Date()
+        monitor.record(.setup, id: UUID(), start: start, end: start, succeeded: false)
+        XCTAssertEqual(monitor.status, .failed)
+        monitor.record(.setup, id: UUID(), start: start, end: start, succeeded: true)
+        XCTAssertEqual(monitor.status, .idle)
+        XCTAssertNil(monitor.lastSuccessfulSync)
     }
 
     func test_failedImportSurvivesSuccessfulExport() {
         let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
         let now = Date()
-        monitor.recordEvent(.export, startDate: now, endDate: now, succeeded: true)
-        monitor.recordEvent(.import, startDate: now, endDate: now, succeeded: false)
+        monitor.record(.export, id: UUID(), start: now, end: now, succeeded: true)
+        monitor.record(.import, id: UUID(), start: now, end: now, succeeded: false)
         XCTAssertEqual(monitor.status, .failed)
         XCTAssertEqual(monitor.lastSuccessfulSync, now)
     }
@@ -103,7 +146,7 @@ final class SyncMonitorEventTests: XCTestCase {
     func test_setupSuccessDoesNotCountAsATransfer() {
         let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
         let now = Date()
-        monitor.recordEvent(.setup, startDate: now, endDate: now, succeeded: true)
+        monitor.record(.setup, id: UUID(), start: now, end: now, succeeded: true)
         XCTAssertEqual(monitor.status, .idle)
         XCTAssertNil(monitor.lastSuccessfulSync)
     }
@@ -144,7 +187,7 @@ final class SyncMonitorAccountTests: XCTestCase {
         let center = NotificationCenter()
         let monitor = SyncMonitor(notificationCenter: center, hasAccount: { true })
         let now = Date()
-        monitor.recordEvent(.import, startDate: now, endDate: now, succeeded: true)
+        monitor.record(.import, id: UUID(), start: now, end: now, succeeded: true)
         XCTAssertEqual(monitor.status, .succeeded(now))
 
         await changeIdentity(of: monitor, on: center)
@@ -152,11 +195,11 @@ final class SyncMonitorAccountTests: XCTestCase {
         XCTAssertNil(monitor.lastSuccessfulSync)
 
         let afterSwitch = Date().addingTimeInterval(1)
-        monitor.recordEvent(.export, startDate: now, endDate: afterSwitch, succeeded: true)
+        monitor.record(.export, id: UUID(), start: now, end: afterSwitch, succeeded: true)
         XCTAssertEqual(monitor.status, .idle)
         XCTAssertNil(monitor.lastSuccessfulSync)
 
-        monitor.recordEvent(.import, startDate: afterSwitch, endDate: afterSwitch, succeeded: true)
+        monitor.record(.import, id: UUID(), start: afterSwitch, end: afterSwitch, succeeded: true)
         XCTAssertEqual(monitor.status, .succeeded(afterSwitch))
     }
 

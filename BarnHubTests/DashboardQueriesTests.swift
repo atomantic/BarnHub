@@ -299,6 +299,23 @@ final class DashboardQueriesTests: XCTestCase {
 
     // MARK: - Home summary
 
+    func testHomeUsesItsAnchorForDentistVisitsAndReminders() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let now = Date(timeIntervalSince1970: 0)
+        let visit = DentistVisit(date: days(-1, from: now), nextDueDate: now.addingTimeInterval(60))
+        context.insert(visit)
+        context.insert(Reminder(title: "Tomorrow", dueDate: days(1, from: now)))
+        context.insert(Reminder(title: "Outside", dueDate: days(2, from: now)))
+        try context.save()
+        let window = HomeSummary.Window(anchor: now, calendar: utc)
+        let summary = HomeSummary(try HomeSummary.fetchInputs(in: context, window: window), now: now, calendar: utc)
+        XCTAssertEqual(summary.todayReminders.map(\.title), ["Tomorrow"])
+        XCTAssertEqual(summary.upcoming.first?.id.modelID, visit.persistentModelID)
+        XCTAssertEqual(summary.upcoming.count, 2)
+        XCTAssertNotNil(summary.nextScheduleItemToday)
+    }
+
     /// The bounded fetches give Home the same numbers and lists as filtering
     /// every record did (one record per horse and type, so nothing is superseded).
     func testHomeSummaryMatchesWholeTableComputation() throws {
@@ -335,12 +352,13 @@ final class DashboardQueriesTests: XCTestCase {
             Set(vet.filter { $0.nextDueDate.map { $0 >= now && $0 <= weekOut } ?? false }.map(\.persistentModelID))
         )
 
-        // Today & Tomorrow: lessons, vet, farrier and reminders in the next two days.
+        // Today & Tomorrow: lessons, vet, farrier, dentist and reminders in the next two days.
         let cutoff = calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now))!
         var expected = 0
         for lesson in lessons { expected += lesson.homeDates(from: now, before: cutoff).count }
         expected += vet.filter { $0.nextDueDate.map { $0 >= now && $0 < cutoff } ?? false }.count
         expected += try context.fetch(FetchDescriptor<FarrierVisit>()).filter { $0.nextDueDate.map { $0 >= now && $0 < cutoff } ?? false }.count
+        expected += try context.fetch(FetchDescriptor<DentistVisit>()).filter { $0.nextDueDate.map { $0 >= now && $0 < cutoff } ?? false }.count
         expected += reminders.filter { $0.dueDate >= now && $0.dueDate < cutoff }.count
         XCTAssertEqual(summary.upcoming.count, expected)
         XCTAssertEqual(summary.upcoming.map(\.date), summary.upcoming.map(\.date).sorted())

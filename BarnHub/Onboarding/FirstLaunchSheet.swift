@@ -334,7 +334,7 @@ struct FirstLaunchSheet: View {
             case .firstHorse:
                 VStack(spacing: 8) {
                     primaryButton(appLocalized("Add Horse")) {
-                        addHorseIfNamed()
+                        guard addHorseIfNamed() else { return }
                         withAnimation(.easeInOut(duration: 0.25)) { page = .hasClients }
                     }
                     .disabled(horseName.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -408,15 +408,21 @@ struct FirstLaunchSheet: View {
         .padding(.horizontal, page == .welcome ? 24 : 0)
     }
 
-    private func addHorseIfNamed() {
+    private func addHorseIfNamed() -> Bool {
         let trimmedName = horseName.trimmingCharacters(in: .whitespaces)
-        guard !trimmedName.isEmpty else { return }
+        guard !trimmedName.isEmpty else { return false }
         let horse = Horse(
             name: trimmedName,
             breed: horseBreed.trimmingCharacters(in: .whitespaces)
         )
         modelContext.insert(horse)
+        guard modelContext.saveWithLogging() else {
+            modelContext.delete(horse)
+            toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
+            return false
+        }
         BarnHubLogger.success("First horse added during onboarding")
+        return true
     }
 
     @MainActor

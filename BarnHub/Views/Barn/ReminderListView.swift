@@ -126,6 +126,7 @@ struct ReminderListView: View {
     }
 
     private func toggleCompletion(_ reminder: Reminder) {
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         do {
             try ReminderService.setCompleted(reminder, !reminder.isCompleted, in: modelContext)
         } catch {

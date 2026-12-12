@@ -142,4 +142,29 @@ extension ReminderFrequency {
         guard let step else { return nil }
         return calendar.date(byAdding: step.component, value: step.value * count, to: date)
     }
+
+    /// Find the first matching step without replaying the entire history of
+    /// the series. Always advance from the original anchor for DST and month ends.
+    func firstStep(from anchor: Date, onOrAfter start: Date, calendar: Calendar) -> Int? {
+        guard step != nil else { return nil }
+        if anchor >= start { return 0 }
+        var lower = 0
+        var upper = 1
+        // More than the number of daily steps between distantPast and distantFuture.
+        while let date = advance(anchor, by: upper, calendar: calendar), date < start {
+            guard upper < 1 << 22 else { return nil }
+            lower = upper
+            upper *= 2
+        }
+        while upper - lower > 1 {
+            let mid = lower + (upper - lower) / 2
+            if let date = advance(anchor, by: mid, calendar: calendar), date < start {
+                lower = mid
+            } else {
+                upper = mid
+            }
+        }
+        guard let date = advance(anchor, by: upper, calendar: calendar), date >= start else { return nil }
+        return upper
+    }
 }

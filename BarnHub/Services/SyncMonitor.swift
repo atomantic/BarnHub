@@ -1,3 +1,4 @@
+import CloudKit
 import CoreData
 import Foundation
 import SwiftUI
@@ -40,22 +41,23 @@ enum SyncStatus: Equatable {
     }
 }
 
+@MainActor
 @Observable
 final class SyncMonitor {
     private(set) var status: SyncStatus = .idle
     private(set) var lastSuccessfulSync: Date?
+    /// Exports don't change the local store. Imports can change it even if
+    /// their timestamps match a previous export or they only partly succeed.
+    private(set) var importVersion = 0
 
-    private var importStatus: SyncStatus = .idle
-    private var exportStatus: SyncStatus = .idle
-    private var accountChangedAt = Date.distantPast
-
-    /// Whether an iCloud account is signed in; injectable for tests.
+    typealias EventType = NSPersistentCloudKitContainer.EventType
+    private var active: Set<UUID> = []
+    private var failures: Set<EventType> = []
+    private var lastEnd: [EventType: Date] = [:]
+    private var identityChangedAt = Date.distantPast
     private let hasAccount: () -> Bool
     private let notificationCenter: NotificationCenter
 
-    /// Observes CloudKit events and iCloud account changes even when no account
-    /// is signed in at launch, so signing in later (or switching accounts)
-    /// recovers from "iCloud unavailable" without relaunching.
     init(
         notificationCenter: NotificationCenter = .default,
         hasAccount: @escaping () -> Bool = { FileManager.default.ubiquityIdentityToken != nil }
@@ -63,47 +65,49 @@ final class SyncMonitor {
         self.hasAccount = hasAccount
         self.notificationCenter = notificationCenter
         notificationCenter.addObserver(
-            self,
-            selector: #selector(handleSyncEvent(_:)),
-            name: NSPersistentCloudKitContainer.eventChangedNotification,
-            object: nil
+            self, selector: #selector(handleSyncEvent(_:)),
+            name: NSPersistentCloudKitContainer.eventChangedNotification, object: nil
         )
-        notificationCenter.addObserver(
-            self,
-            selector: #selector(handleIdentityChange(_:)),
-            name: .NSUbiquityIdentityDidChange,
-            object: nil
-        )
-        status = hasAccount() ? .idle : .notAvailable
-        BarnHubLogger.info("SyncMonitor started, listening for CloudKit events and account changes")
+        for name in [Notification.Name.NSUbiquityIdentityDidChange, .CKAccountChanged] {
+            notificationCenter.addObserver(
+                self, selector: #selector(handleIdentityChange(_:)), name: name, object: nil
+            )
+        }
+        updateAccountAvailability()
     }
 
     deinit {
         notificationCenter.removeObserver(self)
     }
 
-    @objc private func handleIdentityChange(_ notification: Notification) {
+    @objc nonisolated private func handleIdentityChange(_ notification: Notification) {
         let changedAt = Date()
         Task { @MainActor in
-            self.resetAccountStatus(changedAt: changedAt)
+            self.resetIdentity(at: changedAt)
         }
     }
 
-    /// Discard the previous account's progress, including a direct switch
-    /// between two signed-in accounts.
-    private func resetAccountStatus(changedAt: Date) {
-        guard changedAt >= accountChangedAt else { return }
-        accountChangedAt = changedAt
-        importStatus = .idle
-        exportStatus = .idle
+    func updateAccountAvailability() {
+        if hasAccount() == (status == .notAvailable) {
+            resetIdentity(at: Date())
+        }
+    }
+
+    private func resetIdentity(at date: Date) {
+        guard date >= identityChangedAt else { return }
+        identityChangedAt = date
+        active.removeAll()
+        failures.removeAll()
+        lastEnd.removeAll()
         lastSuccessfulSync = nil
+        importVersion &+= 1
         status = hasAccount() ? .idle : .notAvailable
     }
 
-    @objc private func handleSyncEvent(_ notification: Notification) {
+    @objc nonisolated private func handleSyncEvent(_ notification: Notification) {
         guard let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
             as? NSPersistentCloudKitContainer.Event else { return }
-
+        let id = event.identifier
         let type = event.type
         let startDate = event.startDate
         let endDate = event.endDate
@@ -111,22 +115,18 @@ final class SyncMonitor {
         let error = event.error.map { $0 as NSError }
 
         Task { @MainActor in
-            self.recordEvent(type, startDate: startDate, endDate: endDate, succeeded: succeeded, error: error)
+            self.record(type, id: id, start: startDate, end: endDate, succeeded: succeeded, error: error)
         }
     }
 
-    @MainActor
-    func recordEvent(
-        _ type: NSPersistentCloudKitContainer.EventType,
-        startDate: Date,
-        endDate: Date?,
-        succeeded: Bool,
-        error: NSError? = nil
-    ) {
-        // A completion may arrive after the identity change for a transfer
-        // that started under the previous account.
-        guard startDate >= accountChangedAt else { return }
-
+    /// Keep the three CloudKit operations independent. A successful download
+    /// cannot clear a failed upload, even on the first sync after launch.
+    func record(_ type: EventType, id: UUID, start: Date, end: Date?, succeeded: Bool, error: NSError? = nil) {
+        guard hasAccount() else {
+            updateAccountAvailability()
+            return
+        }
+        guard start >= identityChangedAt else { return }
         let operation: String
         switch type {
         case .setup: operation = "setup"
@@ -135,58 +135,34 @@ final class SyncMonitor {
         @unknown default: return
         }
 
-        let eventStatus: SyncStatus
-        if let endDate {
-            if succeeded {
-                eventStatus = .succeeded(endDate)
-                BarnHubLogger.success("CloudKit \(operation) completed")
-            } else {
-                eventStatus = .failed
-                // Keep private record details out of logs and bug reports.
-                let detail = error.map { " (\($0.domain) \($0.code))" } ?? ""
-                BarnHubLogger.error("CloudKit \(operation) failed\(detail)")
+        if let end {
+            active.remove(id)
+            if type == .import { importVersion &+= 1 }
+            if end >= (lastEnd[type] ?? .distantPast) {
+                lastEnd[type] = end
+                if succeeded {
+                    BarnHubLogger.success("CloudKit \(operation) completed")
+                    failures.remove(type)
+                    if type != .setup, end > (lastSuccessfulSync ?? .distantPast) {
+                        lastSuccessfulSync = end
+                    }
+                } else {
+                    failures.insert(type)
+                    let detail = error.map { " (\($0.domain) \($0.code))" } ?? ""
+                    BarnHubLogger.error("CloudKit \(operation) failed\(detail)")
+                }
             }
         } else {
-            eventStatus = .syncing
             BarnHubLogger.info("CloudKit \(operation) started")
+            active.insert(id)
         }
 
-        guard hasAccount() else {
-            if status != .notAvailable { resetAccountStatus(changedAt: Date()) }
-            return
-        }
-
-        guard type != .setup else { return }
-        if type == .import {
-            importStatus = eventStatus
+        if !active.isEmpty {
+            status = .syncing
+        } else if !failures.isEmpty {
+            status = .failed
         } else {
-            exportStatus = eventStatus
+            status = lastSuccessfulSync.map(SyncStatus.succeeded) ?? .idle
         }
-
-        if case .succeeded(let date) = eventStatus {
-            lastSuccessfulSync = lastSuccessfulSync.map { max($0, date) } ?? date
-        }
-
-        let newStatus = computeStatus()
-        if status != newStatus { status = newStatus }
-    }
-
-    private func computeStatus() -> SyncStatus {
-        if case .syncing = importStatus { return .syncing }
-        if case .syncing = exportStatus { return .syncing }
-
-        if importStatus == .failed || exportStatus == .failed { return .failed }
-
-        if let latest = latestSucceededDate() { return .succeeded(latest) }
-        return .idle
-    }
-
-    private func latestSucceededDate() -> Date? {
-        var latest: Date?
-        if case .succeeded(let d) = importStatus { latest = d }
-        if case .succeeded(let d) = exportStatus {
-            latest = latest.map { max($0, d) } ?? d
-        }
-        return latest
     }
 }

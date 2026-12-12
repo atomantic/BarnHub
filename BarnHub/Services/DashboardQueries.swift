@@ -335,7 +335,7 @@ struct HomeSummary {
         }
     }
 
-    enum UpcomingKind { case lesson, vet, farrier, reminder }
+    enum UpcomingKind { case lesson, vet, farrier, dentist, reminder }
 
     struct Upcoming: Identifiable {
         let id: ScheduleEventID
@@ -378,10 +378,14 @@ struct HomeSummary {
         let farrier = NewestCareRecords.current(inputs.farrierVisits, newest: inputs.newest.farrier)
         let dentist = NewestCareRecords.current(inputs.dentistVisits, newest: inputs.newest.dentist)
 
+        let startOfToday = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
+        let cutoff = calendar.date(byAdding: .day, value: 2, to: startOfToday) ?? now
+
         // Reminders: overdue for Action Items, today/tomorrow for the iPhone list.
         overdueReminders = inputs.reminders.filter { $0.dueDate < now }
         todayReminders = Array(inputs.reminders.lazy
-            .filter { $0.dueDate >= now && (calendar.isDateInToday($0.dueDate) || calendar.isDateInTomorrow($0.dueDate)) }
+            .filter { $0.dueDate >= now && $0.dueDate < cutoff }
             .prefix(3))
 
         // Alerts: care due within a week.
@@ -393,19 +397,12 @@ struct HomeSummary {
         // with the time in the app language's style (not cached; see CLAUDE.md).
         let timeStyle = Date.FormatStyle(date: .omitted, time: .shortened, locale: .app, calendar: calendar, timeZone: calendar.timeZone)
         func time(_ date: Date) -> String { date.formatted(timeStyle) }
-        let startOfToday = calendar.startOfDay(for: now)
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
         var next: (date: Date, label: String)?
         func consider(_ date: Date, _ label: String) {
             if next == nil || date < next!.date { next = (date, label) }
         }
-        for lesson in inputs.lessons {
-            for date in lesson.homeDates(from: now, before: tomorrow, calendar: calendar) {
-                consider(date, appLocalized("\(time(date)) Lesson", comment: "Home Schedule tile: time of the next lesson today"))
-            }
-        }
         func considerDue(_ due: Date?, _ label: (String) -> String) {
-            guard let due, calendar.isDateInToday(due), due >= now else { return }
+            guard let due, due < tomorrow, due >= now else { return }
             consider(due, label(time(due)))
         }
         for record in vet {
@@ -417,15 +414,16 @@ struct HomeSummary {
         for visit in dentist {
             considerDue(visit.nextDueDate) { appLocalized("\($0) Dentist", comment: "Home Schedule tile: time of the next dentist visit due today") }
         }
-        nextScheduleItemToday = next?.label
 
-        // Today & Tomorrow widget.
-        let cutoff = calendar.date(byAdding: .day, value: 2, to: startOfToday) ?? now
+        // Expand each lesson just once for both the Schedule tile and the widget.
         var events: [Upcoming] = []
         let lessonTitle = appLocalized("Lesson", comment: "Dashboard event type")
         for lesson in inputs.lessons {
             let dates = lesson.homeDates(from: now, before: cutoff, calendar: calendar)
-            guard !dates.isEmpty else { continue }
+            guard let first = dates.first else { continue }
+            if first < tomorrow {
+                consider(first, appLocalized("\(time(first)) Lesson", comment: "Home Schedule tile: time of the next lesson today"))
+            }
             let subtitle = [lesson.client?.fullName, lesson.horse?.name].compactMap { $0 }.joined(separator: " • ")
             for date in dates {
                 events.append(Upcoming(
@@ -434,6 +432,7 @@ struct HomeSummary {
                 ))
             }
         }
+        nextScheduleItemToday = next?.label
         let vetTitle = appLocalized("Vet", comment: "Dashboard event type")
         for record in vet {
             guard let due = record.nextDueDate, due >= now, due < cutoff else { continue }
@@ -448,6 +447,14 @@ struct HomeSummary {
             events.append(Upcoming(
                 id: ScheduleEventID(visit.persistentModelID), kind: .farrier, date: due,
                 title: farrierTitle, subtitle: visit.horse?.name
+            ))
+        }
+        let dentistTitle = appLocalized("Dentist", comment: "Dashboard event type")
+        for visit in dentist {
+            guard let due = visit.nextDueDate, due >= now, due < cutoff else { continue }
+            events.append(Upcoming(
+                id: ScheduleEventID(visit.persistentModelID), kind: .dentist, date: due,
+                title: dentistTitle, subtitle: visit.horse?.name
             ))
         }
         let reminderFallback = appLocalized("Reminder", comment: "Dashboard event type")

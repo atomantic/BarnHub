@@ -68,13 +68,14 @@ extension Lesson {
             guard let nextDate, nextDate >= start, nextDate <= end else { return [] }
             return [nextDate]
         }
+        let anchor = recurrenceAnchor
+        let frequency = self.frequency
+        guard start <= end, let first = frequency.firstStep(from: anchor, onOrAfter: start, calendar: calendar) else { return [] }
         var result: [Date] = []
-        var index = 0
-        // Bounded so a corrupt anchor can't spin forever (10k daily steps ≈ 27 years).
-        while index < 10_000, let occurrence = frequency.advance(recurrenceAnchor, by: index, calendar: calendar) {
-            if occurrence > end { break }
-            if occurrence >= start { result.append(occurrence) }
-            index += 1
+        // Bound the requested output, not the age of the series.
+        for index in first..<(first + 10_000) {
+            guard let occurrence = frequency.advance(anchor, by: index, calendar: calendar), occurrence <= end else { break }
+            result.append(occurrence)
         }
         return result
     }
@@ -85,12 +86,9 @@ extension Lesson {
     func scheduledDate(onOrAfter day: Date = .now, calendar: Calendar = .current) -> Date? {
         guard isRecurring else { return nextDate }
         let start = calendar.startOfDay(for: day)
-        var index = 0
-        while index < 10_000, let occurrence = frequency.advance(recurrenceAnchor, by: index, calendar: calendar) {
-            if occurrence >= start { return occurrence }
-            index += 1
-        }
-        return nil
+        let anchor = recurrenceAnchor
+        guard let index = frequency.firstStep(from: anchor, onOrAfter: start, calendar: calendar) else { return nil }
+        return frequency.advance(anchor, by: index, calendar: calendar)
     }
 
     /// Dates in `start..<end` for the Home screen, which lists one-off lessons by

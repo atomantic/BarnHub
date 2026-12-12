@@ -77,6 +77,7 @@ struct ReminderEditView: View {
             toast.showAndDismiss(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true, dismiss: dismiss)
             return
         }
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         let reminder: Reminder
         if let existing = existingReminder {
             reminder = existing

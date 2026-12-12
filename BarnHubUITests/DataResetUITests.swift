@@ -83,11 +83,19 @@ final class DataResetUITests: XCTestCase {
         app.launch()
         openDataManagement()
         revealButton("Restore All Data").tap()
-        let local = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'On My'")).firstMatch
-        XCTAssertTrue(local.waitForExistence(timeout: 10))
-        local.tap()
-        let folder = app.staticTexts["BarnHub Export"].firstMatch
-        guard folder.waitForExistence(timeout: 5) else {
+        // Files can open on Recents, Browse, or the last folder visited.
+        // With only one location, Browse can open local storage directly.
+        let browse = app.buttons["Browse"].firstMatch
+        let folder = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'BarnHub Export'")).firstMatch
+        let local = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'On My'")).firstMatch
+        if browse.waitForExistence(timeout: 10), !browse.isSelected { browse.tap() }
+        if !folder.waitForExistence(timeout: 3) {
+            if !local.exists && browse.exists { browse.tap() }
+            if local.waitForExistence(timeout: 3) { local.tap() }
+        }
+        guard folder.waitForExistence(timeout: 10) else {
             throw XCTSkip("no BarnHub Export folder in On My iPhone/iPad")
         }
         folder.tap()

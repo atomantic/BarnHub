@@ -101,7 +101,7 @@ final class PhotoDecodeCache: @unchecked Sendable {
 
 /// A model with a full-size photo in external storage and a small inline thumbnail.
 protocol PhotoThumbnailOwner: PersistentModel {
-    var photoData: Data? { get }
+    var photoData: Data? { get set }
     var thumbnailData: Data? { get set }
 }
 
@@ -146,5 +146,55 @@ private struct ThumbnailBackfillModifier<Owner: PhotoThumbnailOwner>: ViewModifi
         content.task(id: owner.persistentModelID) {
             await ThumbnailBackfill.ensureThumbnail(for: owner, in: modelContext)
         }
+    }
+}
+
+/// A photo edit belongs to the form until Save. An unchanged draft must not
+/// overwrite a photo or thumbnail that arrived from another device meanwhile.
+@MainActor
+@Observable
+final class PhotoDraft {
+    private(set) var data: Data?
+    private var thumbnail: Data?
+    private var changed = false
+    private var task: Task<Void, Never>?
+    var isLoading: Bool { task != nil }
+
+    func load(_ original: Data?) {
+        guard !changed else { return }
+        data = original
+    }
+
+    func replace(using process: @escaping @MainActor () async -> ImageProcessing.ProcessedPhoto?,
+                 onFailure: @escaping @MainActor () -> Void) {
+        cancel()
+        task = Task {
+            guard !Task.isCancelled else { return }
+            let result = await process()
+            guard !Task.isCancelled else { return }
+            task = nil
+            guard let result else { onFailure(); return }
+            data = result.photo
+            thumbnail = result.thumbnail
+            changed = true
+        }
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+    }
+
+    func remove() {
+        cancel()
+        data = nil
+        thumbnail = nil
+        changed = true
+    }
+
+    func apply(to owner: some PhotoThumbnailOwner) {
+        guard changed else { return }
+        owner.photoData = data
+        owner.thumbnailData = thumbnail
     }
 }

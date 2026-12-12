@@ -261,6 +261,19 @@ final class RecordRemovalTests: XCTestCase {
 
     // MARK: - Editing a deleted record
 
+    @MainActor
+    func test_formSaveFlushesEarlierChangesAndRejectsSecondTapWhileClosing() throws {
+        let toast = ToastState()
+        context.insert(Horse(name: "Existing edit"))
+        XCTAssertTrue(context.prepareForEdit(reportingTo: toast))
+        XCTAssertFalse(context.hasChanges)
+        context.insert(Horse(name: "Added"))
+        XCTAssertTrue(context.saveEdit(reportingTo: toast))
+        toast.closeAfterToast {}
+        XCTAssertFalse(context.prepareForEdit(reportingTo: toast))
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Horse>()), 2)
+    }
+
     func test_isDeletedRecord_newRecordIsNeverDeleted() {
         XCTAssertFalse(context.isDeletedRecord(nil, as: Horse.self))
     }

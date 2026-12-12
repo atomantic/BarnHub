@@ -196,3 +196,35 @@ final class ImageProcessingTests: XCTestCase {
         #endif
     }
 }
+
+@MainActor
+final class PhotoDraftTests: XCTestCase {
+    func test_uneditedPhotoDoesNotReplaceRemoteChange() {
+        let horse = Horse()
+        let draft = PhotoDraft()
+        draft.load(nil)
+        horse.photoData = Data([1])
+        horse.thumbnailData = Data([2])
+        draft.apply(to: horse)
+        XCTAssertEqual(horse.photoData, Data([1]))
+        XCTAssertEqual(horse.thumbnailData, Data([2]))
+    }
+
+    func test_removeCancelsPendingReplacementAndClearsBothImages() async {
+        let horse = Horse()
+        horse.photoData = Data([1])
+        horse.thumbnailData = Data([2])
+        let draft = PhotoDraft()
+        draft.load(horse.photoData)
+        draft.replace {
+            ImageProcessing.ProcessedPhoto(photo: Data([3]), thumbnail: Data([4]))
+        } onFailure: { XCTFail("Cancelled tasks should not show an error") }
+        XCTAssertTrue(draft.isLoading)
+        draft.remove()
+        await Task.yield()
+        XCTAssertFalse(draft.isLoading)
+        draft.apply(to: horse)
+        XCTAssertNil(horse.photoData)
+        XCTAssertNil(horse.thumbnailData)
+    }
+}

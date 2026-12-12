@@ -260,16 +260,24 @@ struct HealthTimelineView: View {
     }
 
     private func saveWeight() {
-        guard let horse, let weightValue = Double(newWeight), weightValue > 0 else {
+        guard let horse, let weightValue = Double(newWeight), weightValue > 0,
+              let pounds = Int(exactly: weightValue.rounded(.towardZero)) else {
             newWeight = ""
             return
         }
         let entry = WeightEntry(date: .now, weight: weightValue)
         entry.horse = horse
         modelContext.insert(entry)
+        let previous = horse.weight
         horse.weight = weightValue
+        guard modelContext.saveWithLogging() else {
+            horse.weight = previous
+            modelContext.delete(entry)
+            toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
+            return
+        }
         BarnHubLogger.success("Weight logged weight=\(weightValue)")
-        toast.show(appLocalized("Weight logged: \(Int(weightValue)) lbs", comment: "Weight logging confirmation"))
+        toast.show(appLocalized("Weight logged: \(pounds) lbs", comment: "Weight logging confirmation"))
         newWeight = ""
     }
 }
