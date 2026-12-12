@@ -62,7 +62,7 @@ CI via GitHub Actions (`.github/workflows/ci.yml`) runs `./scripts/test.sh` on t
 ## Key Patterns
 
 - **Router**: 5-tab navigation (Home, Horses, Clients, Schedule, Accounting) with `NavigationPath` per tab
-- **Models**: SwiftData `@Model` classes with enum-backed raw string properties (see `Enums.swift`). Every model is listed once in `BarnHubSchema.models` (`ModelContext+Helpers.swift`; `ModelSchemaTests` fails if one is missing) and the container uses `BarnHubSchemaV1` + `BarnHubMigrationPlan`. Before changing a model, freeze V1 and add V2 with a lightweight stage (CloudKit allows only additive changes)
+- **Models**: SwiftData `@Model` classes with enum-backed raw string properties (see `Enums.swift`). Every model is listed once in `BarnHubSchema.models` (`ModelContext+Helpers.swift`; `ModelSchemaTests` fails if one is missing) and the container uses `BarnHubSchemaV2` + `BarnHubMigrationPlan`. V1 is frozen in `BarnHubSchemaV1.swift`. Before changing a model again, freeze V2 and add a new version with a lightweight stage (CloudKit allows only additive changes)
 - **Forms and Pro screens**: open add/edit forms with `router.navigate(to:)`, not `NavigationLink(value:)`, so they become sheets on Mac/iPad. Each route enum's exhaustive `isForm` and `requiredProFeature` (`Routes.swift`) decide sheet presentation and Pro gating at the destination
 - **Brand colors**: Use `Color.barnGreen` and other brand colors from `Color+Brand.swift`
 - **Currency formatting**: Use `Double.asCurrency` extension

@@ -13,6 +13,68 @@ final class Reminder {
     /// fills it in the first time it schedules the reminder.
     var notificationKey: UUID? = nil
 
+    // Optional for stores and CloudKit rows written before recurring identities.
+    var seriesID: UUID? = nil
+    var seriesStep: Int? = nil
+    var predecessorStep: Int? = nil
+    var seriesAnchor: Date? = nil
+    var seriesAnchorStep: Int? = nil
+    var seriesTimeZone: String? = nil
+    var seriesEdited: Bool? = nil
+    var seriesReopened: Bool? = nil
+    var seriesOriginalNotes: String? = nil
+
+    struct Occurrence: Hashable {
+        let series: UUID
+        let step: Int
+
+        var key: String { "\(series.uuidString)-\(step)" }
+    }
+
+    var occurrence: Occurrence? {
+        guard let seriesID, let seriesStep else { return nil }
+        return Occurrence(series: seriesID, step: seriesStep)
+    }
+
+    /// The All Data CSV carries this metadata as one version-tolerant value.
+    /// Dates retain the precision of the calendar anchor across CSV time zones.
+    struct RecurrenceBackup: Codable, Equatable {
+        let seriesID: UUID
+        let step: Int
+        let predecessor: Int?
+        let anchor: Date?
+        let anchorStep: Int?
+        let timeZone: String?
+        let edited: Bool?
+        let reopened: Bool?
+        let originalNotes: String?
+    }
+
+    var recurrenceBackup: String {
+        guard let occurrence else { return "" }
+        let metadata = RecurrenceBackup(seriesID: occurrence.series, step: occurrence.step,
+                                        predecessor: predecessorStep, anchor: seriesAnchor,
+                                        anchorStep: seriesAnchorStep, timeZone: seriesTimeZone,
+                                        edited: seriesEdited, reopened: seriesReopened, originalNotes: seriesOriginalNotes)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(metadata) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    func restoreRecurrence(_ metadata: RecurrenceBackup?) {
+        guard let metadata else { return }
+        seriesID = metadata.seriesID
+        seriesStep = metadata.step
+        predecessorStep = metadata.predecessor
+        seriesAnchor = metadata.anchor
+        seriesAnchorStep = metadata.anchorStep
+        seriesTimeZone = metadata.timeZone
+        seriesEdited = metadata.edited
+        seriesReopened = metadata.reopened
+        seriesOriginalNotes = metadata.originalNotes
+    }
+
     @Relationship(deleteRule: .nullify)
     var horse: Horse? = nil
 

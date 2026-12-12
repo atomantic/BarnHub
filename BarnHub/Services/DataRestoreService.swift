@@ -843,6 +843,9 @@ enum DataRestoreService {
 
         private func restoreReminders(_ progress: (Double) -> Void) throws {
             var existing = try existingRecords(Reminder.self) {
+                $0.notificationKey?.uuidString ?? ""
+            }
+            var legacy = try existingRecords(Reminder.self) {
                 key(day($0.dueDate), dates.timeString(from: $0.dueDate), $0.title, horseKey($0.horse))
             }
             try each(.reminders, progress: progress) { row in
@@ -850,10 +853,22 @@ enum DataRestoreService {
                     let due = try dateTime(row, day: "due date", time: "time") ?? .now
                     let horseID = row.text("horse id")
                     let title = row.text("title") ?? ""
-                    if claim(key(day(due), dates.timeString(from: due), title, ownerKey(horseID)), in: &existing) != nil { return .duplicate }
+                    let notificationKey = row.text("notification key").flatMap(UUID.init(uuidString:))
+                    if let notificationKey {
+                        if claim(notificationKey.uuidString, in: &existing) != nil { return .duplicate }
+                    } else if claim(key(day(due), dates.timeString(from: due), title, ownerKey(horseID)), in: &legacy) != nil {
+                        return .duplicate
+                    }
+                    let metadata = try row.text("recurrence").map { value in
+                        guard let decoded = try? JSONDecoder().decode(Reminder.RecurrenceBackup.self, from: Data(value.utf8))
+                        else { throw Skip(reason: .malformedRow) }
+                        return decoded
+                    }
                     let reminder = Reminder(title: title, notes: row.text("notes") ?? "", dueDate: due,
                                             isCompleted: row.bool("completed") ?? false)
                     if let repeats = row.text("repeats") { reminder.frequencyRaw = repeats }
+                    if let notificationKey { reminder.notificationKey = notificationKey }
+                    reminder.restoreRecurrence(metadata)
                     insert(reminder)
                     link(reminder, to: owner(horseID, as: Horse.self), \.reminders)
                     return .inserted

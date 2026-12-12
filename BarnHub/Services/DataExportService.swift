@@ -152,7 +152,8 @@ struct DataExportService {
         case .clients, .supplies: return []
         case .transactions: return ["Client ID"]
         case .horseClients: return []
-        case .vetRecords, .farrierVisits, .dentistVisits, .weightEntries, .reminders, .barnNotes: return ["Horse ID"]
+        case .vetRecords, .farrierVisits, .dentistVisits, .weightEntries, .barnNotes: return ["Horse ID"]
+        case .reminders: return ["Horse ID", "Notification Key", "Recurrence"]
         case .feedProducts: return ["Photo"]
         case .feedPlan: return ["Horse ID", "Product ID"]
         case .lessons: return ["Client ID", "Horse ID"]
@@ -300,7 +301,9 @@ struct DataExportService {
         case .reminders:
             try paged(prefetching(FetchDescriptor<Reminder>(sortBy: [SortDescriptor(\.dueDate)]), \.horse), context, progress) { r in
                 try row(id: nextID(), [day(r.dueDate), dates.timeString(from: r.dueDate), r.title, r.horse?.name ?? "",
-                                       r.frequencyRaw, "\(r.isCompleted)", r.notes]) { [horseID(r.horse)] }
+                                       r.frequencyRaw, "\(r.isCompleted)", r.notes]) {
+                    [horseID(r.horse), r.notificationKey?.uuidString ?? "", r.recurrenceBackup]
+                }
             }
         case .lessons:
             var descriptor = FetchDescriptor<Lesson>(sortBy: [SortDescriptor(\.date, order: .reverse)])

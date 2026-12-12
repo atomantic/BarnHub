@@ -49,7 +49,9 @@ final class ModelSchemaTests: XCTestCase {
         let inApp = try modelTypesInApp()
         let listed = BarnHubSchema.models.map { String(describing: $0) }
         XCTAssertTrue(inApp.contains("Horse"), "runtime lookup found no models: \(inApp)")
-        XCTAssertEqual(Set(listed), inApp, "BarnHubSchema.models must list every @Model type")
+        // Historical types have the same entity names, even though they are
+        // separate Swift types. The runtime scan above compares entity names.
+        XCTAssertEqual(Set(listed), inApp, "BarnHubSchema.models must list every @Model entity name")
         XCTAssertEqual(Set(listed).count, listed.count, "BarnHubSchema.models lists a type twice")
     }
 
@@ -242,7 +244,7 @@ final class ModelSchemaTests: XCTestCase {
 
 /// Adding `BarnHubSchemaV1` and the migration plan must not change existing
 /// stores: one written by a build without versioning opens with the same data
-/// and the same entity version hashes (what Core Data and CloudKit compare).
+/// and only the deliberately changed entity hash.
 final class SchemaVersioningTests: XCTestCase {
 
     private var storeDirectory: URL!
@@ -270,9 +272,10 @@ final class SchemaVersioningTests: XCTestCase {
     }
 
     func test_versionedSchema_keepsEntityNamesAndAttributes() {
-        let unversioned = Schema(BarnHubSchema.models)
-        let versioned = BarnHubSchema.schema
+        let unversioned = Schema(BarnHubSchemaV1.models)
+        let versioned = Schema(versionedSchema: BarnHubSchemaV1.self)
         XCTAssertEqual(versioned.version, Schema.Version(1, 0, 0))
+        XCTAssertEqual(BarnHubSchema.schema.version, Schema.Version(2, 0, 0))
         func shape(_ schema: Schema) -> [String: [String]] {
             Dictionary(uniqueKeysWithValues: schema.entities.map { entity in
                 (entity.name, (entity.attributes.map(\.name) + entity.relationships.map(\.name)).sorted())
@@ -282,18 +285,29 @@ final class SchemaVersioningTests: XCTestCase {
     }
 
     func test_storeFromUnversionedBuild_opensUnchangedWithMigrationPlan() throws {
+        let key = UUID()
         do {
             let legacy = try ModelContainer(
-                for: Schema(BarnHubSchema.models),
+                for: Schema(BarnHubSchemaV1.models),
                 configurations: ModelConfiguration(url: storeURL, cloudKitDatabase: .none)
             )
             let context = ModelContext(legacy)
-            let horse = Horse(name: "Legacy")
-            let client = Client(firstName: "Owner")
+            let horse = BarnHubSchemaV1.Horse()
+            horse.name = "Legacy"
+            let client = BarnHubSchemaV1.Client()
+            client.firstName = "Owner"
             context.insert(horse)
             context.insert(client)
             horse.clients = [client]
-            context.insert(Transaction(amount: 42, memo: "Hay", category: .feed, type: .expense))
+            let transaction = BarnHubSchemaV1.Transaction()
+            transaction.amount = 42
+            context.insert(transaction)
+            let reminder = BarnHubSchemaV1.Reminder()
+            reminder.title = "Feed"
+            reminder.frequencyRaw = ReminderFrequency.daily.rawValue
+            reminder.notificationKey = key
+            context.insert(reminder)
+            reminder.horse = horse
             try context.save()
         }
         let hashesBefore = try storeVersionHashes()
@@ -310,16 +324,14 @@ final class SchemaVersioningTests: XCTestCase {
             XCTAssertEqual(horses.map(\.name), ["Legacy"])
             XCTAssertEqual(horses.first?.clients?.map(\.firstName), ["Owner"])
             XCTAssertEqual(try context.fetch(FetchDescriptor<Transaction>()).map(\.amount), [42])
-            context.insert(Horse(name: "Added after versioning"))
-            try context.save()
+            let reminder = try XCTUnwrap(context.fetch(FetchDescriptor<Reminder>()).first)
+            XCTAssertEqual(reminder.title, "Feed")
+            XCTAssertEqual(reminder.horse?.name, "Legacy")
+            XCTAssertEqual(reminder.notificationKey, key)
+            XCTAssertNil(reminder.occurrence)
         }
-        XCTAssertEqual(try storeVersionHashes(), hashesBefore, "Versioning must not change any entity hash")
-
-        // And an older (unversioned) build can still open the store afterwards.
-        let reopened = try ModelContainer(
-            for: Schema(BarnHubSchema.models),
-            configurations: ModelConfiguration(url: storeURL, cloudKitDatabase: .none)
-        )
-        XCTAssertEqual(try ModelContext(reopened).fetchCount(FetchDescriptor<Horse>()), 2)
+        let hashesAfter = try storeVersionHashes()
+        let changed = Set(hashesBefore.keys).union(hashesAfter.keys).filter { hashesBefore[$0] != hashesAfter[$0] }
+        XCTAssertEqual(changed, ["Reminder"])
     }
 }

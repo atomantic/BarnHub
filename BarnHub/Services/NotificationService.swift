@@ -306,11 +306,20 @@ final class NotificationService {
         defer { isSyncing = false }
         repeat {
             needsResync = false
-            await performSync(context: context)
+            // Read imports without saving unsaved form edits in the app's context.
+            let snapshot = explicitContext ?? ModelContext(context.container)
+            if explicitContext == nil { snapshot.autosaveEnabled = false }
+            await performSync(context: snapshot)
         } while needsResync
     }
 
     private func performSync(context: ModelContext) async {
+        do {
+            try ReminderService.reconcile(in: context)
+        } catch {
+            BarnHubLogger.error("Reminder reconciliation failed: \(error.localizedDescription)")
+            return
+        }
         isAuthorized = Self.allowsScheduling(await center.currentAuthorizationStatus())
         guard isAuthorized else { return }
 
@@ -413,7 +422,8 @@ final class NotificationService {
         for reminder in reminders {
             let text = reminder.horse.map { "\(reminder.title) — \($0.name)" } ?? reminder.title
             items.append(NotificationDueItem(
-                key: key("reminder", &reminder.notificationKey), kind: .reminder, title: reminderTitle,
+                key: reminder.occurrence.map { "reminder-series-\($0.key)" }
+                    ?? key("reminder", &reminder.notificationKey), kind: .reminder, title: reminderTitle,
                 body: text, deepLink: "barnhub://schedule/reminders", dueDate: reminder.dueDate
             ))
         }

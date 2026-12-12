@@ -266,6 +266,42 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertTrue(try check.fetch(FetchDescriptor<Reminder>()).allSatisfy { $0.notificationKey != nil })
     }
 
+    @MainActor
+    func test_roundTrip_keepsRecurringIdentitiesAndIndependentTasks() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = options.timeZone
+        let due = date(2026, 1, 31)
+        let root = Reminder(title: "Deworm", dueDate: due, frequency: .monthly)
+        context.insert(root)
+        let next = try XCTUnwrap(ReminderService.setCompleted(root, true, in: context, now: due, calendar: calendar))
+        next.notes = "Edited successor"
+        ReminderService.recordEdit(next, scheduleChanged: false, contentChanged: true, calendar: calendar)
+        let independent = Reminder(title: next.title, dueDate: next.dueDate, frequency: next.frequency)
+        context.insert(independent)
+        try context.save()
+        let folder = try await exportAllData()
+        let rootID = root.notificationKey
+        let successorID = next.notificationKey
+        let decoder = JSONDecoder()
+        let successorBackup = try decoder.decode(Reminder.RecurrenceBackup.self, from: Data(next.recurrenceBackup.utf8))
+        try wipe()
+
+        let result = try await restore(folder)
+        XCTAssertEqual(result.imported, 3)
+        let restored = ModelContext(container)
+        let reminders = try restored.fetch(FetchDescriptor<Reminder>())
+        let restoredRoot = try XCTUnwrap(reminders.first { $0.notificationKey == rootID })
+        let restoredNext = try XCTUnwrap(reminders.first { $0.notificationKey == successorID })
+        let restoredBackup = try decoder.decode(Reminder.RecurrenceBackup.self, from: Data(restoredNext.recurrenceBackup.utf8))
+        XCTAssertEqual(restoredBackup, successorBackup)
+        XCTAssertEqual(restoredNext.seriesID, restoredRoot.seriesID)
+        ReminderService.setCompleted(restoredRoot, false, in: restored, now: due, calendar: calendar)
+        XCTAssertEqual(try restored.fetchCount(FetchDescriptor<Reminder>()), 3)
+        XCTAssertEqual(restoredNext.notes, "Edited successor")
+        let repeated = try await restore(folder)
+        XCTAssertEqual(repeated.duplicates, 3)
+    }
+
     func test_roundTrip_inSmallBatches_linksAcrossSaves() async throws {
         try seed()
         let before = try snapshot()

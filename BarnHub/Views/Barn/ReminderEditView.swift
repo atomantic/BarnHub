@@ -85,16 +85,17 @@ struct ReminderEditView: View {
             modelContext.insert(reminder)
         }
 
-        reminder.title = title.trimmingCharacters(in: .whitespaces)
-        reminder.notes = notes.trimmingCharacters(in: .whitespaces)
+        let newTitle = title.trimmingCharacters(in: .whitespaces)
+        let newNotes = notes.trimmingCharacters(in: .whitespaces)
+        let scheduleChanged = reminder.dueDate != dueDate || reminder.frequency != frequency
+        let contentChanged = reminder.title != newTitle || reminder.notes != newNotes
+            || reminder.horse?.persistentModelID != selectedHorseID
+        reminder.title = newTitle
+        reminder.notes = newNotes
         reminder.dueDate = dueDate
         reminder.frequency = frequency
-
-        if let horseID = selectedHorseID {
-            reminder.horse = modelContext.existingModel(for: horseID)
-        } else {
-            reminder.horse = nil
-        }
+        reminder.horse = modelContext.existingModel(for: selectedHorseID)
+        ReminderService.recordEdit(reminder, scheduleChanged: scheduleChanged, contentChanged: contentChanged)
 
         // Saves, and creates the next occurrence when a recurring reminder is
         // completed here.
