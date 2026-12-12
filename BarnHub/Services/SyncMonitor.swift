@@ -84,12 +84,8 @@ final class SyncMonitor {
 
     @objc private func handleIdentityChange(_ notification: Notification) {
         let changedAt = Date()
-        if Thread.isMainThread {
-            MainActor.assumeIsolated { resetAccountStatus(changedAt: changedAt) }
-        } else {
-            Task { @MainActor in
-                self.resetAccountStatus(changedAt: changedAt)
-            }
+        Task { @MainActor in
+            self.resetAccountStatus(changedAt: changedAt)
         }
     }
 

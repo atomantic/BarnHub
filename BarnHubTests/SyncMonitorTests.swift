@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 @testable import BarnHub
 
@@ -118,35 +119,35 @@ final class SyncMonitorAccountTests: XCTestCase {
         XCTAssertEqual(monitor.status, .notAvailable)
     }
 
-    func test_signingInLater_recoversFromNotAvailable() {
+    func test_signingInLater_recoversFromNotAvailable() async {
         let center = NotificationCenter()
         var signedIn = false
         let monitor = SyncMonitor(notificationCenter: center, hasAccount: { signedIn })
         XCTAssertEqual(monitor.status, .notAvailable)
 
         signedIn = true
-        center.post(name: .NSUbiquityIdentityDidChange, object: nil)
+        await changeIdentity(of: monitor, on: center)
         XCTAssertEqual(monitor.status, .idle)
     }
 
-    func test_signingOut_showsNotAvailable() {
+    func test_signingOut_showsNotAvailable() async {
         let center = NotificationCenter()
         var signedIn = true
         let monitor = SyncMonitor(notificationCenter: center, hasAccount: { signedIn })
         XCTAssertEqual(monitor.status, .idle)
         signedIn = false
-        center.post(name: .NSUbiquityIdentityDidChange, object: nil)
+        await changeIdentity(of: monitor, on: center)
         XCTAssertEqual(monitor.status, .notAvailable)
     }
 
-    func test_switchingAccountsClearsPreviousTransferAndIgnoresLateCompletion() {
+    func test_switchingAccountsClearsPreviousTransferAndIgnoresLateCompletion() async {
         let center = NotificationCenter()
         let monitor = SyncMonitor(notificationCenter: center, hasAccount: { true })
         let now = Date()
         monitor.recordEvent(.import, startDate: now, endDate: now, succeeded: true)
         XCTAssertEqual(monitor.status, .succeeded(now))
 
-        center.post(name: .NSUbiquityIdentityDidChange, object: nil)
+        await changeIdentity(of: monitor, on: center)
         XCTAssertEqual(monitor.status, .idle)
         XCTAssertNil(monitor.lastSuccessfulSync)
 
@@ -157,5 +158,16 @@ final class SyncMonitorAccountTests: XCTestCase {
 
         monitor.recordEvent(.import, startDate: afterSwitch, endDate: afterSwitch, succeeded: true)
         XCTAssertEqual(monitor.status, .succeeded(afterSwitch))
+    }
+
+    private func changeIdentity(of monitor: SyncMonitor, on center: NotificationCenter) async {
+        let statusChanged = expectation(description: "Sync status changed after iCloud identity notification")
+        withObservationTracking {
+            _ = monitor.status
+        } onChange: {
+            statusChanged.fulfill()
+        }
+        center.post(name: .NSUbiquityIdentityDidChange, object: nil)
+        await fulfillment(of: [statusChanged], timeout: 2)
     }
 }
