@@ -767,8 +767,13 @@ final class ReplacementRestoreJob {
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: context)
         } onFailure: { error in
             self.pending = recovery.hasPending
-            self.failure = (error as? ReplacementRestore.Error)?.localizedDescription
-                ?? appLocalized("Restore Didn't Finish", comment: "Replacement restore failure title")
+            let details = error as NSError
+            BarnHubLogger.error("Replacement restore failed domain=\(details.domain) code=\(details.code)")
+            if (error as? CocoaError)?.code == .fileWriteOutOfSpace {
+                self.failure = appLocalized("Free some storage, then try again.", comment: "Replacement restore ran out of disk space")
+            } else {
+                self.failure = error.localizedDescription
+            }
         }
     }
 
@@ -803,6 +808,7 @@ struct ReplacementRecoveryView: View {
                     Text("Restore Complete").font(.headline)
                     Text(DataManagementView.restoreSummary(result))
                 } else if let failure = replacement.failure {
+                    Text("Restore Didn't Finish").font(.headline)
                     Text(failure)
                 }
                 Button("OK") { replacement.dismiss() }.buttonStyle(.borderedProminent)

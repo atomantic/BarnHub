@@ -728,6 +728,30 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(additive.imported, 0)
     }
 
+    func test_danglingManifestIsRejectedInsteadOfRestoredAsLegacy() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        try seed()
+        let before = try snapshot()
+        let folder = try await exportAllData()
+        try makeLegacy(folder)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent(AllDataManifest.fileName),
+                                                    withDestinationURL: root.appendingPathComponent("missing.json"))
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)) {
+            XCTAssertEqual($0 as? ReplacementRestore.Error, .invalidBundle)
+        }
+        do {
+            _ = try await restore(folder)
+            XCTFail("A broken manifest should be rejected")
+        } catch let error as ReplacementRestore.Error {
+            XCTAssertEqual(error, .invalidBundle)
+        }
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     func test_replacement_reopensSameStoreAfterInterruptedDeleteAndDiskErrorDuringRestore() async throws {
         let root = try makeRecoveryDirectory()
         try usePersistentStore(in: root)

@@ -49,9 +49,10 @@ struct AllDataManifest: Codable {
 
     static func load(in root: URL, required: Bool) throws -> (Self, Data)? {
         let url = root.appendingPathComponent(fileName)
-        // Check attributes too: a broken symbolic link must not look like legacy.
-        if !FileManager.default.fileExists(atPath: url.path),
-           (try? FileManager.default.attributesOfItem(atPath: url.path)) == nil {
+        do {
+            let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey])
+            guard values.isSymbolicLink == false else { throw ReplacementRestore.Error.invalidBundle }
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
             if required { throw ReplacementRestore.Error.legacyBundle }
             return nil
         }
