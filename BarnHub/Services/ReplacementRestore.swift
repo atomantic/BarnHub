@@ -220,6 +220,7 @@ struct ReplacementRestore: Sendable {
 
     static let byteBudget: Int64 = 2 * 1024 * 1024 * 1024
     private static let metadataReserve: Int64 = 16 * 1024 * 1024
+    // Detached restore workers wait for startup cleanup before accessing the journal.
     private static let lock = NSLock()
     let directory: URL
     var budget: Int64 = Self.byteBudget
@@ -241,7 +242,7 @@ struct ReplacementRestore: Sendable {
     func replace(from folder: URL, in container: ModelContainer, keepDocuments: Bool,
                  progress: CSVProgressHandler?, step: CSVStepHandler?,
                  checkpoint: ((Checkpoint) throws -> Void)? = nil) throws -> DataRestoreService.Result {
-        guard Self.lock.try() else { throw Error.pending }
+        Self.lock.lock()
         defer { Self.lock.unlock() }
         guard !hasPending else { throw Error.pending }
         let storeURL = try persistentURL(in: container)
@@ -273,7 +274,7 @@ struct ReplacementRestore: Sendable {
 
     func resume(in container: ModelContainer, progress: CSVProgressHandler? = nil, step: CSVStepHandler? = nil,
                 checkpoint: ((Checkpoint) throws -> Void)? = nil) throws -> DataRestoreService.Result {
-        guard Self.lock.try() else { throw Error.pending }
+        Self.lock.lock()
         defer { Self.lock.unlock() }
         return try replay(in: container, progress: progress, step: step, checkpoint: checkpoint)
     }
