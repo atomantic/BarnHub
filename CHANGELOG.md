@@ -6,8 +6,8 @@
 
 - Saving changes and importing iCloud updates scan notification candidates in the background, keeping BarnHub responsive with long care histories (#102).
 
-
 ### Bug Fixes
+
 - Recurring reminders keep their series across iCloud sync and All Data backups. Reopening a completed reminder keeps an edited successor, and independent reminders with the same name stay separate (#100).
 
 ## 1.7.1

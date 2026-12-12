@@ -190,7 +190,7 @@ final class RecurrenceTests: XCTestCase {
         let secondDevice = try makeContext()
         let root = Reminder(title: "Feed", notes: "Original", dueDate: day(0), frequency: .daily)
         firstDevice.insert(root)
-        ReminderService.recordEdit(root, scheduleChanged: true, contentChanged: false, calendar: calendar)
+        ReminderService.recordEdit(root, scheduleChanged: true, calendar: calendar)
         try firstDevice.save()
         let secondRoot = try importReminder(root, into: secondDevice)
         let first = try XCTUnwrap(try ReminderService.setCompleted(root, true, in: firstDevice, now: now, calendar: calendar))
@@ -239,6 +239,46 @@ final class RecurrenceTests: XCTestCase {
         XCTAssertEqual(try incomplete(in: destination).map(\.seriesStep), [0])
     }
 
+    func test_reconciliationCombinesNotesAndRescheduleFromSeparateCopies() throws {
+        let context = try makeContext()
+        let original = Reminder(title: "Feed", dueDate: day(0), frequency: .daily)
+        context.insert(original)
+        let notesCopy = try XCTUnwrap(try ReminderService.setCompleted(original, true, in: context, now: now, calendar: calendar))
+        let scheduleCopy = try importReminder(notesCopy, into: context)
+        notesCopy.notificationKey = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        scheduleCopy.notificationKey = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
+        notesCopy.notes = "Count the flakes"
+        scheduleCopy.dueDate = day(3)
+        scheduleCopy.frequency = .weekly
+        scheduleCopy.title = "Feed check"
+        ReminderService.recordEdit(scheduleCopy, scheduleChanged: true, titleChanged: true, now: now, calendar: calendar)
+        try context.save()
+
+        try ReminderService.reconcile(in: context)
+
+        XCTAssertEqual(try incomplete(in: context).count, 1)
+        XCTAssertEqual(notesCopy.dueDate, day(3))
+        XCTAssertEqual(notesCopy.seriesAnchor, day(3))
+        XCTAssertEqual(notesCopy.frequency, .weekly)
+        XCTAssertEqual(notesCopy.title, "Feed check")
+        XCTAssertEqual(notesCopy.notes, "Count the flakes")
+    }
+
+    func test_laterOccurrenceWithAMissingKeyGetsItsOwnPhysicalKey() throws {
+        let context = try makeContext()
+        let root = Reminder(dueDate: day(0), frequency: .daily)
+        context.insert(root)
+        let next = try XCTUnwrap(try ReminderService.setCompleted(root, true, in: context, now: now, calendar: calendar))
+        next.notificationKey = nil
+        try context.save()
+
+        try ReminderService.setCompleted(next, true, in: context, now: day(1), calendar: calendar)
+
+        XCTAssertEqual(next.seriesID, root.seriesID)
+        XCTAssertNotNil(next.notificationKey)
+        XCTAssertNotEqual(next.notificationKey, root.notificationKey)
+    }
+
     func test_reconciliationPrefersLaterCompletionOverStaleUndo() throws {
         let source = try makeContext()
         let reminder = Reminder(dueDate: day(0), frequency: .daily)
@@ -279,7 +319,7 @@ final class RecurrenceTests: XCTestCase {
             context.insert(horse)
             if cleared {
                 winner.horse = horse
-                ReminderService.recordEdit(duplicate, scheduleChanged: false, contentChanged: false, horseChanged: true)
+                ReminderService.recordEdit(duplicate, scheduleChanged: false, horseChanged: true)
             } else {
                 duplicate.horse = horse
             }
@@ -296,7 +336,7 @@ final class RecurrenceTests: XCTestCase {
         let otherDevice = try makeContext()
         let root = Reminder(dueDate: day(0), frequency: .daily)
         source.insert(root)
-        ReminderService.recordEdit(root, scheduleChanged: true, contentChanged: false, calendar: calendar)
+        ReminderService.recordEdit(root, scheduleChanged: true, calendar: calendar)
         try source.save()
         let otherRoot = try importReminder(root, into: otherDevice)
         let early = try XCTUnwrap(try ReminderService.setCompleted(root, true, in: source, now: day(1), calendar: calendar))

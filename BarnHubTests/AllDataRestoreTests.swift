@@ -275,7 +275,6 @@ final class AllDataRestoreTests: XCTestCase {
         context.insert(root)
         let next = try XCTUnwrap(try ReminderService.setCompleted(root, true, in: context, now: due, calendar: calendar))
         next.notes = "Edited successor"
-        ReminderService.recordEdit(next, scheduleChanged: false, contentChanged: true, calendar: calendar)
         let independent = Reminder(title: next.title, dueDate: next.dueDate, frequency: next.frequency)
         context.insert(independent)
         try context.save()

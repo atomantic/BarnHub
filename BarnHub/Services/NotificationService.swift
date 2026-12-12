@@ -209,11 +209,11 @@ final class NotificationService {
     @ObservationIgnored private let now: () -> Date
 
     @ObservationIgnored private let scanCandidates: @MainActor (ModelContainer) async throws -> NotificationCandidateSnapshot
-    @ObservationIgnored private var container: ModelContainer?
+    @ObservationIgnored private weak var modelContext: ModelContext?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var pendingSync: Task<Void, Never>?
     @ObservationIgnored private var isSyncing = false
-    @ObservationIgnored private var queuedSync: (container: ModelContainer, revision: Int)?
+    @ObservationIgnored private var queuedSync: (context: ModelContext, revision: Int)?
     @ObservationIgnored private var revision = 0
 
     private static let lateIdentifiersKey = "net.shadowpuppet.BarnBook.notifications.lateIdentifiers"
@@ -271,8 +271,8 @@ final class NotificationService {
     /// Binds the service to the app's store and starts following saves
     /// and CloudKit imports. Safe to call more than once.
     func attach(to context: ModelContext) {
-        if container !== context.container {
-            container = context.container
+        if modelContext !== context {
+            modelContext = context
             revision &+= 1
         }
         guard observers.isEmpty else { return }
@@ -305,11 +305,11 @@ final class NotificationService {
     /// Allow only one scan and diff at a time. Overlapping calls keep just the
     /// latest queued pass, including when a debounce expires mid-scan.
     func sync(context explicitContext: ModelContext? = nil) async {
-        guard let container = explicitContext?.container ?? container else { return }
+        guard let context = explicitContext ?? modelContext else { return }
         pendingSync?.cancel()
         pendingSync = nil
         revision &+= 1
-        queuedSync = (container, revision)
+        queuedSync = (context, revision)
         guard !isSyncing else { return }
 
         isSyncing = true
@@ -317,12 +317,13 @@ final class NotificationService {
         while let next = queuedSync {
             queuedSync = nil
             guard next.revision == revision else { continue }
-            await performSync(in: next.container, revision: next.revision)
+            await performSync(in: next.context, revision: next.revision)
         }
     }
 
-    private func performSync(in container: ModelContainer, revision: Int) async {
-        let includeReminders = reconcileReminders(in: container)
+    private func performSync(in context: ModelContext, revision: Int) async {
+        let container = context.container
+        let includeReminders = reconcileReminders(in: context)
         let status = await center.currentAuthorizationStatus()
         guard revision == self.revision else { return }
         isAuthorized = Self.allowsScheduling(status)
@@ -337,10 +338,10 @@ final class NotificationService {
         do {
             var snapshot = try await scan()
             guard revision == self.revision else { return }
-            if !snapshot.missingKeys.isEmpty {
+            if !context.hasChanges, !snapshot.missingKeys.isEmpty {
                 // Persist legacy keys only after accepting the scan. Read the
                 // store again so the requests use the committed keys and values.
-                try NotificationCandidates.backfill(snapshot.missingKeys, in: container)
+                try NotificationCandidates.backfill(snapshot.missingKeys, in: context)
                 snapshot = try await scan()
                 guard revision == self.revision, snapshot.missingKeys.isEmpty else { return }
             }
@@ -398,11 +399,10 @@ final class NotificationService {
         BarnHubLogger.info("Notification sync candidates=\(items.count) wanted=\(wanted.count) removed=\(stale.count) added=\(added)")
     }
 
-    private func reconcileReminders(in container: ModelContainer) -> Bool {
-        // Serialize repair writes with UI edits. Candidate collection still
-        // uses its own context off the main actor.
-        let context = ModelContext(container)
-        context.autosaveEnabled = false
+    private func reconcileReminders(in context: ModelContext) -> Bool {
+        // Reconcile in the app context so open views see deletions. A busy
+        // context gets another pass after its pending edits are saved.
+        guard !context.hasChanges else { return false }
         do {
             try ReminderService.reconcile(in: context)
             return true
@@ -550,12 +550,10 @@ enum NotificationCandidates {
         return snapshot
     }
 
-    /// Keep legacy writes on the main actor, after revision validation. The
-    /// short-lived context isolates these writes from unsaved UI edits.
+    /// Backfill in the app context after revision validation, so registered
+    /// records and the detached candidate snapshot see the same keys.
     @MainActor
-    static func backfill(_ keys: [NotificationCandidateSnapshot.MissingKey], in container: ModelContainer) throws {
-        let context = ModelContext(container)
-        context.autosaveEnabled = false
+    static func backfill(_ keys: [NotificationCandidateSnapshot.MissingKey], in context: ModelContext) throws {
         func assign<Record: NotificationKeyedRecord>(_ type: Record.Type, id: PersistentIdentifier) {
             guard let record: Record = context.existingModel(for: id), record.notificationKey == nil else { return }
             record.notificationKey = UUID()

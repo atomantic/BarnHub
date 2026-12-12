@@ -845,7 +845,6 @@ enum DataRestoreService {
             var existing = try existingRecords(Reminder.self) {
                 $0.notificationKey?.uuidString ?? ""
             }
-            var byOccurrence = try existingRecords(Reminder.self) { $0.occurrence?.key ?? "" }
             var legacy = try existingRecords(Reminder.self) {
                 key(day($0.dueDate), dates.timeString(from: $0.dueDate), $0.title, horseKey($0.horse))
             }
@@ -864,9 +863,8 @@ enum DataRestoreService {
                     // edits. Keep both until recurrence reconciliation can merge them.
                     if let notificationKey {
                         if claim(notificationKey.uuidString, in: &existing) != nil { return .duplicate }
-                    } else if let metadata {
-                        if claim(metadata.occurrence.key, in: &byOccurrence) != nil { return .duplicate }
-                    } else if claim(key(day(due), dates.timeString(from: due), title, ownerKey(horseID)), in: &legacy) != nil {
+                    } else if metadata == nil,
+                              claim(key(day(due), dates.timeString(from: due), title, ownerKey(horseID)), in: &legacy) != nil {
                         return .duplicate
                     }
                     let reminder = Reminder(title: title, notes: row.text("notes") ?? "", dueDate: due,

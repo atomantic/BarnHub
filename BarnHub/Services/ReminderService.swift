@@ -6,11 +6,13 @@ import SwiftData
 enum ReminderService {
     /// Records form edits before completion changes. A rescheduled occurrence
     /// keeps its identity and becomes the new calendar anchor for later steps.
-    static func recordEdit(_ reminder: Reminder, scheduleChanged: Bool, contentChanged: Bool,
-                           horseChanged: Bool = false, calendar: Calendar = .current) {
+    static func recordEdit(_ reminder: Reminder, scheduleChanged: Bool, titleChanged: Bool = false,
+                           horseChanged: Bool = false, now: Date = .now, calendar: Calendar = .current) {
         if reminder.predecessorStep != nil {
-            if scheduleChanged || contentChanged || horseChanged { reminder.seriesEdited = true }
-            if horseChanged { reminder.seriesHorseEdited = true }
+            if scheduleChanged || titleChanged || horseChanged { reminder.seriesEdited = true }
+            if scheduleChanged { reminder.seriesScheduleChangedAt = nextRevision(after: reminder.seriesScheduleChangedAt, now: now) }
+            if titleChanged { reminder.seriesTitleChangedAt = nextRevision(after: reminder.seriesTitleChangedAt, now: now) }
+            if horseChanged { reminder.seriesHorseChangedAt = nextRevision(after: reminder.seriesHorseChangedAt, now: now) }
         }
         guard reminder.frequency != .once else { return }
         identify(reminder, calendar: calendar)
@@ -41,7 +43,9 @@ enum ReminderService {
             let successors = try context.fetch(FetchDescriptor<Reminder>(predicate: #Predicate {
                 $0.seriesID == series && $0.predecessorStep == step
             }))
-            if reminder.notificationKey == nil { reminder.notificationKey = occurrence.series }
+            if reminder.notificationKey == nil {
+                reminder.notificationKey = reminder.occurrence == nil ? occurrence.series : UUID()
+            }
             identify(reminder, calendar: calendar)
             if completed {
                 if successors.isEmpty,
@@ -64,13 +68,16 @@ enum ReminderService {
                 reminder.seriesReopened = true
                 for successor in successors where isUntouched(successor) { context.delete(successor) }
             }
-            let followingRevision = reminder.seriesCompletionChangedAt?.addingTimeInterval(0.001) ?? now
-            reminder.seriesCompletionChangedAt = max(now, followingRevision)
+            reminder.seriesCompletionChangedAt = nextRevision(after: reminder.seriesCompletionChangedAt, now: now)
         }
         reminder.isCompleted = completed
         try context.save()
         NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: context)
         return created
+    }
+
+    private static func nextRevision(after previous: Date?, now: Date) -> Date {
+        max(now, previous?.addingTimeInterval(0.001) ?? now)
     }
 
     private static func identify(_ reminder: Reminder, calendar: Calendar) {
@@ -122,8 +129,10 @@ enum ReminderService {
         reminder.seriesCopiedNotesDigest.map { $0 != reminder.notesDigest } == true
     }
 
-    private static func completionDate(_ reminder: Reminder) -> Date {
-        reminder.seriesCompletionChangedAt ?? .distantPast
+    private static func latestEdit(_ copies: [Reminder], at revision: KeyPath<Reminder, Date?>) -> Reminder? {
+        copies.filter { $0[keyPath: revision] != nil }.max {
+            ($0[keyPath: revision] ?? .distantPast) < ($1[keyPath: revision] ?? .distantPast)
+        }
     }
 
     /// Reconciles imported copies independently of notification permission.
@@ -143,24 +152,28 @@ enum ReminderService {
                 ($0.notificationKey?.uuidString ?? "") < ($1.notificationKey?.uuidString ?? "")
             }
             guard let winner = sorted.first else { return nil }
-            let edited = sorted.filter(isEdited)
-            if let edit = edited.first, edit !== winner {
-                winner.title = edit.title
+            if let edit = latestEdit(sorted, at: \.seriesScheduleChangedAt), edit !== winner {
                 winner.dueDate = edit.dueDate
                 winner.frequencyRaw = edit.frequencyRaw
                 winner.seriesAnchor = edit.seriesAnchor
                 winner.seriesAnchorStep = edit.seriesAnchorStep
                 winner.seriesTimeZone = edit.seriesTimeZone
-                winner.seriesEdited = true
+                winner.seriesScheduleChangedAt = edit.seriesScheduleChangedAt
             }
-            if let horseEdit = sorted.first(where: { $0.seriesHorseEdited == true }) {
-                if horseEdit !== winner { winner.horse = horseEdit.horse }
-                winner.seriesHorseEdited = true
-                winner.seriesEdited = true
+            if let edit = latestEdit(sorted, at: \.seriesTitleChangedAt), edit !== winner {
+                winner.title = edit.title
+                winner.seriesTitleChangedAt = edit.seriesTitleChangedAt
+            }
+            if let edit = latestEdit(sorted, at: \.seriesHorseChangedAt) {
+                if edit !== winner {
+                    winner.horse = edit.horse
+                    winner.seriesHorseChangedAt = edit.seriesHorseChangedAt
+                }
             } else if winner.horse == nil {
                 winner.horse = sorted.lazy.compactMap(\.horse).first
             }
-            let editedNotes = Set(edited.filter(notesWereEdited).map(\.notes))
+            if sorted.contains(where: isEdited) { winner.seriesEdited = true }
+            let editedNotes = Set(sorted.filter(notesWereEdited).map(\.notes))
             if editedNotes.count == 1, let notes = editedNotes.first {
                 winner.notes = notes
             } else if editedNotes.count > 1 {
@@ -171,8 +184,9 @@ enum ReminderService {
             }
             // The sorted physical UUIDs break ties between simultaneous
             // updates. A later completion supersedes an older explicit undo.
-            let actions = sorted.filter { $0.seriesCompletionChangedAt != nil || $0.isCompleted || $0.seriesReopened == true }
-            if let latest = actions.max(by: { completionDate($0) < completionDate($1) }), latest !== winner {
+            let latest = latestEdit(sorted, at: \.seriesCompletionChangedAt)
+                ?? sorted.first { $0.isCompleted || $0.seriesReopened == true }
+            if let latest, latest !== winner {
                 winner.isCompleted = latest.isCompleted
                 winner.seriesReopened = latest.seriesReopened
                 winner.seriesCompletionChangedAt = latest.seriesCompletionChangedAt

@@ -24,7 +24,9 @@ final class Reminder {
     var seriesEdited: Bool? = nil
     var seriesReopened: Bool? = nil
     var seriesCompletionChangedAt: Date? = nil
-    var seriesHorseEdited: Bool? = nil
+    var seriesScheduleChangedAt: Date? = nil
+    var seriesTitleChangedAt: Date? = nil
+    var seriesHorseChangedAt: Date? = nil
     var seriesCopiedNotesDigest: Data? = nil
 
     var notesDigest: Data { Data(SHA256.hash(data: Data(notes.utf8))) }
@@ -53,10 +55,10 @@ final class Reminder {
         let edited: Bool?
         let reopened: Bool?
         let completionChangedAt: Date?
-        let horseEdited: Bool?
+        let scheduleChangedAt: Date?
+        let titleChangedAt: Date?
+        let horseChangedAt: Date?
         let copiedNotesDigest: Data?
-
-        var occurrence: Occurrence { Occurrence(series: seriesID, step: step) }
     }
 
     var recurrenceBackup: String {
@@ -65,7 +67,8 @@ final class Reminder {
                                         predecessor: predecessorStep, anchor: seriesAnchor,
                                         anchorStep: seriesAnchorStep, timeZone: seriesTimeZone,
                                         edited: seriesEdited, reopened: seriesReopened,
-                                        completionChangedAt: seriesCompletionChangedAt, horseEdited: seriesHorseEdited,
+                                        completionChangedAt: seriesCompletionChangedAt, scheduleChangedAt: seriesScheduleChangedAt,
+                                        titleChangedAt: seriesTitleChangedAt, horseChangedAt: seriesHorseChangedAt,
                                         copiedNotesDigest: seriesCopiedNotesDigest)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -84,7 +87,9 @@ final class Reminder {
         seriesEdited = metadata.edited
         seriesReopened = metadata.reopened
         seriesCompletionChangedAt = metadata.completionChangedAt
-        seriesHorseEdited = metadata.horseEdited
+        seriesScheduleChangedAt = metadata.scheduleChangedAt
+        seriesTitleChangedAt = metadata.titleChangedAt
+        seriesHorseChangedAt = metadata.horseChangedAt
         seriesCopiedNotesDigest = metadata.copiedNotesDigest
     }
 
