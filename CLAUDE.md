@@ -48,6 +48,8 @@ After every feature or bug fix:
 
 ## TestFlight Deployment
 
+Before release, use the opt-in [CloudKit convergence checklist](docs/cloudkit-release-checklist.md) on a signed iPhone and Mac with dedicated test accounts. Record the result separately from simulator tests.
+
 Local deploy via `./deploy.sh` (used when CI build credits are exhausted):
 
 ```bash
