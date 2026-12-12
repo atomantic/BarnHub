@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Improvements
+
+- Saving changes and importing iCloud updates scan notification candidates in the background, keeping BarnHub responsive with long care histories (#102).
+
 ## 1.7.1
 
 ### Improvements
