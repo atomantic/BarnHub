@@ -92,4 +92,6 @@ BarnHub keeps one pending copy in local Application Support, excluded from iClou
 
 #### CloudKit acceptance check
 
+Prepare the dedicated signing and test devices using the [CloudKit convergence checklist](docs/cloudkit-release-checklist.md).
+
 Use a test iCloud account on two signed BarnHub installations, with no other devices editing the barn. Create linked horses and clients and attach a photo and a document. Export All Data, then add a distinguishable record and wait for it to sync. Disconnect the second device. On the first device, start a replacement, terminate BarnHub during deletion or restoration, relaunch, and select **Resume Replacement**. Once the first device finishes and reports sync success, reconnect the second device and wait for its sync to finish. Compare record counts, horse/client links and attachment contents on both devices. The post-export record should be absent from both, and the restored links and attachments should match the export. Repeat with **Keep Documents** and verify that the original retained documents survive. Keep the second device read-only during the test to avoid mixing concurrent edits with the replacement.

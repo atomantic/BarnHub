@@ -8,6 +8,7 @@
 
 ### Bug Fixes
 
+- iCloud sync status stays paused after a failed transfer until that direction recovers, even if the opposite direction syncs successfully (#99).
 - All Data exports include an integrity manifest. BarnHub checks the backup before replacing records and can resume an interrupted replacement on the same device (#101).
 
 ## 1.7.1
