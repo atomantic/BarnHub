@@ -73,19 +73,19 @@ final class SyncMonitorEventTests: XCTestCase {
         let second = first.addingTimeInterval(1)
         let third = second.addingTimeInterval(1)
 
-        monitor.recordEvent(.export, endDate: nil, succeeded: false)
+        monitor.recordEvent(.export, startDate: first, endDate: nil, succeeded: false)
         XCTAssertEqual(monitor.status, .syncing)
-        monitor.recordEvent(.export, endDate: first, succeeded: false)
+        monitor.recordEvent(.export, startDate: first, endDate: first, succeeded: false)
         XCTAssertEqual(monitor.status, .failed)
         XCTAssertNil(monitor.lastSuccessfulSync)
 
-        monitor.recordEvent(.import, endDate: second, succeeded: true)
+        monitor.recordEvent(.import, startDate: second, endDate: second, succeeded: true)
         XCTAssertEqual(monitor.status, .failed)
         XCTAssertEqual(monitor.lastSuccessfulSync, second)
 
-        monitor.recordEvent(.export, endDate: nil, succeeded: false)
+        monitor.recordEvent(.export, startDate: third, endDate: nil, succeeded: false)
         XCTAssertEqual(monitor.status, .syncing)
-        monitor.recordEvent(.export, endDate: third, succeeded: true)
+        monitor.recordEvent(.export, startDate: third, endDate: third, succeeded: true)
         XCTAssertEqual(monitor.status, .succeeded(third))
         XCTAssertEqual(monitor.lastSuccessfulSync, third)
     }
@@ -93,15 +93,16 @@ final class SyncMonitorEventTests: XCTestCase {
     func test_failedImportSurvivesSuccessfulExport() {
         let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
         let now = Date()
-        monitor.recordEvent(.export, endDate: now, succeeded: true)
-        monitor.recordEvent(.import, endDate: now, succeeded: false)
+        monitor.recordEvent(.export, startDate: now, endDate: now, succeeded: true)
+        monitor.recordEvent(.import, startDate: now, endDate: now, succeeded: false)
         XCTAssertEqual(monitor.status, .failed)
         XCTAssertEqual(monitor.lastSuccessfulSync, now)
     }
 
     func test_setupSuccessDoesNotCountAsATransfer() {
         let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
-        monitor.recordEvent(.setup, endDate: Date(), succeeded: true)
+        let now = Date()
+        monitor.recordEvent(.setup, startDate: now, endDate: now, succeeded: true)
         XCTAssertEqual(monitor.status, .idle)
         XCTAssertNil(monitor.lastSuccessfulSync)
     }
@@ -117,7 +118,7 @@ final class SyncMonitorAccountTests: XCTestCase {
         XCTAssertEqual(monitor.status, .notAvailable)
     }
 
-    func test_signingInLater_recoversFromNotAvailable() async {
+    func test_signingInLater_recoversFromNotAvailable() {
         let center = NotificationCenter()
         var signedIn = false
         let monitor = SyncMonitor(notificationCenter: center, hasAccount: { signedIn })
@@ -125,33 +126,36 @@ final class SyncMonitorAccountTests: XCTestCase {
 
         signedIn = true
         center.post(name: .NSUbiquityIdentityDidChange, object: nil)
-        for _ in 0..<50 where monitor.status == .notAvailable {
-            await Task.yield()
-        }
         XCTAssertEqual(monitor.status, .idle)
     }
 
     func test_signingOut_showsNotAvailable() {
+        let center = NotificationCenter()
         var signedIn = true
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { signedIn })
+        let monitor = SyncMonitor(notificationCenter: center, hasAccount: { signedIn })
         XCTAssertEqual(monitor.status, .idle)
         signedIn = false
-        monitor.resetAccountStatus()
+        center.post(name: .NSUbiquityIdentityDidChange, object: nil)
         XCTAssertEqual(monitor.status, .notAvailable)
     }
 
-    func test_switchingAccountsClearsPreviousTransfer() async {
+    func test_switchingAccountsClearsPreviousTransferAndIgnoresLateCompletion() {
         let center = NotificationCenter()
         let monitor = SyncMonitor(notificationCenter: center, hasAccount: { true })
         let now = Date()
-        monitor.recordEvent(.import, endDate: now, succeeded: true)
+        monitor.recordEvent(.import, startDate: now, endDate: now, succeeded: true)
         XCTAssertEqual(monitor.status, .succeeded(now))
 
         center.post(name: .NSUbiquityIdentityDidChange, object: nil)
-        for _ in 0..<50 where monitor.status != .idle {
-            await Task.yield()
-        }
         XCTAssertEqual(monitor.status, .idle)
         XCTAssertNil(monitor.lastSuccessfulSync)
+
+        let afterSwitch = Date().addingTimeInterval(1)
+        monitor.recordEvent(.export, startDate: now, endDate: afterSwitch, succeeded: true)
+        XCTAssertEqual(monitor.status, .idle)
+        XCTAssertNil(monitor.lastSuccessfulSync)
+
+        monitor.recordEvent(.import, startDate: afterSwitch, endDate: afterSwitch, succeeded: true)
+        XCTAssertEqual(monitor.status, .succeeded(afterSwitch))
     }
 }

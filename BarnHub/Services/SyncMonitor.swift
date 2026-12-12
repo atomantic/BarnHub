@@ -47,6 +47,7 @@ final class SyncMonitor {
 
     private var importStatus: SyncStatus = .idle
     private var exportStatus: SyncStatus = .idle
+    private var accountChangedAt = Date.distantPast
 
     /// Whether an iCloud account is signed in; injectable for tests.
     private let hasAccount: () -> Bool
@@ -73,7 +74,7 @@ final class SyncMonitor {
             name: .NSUbiquityIdentityDidChange,
             object: nil
         )
-        resetAccountStatus()
+        status = hasAccount() ? .idle : .notAvailable
         BarnHubLogger.info("SyncMonitor started, listening for CloudKit events and account changes")
     }
 
@@ -82,14 +83,21 @@ final class SyncMonitor {
     }
 
     @objc private func handleIdentityChange(_ notification: Notification) {
-        Task { @MainActor in
-            self.resetAccountStatus()
+        let changedAt = Date()
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { resetAccountStatus(changedAt: changedAt) }
+        } else {
+            Task { @MainActor in
+                self.resetAccountStatus(changedAt: changedAt)
+            }
         }
     }
 
     /// Discard the previous account's progress, including a direct switch
     /// between two signed-in accounts.
-    func resetAccountStatus() {
+    private func resetAccountStatus(changedAt: Date) {
+        guard changedAt >= accountChangedAt else { return }
+        accountChangedAt = changedAt
         importStatus = .idle
         exportStatus = .idle
         lastSuccessfulSync = nil
@@ -101,22 +109,28 @@ final class SyncMonitor {
             as? NSPersistentCloudKitContainer.Event else { return }
 
         let type = event.type
+        let startDate = event.startDate
         let endDate = event.endDate
         let succeeded = event.succeeded
         let error = event.error.map { $0 as NSError }
 
         Task { @MainActor in
-            self.recordEvent(type, endDate: endDate, succeeded: succeeded, error: error)
+            self.recordEvent(type, startDate: startDate, endDate: endDate, succeeded: succeeded, error: error)
         }
     }
 
     @MainActor
     func recordEvent(
         _ type: NSPersistentCloudKitContainer.EventType,
+        startDate: Date,
         endDate: Date?,
         succeeded: Bool,
         error: NSError? = nil
     ) {
+        // A completion may arrive after the identity change for a transfer
+        // that started under the previous account.
+        guard startDate >= accountChangedAt else { return }
+
         let operation: String
         switch type {
         case .setup: operation = "setup"
@@ -142,7 +156,7 @@ final class SyncMonitor {
         }
 
         guard hasAccount() else {
-            if status != .notAvailable { resetAccountStatus() }
+            if status != .notAvailable { resetAccountStatus(changedAt: Date()) }
             return
         }
 
