@@ -6,6 +6,10 @@
 
 - Saving changes and importing iCloud updates scan notification candidates in the background, keeping BarnHub responsive with long care histories (#102).
 
+### Bug Fixes
+
+- iCloud sync status stays paused after a failed transfer until that direction recovers, even if the opposite direction syncs successfully (#99).
+
 ## 1.7.1
 
 ### Improvements

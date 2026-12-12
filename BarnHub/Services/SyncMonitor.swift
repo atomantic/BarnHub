@@ -47,6 +47,7 @@ final class SyncMonitor {
 
     private var importStatus: SyncStatus = .idle
     private var exportStatus: SyncStatus = .idle
+    private var accountChangedAt = Date.distantPast
 
     /// Whether an iCloud account is signed in; injectable for tests.
     private let hasAccount: () -> Bool
@@ -73,7 +74,7 @@ final class SyncMonitor {
             name: .NSUbiquityIdentityDidChange,
             object: nil
         )
-        updateAccountAvailability()
+        status = hasAccount() ? .idle : .notAvailable
         BarnHubLogger.info("SyncMonitor started, listening for CloudKit events and account changes")
     }
 
@@ -82,25 +83,21 @@ final class SyncMonitor {
     }
 
     @objc private func handleIdentityChange(_ notification: Notification) {
+        let changedAt = Date()
         Task { @MainActor in
-            self.updateAccountAvailability()
+            self.resetAccountStatus(changedAt: changedAt)
         }
     }
 
-    /// Shows "iCloud unavailable" while signed out; on sign-in, goes back to
-    /// waiting for the first sync event.
-    func updateAccountAvailability() {
-        if !hasAccount() {
-            if status != .notAvailable {
-                status = .notAvailable
-                BarnHubLogger.warning("iCloud account not available")
-            }
-        } else if status == .notAvailable {
-            importStatus = .idle
-            exportStatus = .idle
-            resolveStatus()
-            BarnHubLogger.info("iCloud account available")
-        }
+    /// Discard the previous account's progress, including a direct switch
+    /// between two signed-in accounts.
+    private func resetAccountStatus(changedAt: Date) {
+        guard changedAt >= accountChangedAt else { return }
+        accountChangedAt = changedAt
+        importStatus = .idle
+        exportStatus = .idle
+        lastSuccessfulSync = nil
+        status = hasAccount() ? .idle : .notAvailable
     }
 
     @objc private func handleSyncEvent(_ notification: Notification) {
@@ -108,48 +105,69 @@ final class SyncMonitor {
             as? NSPersistentCloudKitContainer.Event else { return }
 
         let type = event.type
-        let ended = event.endDate != nil
-        let error = event.error
+        let startDate = event.startDate
+        let endDate = event.endDate
+        let succeeded = event.succeeded
+        let error = event.error.map { $0 as NSError }
 
         Task { @MainActor in
-            if type == .setup {
-                if ended {
-                    if let error {
-                        BarnHubLogger.error("CloudKit setup failed: \(error.localizedDescription)")
-                    } else {
-                        BarnHubLogger.success("CloudKit setup complete")
-                    }
-                }
-                return
-            }
-
-            let eventStatus: SyncStatus
-            if !ended {
-                eventStatus = .syncing
-            } else if let error {
-                eventStatus = .failed
-                BarnHubLogger.error("CloudKit \(type == .import ? "import" : "export") failed: \(error.localizedDescription)")
-            } else {
-                eventStatus = .succeeded(Date())
-                BarnHubLogger.success("CloudKit \(type == .import ? "import" : "export") completed")
-            }
-
-            if type == .import {
-                importStatus = eventStatus
-            } else {
-                exportStatus = eventStatus
-            }
-
-            resolveStatus()
+            self.recordEvent(type, startDate: startDate, endDate: endDate, succeeded: succeeded, error: error)
         }
     }
 
-    private func resolveStatus() {
-        // Without an account, sync events (failed setups) don't change what we show.
-        let newStatus = !hasAccount() ? .notAvailable : computeStatus()
-        if let date = latestSucceededDate(), lastSuccessfulSync != date {
-            lastSuccessfulSync = date
+    @MainActor
+    func recordEvent(
+        _ type: NSPersistentCloudKitContainer.EventType,
+        startDate: Date,
+        endDate: Date?,
+        succeeded: Bool,
+        error: NSError? = nil
+    ) {
+        // A completion may arrive after the identity change for a transfer
+        // that started under the previous account.
+        guard startDate >= accountChangedAt else { return }
+
+        let operation: String
+        switch type {
+        case .setup: operation = "setup"
+        case .import: operation = "import"
+        case .export: operation = "export"
+        @unknown default: return
         }
+
+        let eventStatus: SyncStatus
+        if let endDate {
+            if succeeded {
+                eventStatus = .succeeded(endDate)
+                BarnHubLogger.success("CloudKit \(operation) completed")
+            } else {
+                eventStatus = .failed
+                // Keep private record details out of logs and bug reports.
+                let detail = error.map { " (\($0.domain) \($0.code))" } ?? ""
+                BarnHubLogger.error("CloudKit \(operation) failed\(detail)")
+            }
+        } else {
+            eventStatus = .syncing
+            BarnHubLogger.info("CloudKit \(operation) started")
+        }
+
+        guard hasAccount() else {
+            if status != .notAvailable { resetAccountStatus(changedAt: Date()) }
+            return
+        }
+
+        guard type != .setup else { return }
+        if type == .import {
+            importStatus = eventStatus
+        } else {
+            exportStatus = eventStatus
+        }
+
+        if case .succeeded(let date) = eventStatus {
+            lastSuccessfulSync = lastSuccessfulSync.map { max($0, date) } ?? date
+        }
+
+        let newStatus = computeStatus()
         if status != newStatus { status = newStatus }
     }
 
@@ -157,16 +175,9 @@ final class SyncMonitor {
         if case .syncing = importStatus { return .syncing }
         if case .syncing = exportStatus { return .syncing }
 
-        // Surface failures only after a prior successful sync — fresh installs
-        // commonly hit transient errors (CloudKit setup, account reconciliation)
-        // that aren't meaningful to the user.
-        if lastSuccessfulSync != nil, importStatus == .failed || exportStatus == .failed {
-            return .failed
-        }
+        if importStatus == .failed || exportStatus == .failed { return .failed }
 
-        if let latest = latestSucceededDate() {
-            return .succeeded(latest)
-        }
+        if let latest = latestSucceededDate() { return .succeeded(latest) }
         return .idle
     }
 

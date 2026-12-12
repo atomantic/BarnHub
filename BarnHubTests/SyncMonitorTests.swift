@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 @testable import BarnHub
 
@@ -63,99 +64,48 @@ final class SyncMonitorTests: XCTestCase {
         let d = Date(timeIntervalSinceReferenceDate: 0)
         XCTAssertEqual(SyncStatus.succeeded(d), SyncStatus.succeeded(d))
     }
+}
 
-    // MARK: - resolveStatus via helper
+@MainActor
+final class SyncMonitorEventTests: XCTestCase {
+    func test_firstExportFailureSurvivesSuccessfulImportUntilExportRecovers() {
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let first = Date(timeIntervalSinceReferenceDate: 100)
+        let second = first.addingTimeInterval(1)
+        let third = second.addingTimeInterval(1)
 
-    /// SyncMonitor.resolveStatus() is private; we test its logic by replicating it
-    /// using the same rules documented in the source, then verify the status
-    /// transitions an instance would undergo. The SyncMonitor init checks for
-    /// iCloud availability — in CI the token is nil so status becomes .notAvailable.
-    /// We test the logic-level rules below with a direct helper.
+        monitor.recordEvent(.export, startDate: first, endDate: nil, succeeded: false)
+        XCTAssertEqual(monitor.status, .syncing)
+        monitor.recordEvent(.export, startDate: first, endDate: first, succeeded: false)
+        XCTAssertEqual(monitor.status, .failed)
+        XCTAssertNil(monitor.lastSuccessfulSync)
 
-    func test_resolveStatus_logic_bothIdle_returnsIdle() {
-        let result = resolveStatus(import: .idle, export: .idle, lastSuccessfulSync: nil)
-        XCTAssertEqual(result, .idle)
+        monitor.recordEvent(.import, startDate: second, endDate: second, succeeded: true)
+        XCTAssertEqual(monitor.status, .failed)
+        XCTAssertEqual(monitor.lastSuccessfulSync, second)
+
+        monitor.recordEvent(.export, startDate: third, endDate: nil, succeeded: false)
+        XCTAssertEqual(monitor.status, .syncing)
+        monitor.recordEvent(.export, startDate: third, endDate: third, succeeded: true)
+        XCTAssertEqual(monitor.status, .succeeded(third))
+        XCTAssertEqual(monitor.lastSuccessfulSync, third)
     }
 
-    func test_resolveStatus_logic_importSyncing_returnsSyncing() {
-        let result = resolveStatus(import: .syncing, export: .idle, lastSuccessfulSync: nil)
-        XCTAssertEqual(result, .syncing)
+    func test_failedImportSurvivesSuccessfulExport() {
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let now = Date()
+        monitor.recordEvent(.export, startDate: now, endDate: now, succeeded: true)
+        monitor.recordEvent(.import, startDate: now, endDate: now, succeeded: false)
+        XCTAssertEqual(monitor.status, .failed)
+        XCTAssertEqual(monitor.lastSuccessfulSync, now)
     }
 
-    func test_resolveStatus_logic_exportSyncing_returnsSyncing() {
-        let result = resolveStatus(import: .idle, export: .syncing, lastSuccessfulSync: nil)
-        XCTAssertEqual(result, .syncing)
-    }
-
-    func test_resolveStatus_logic_importFailed_beforeFirstSync_returnsIdle() {
-        let result = resolveStatus(import: .failed, export: .idle, lastSuccessfulSync: nil)
-        XCTAssertEqual(result, .idle)
-    }
-
-    func test_resolveStatus_logic_importFailed_afterFirstSync_returnsFailed() {
-        let result = resolveStatus(import: .failed, export: .idle, lastSuccessfulSync: Date())
-        XCTAssertEqual(result, .failed)
-    }
-
-    func test_resolveStatus_logic_exportFailed_afterFirstSync_returnsFailed() {
-        let result = resolveStatus(import: .idle, export: .failed, lastSuccessfulSync: Date())
-        XCTAssertEqual(result, .failed)
-    }
-
-    func test_resolveStatus_logic_bothSucceeded_picksLatestDate() {
-        let earlier = Date(timeIntervalSinceReferenceDate: 1000)
-        let later   = Date(timeIntervalSinceReferenceDate: 2000)
-        let result = resolveStatus(import: .succeeded(earlier), export: .succeeded(later), lastSuccessfulSync: earlier)
-        if case .succeeded(let d) = result {
-            XCTAssertEqual(d, later)
-        } else {
-            XCTFail("Expected .succeeded, got \(result)")
-        }
-    }
-
-    func test_resolveStatus_logic_oneSucceededOneIdle_returnsSucceeded() {
-        let d = Date(timeIntervalSinceReferenceDate: 500)
-        let result = resolveStatus(import: .succeeded(d), export: .idle, lastSuccessfulSync: d)
-        if case .succeeded(let rd) = result {
-            XCTAssertEqual(rd, d)
-        } else {
-            XCTFail("Expected .succeeded, got \(result)")
-        }
-    }
-
-    // MARK: - SyncMonitor initial state
-
-    func test_syncMonitor_initialStatus_isIdleOrNotAvailable() {
-        let monitor = SyncMonitor()
-        // In test environment iCloud may not be available; either is valid
-        let acceptable = monitor.status == .idle || monitor.status == .notAvailable
-        XCTAssertTrue(acceptable, "Initial status should be .idle or .notAvailable, got \(monitor.status)")
-    }
-
-    // MARK: - Private helper: replicates SyncMonitor.resolveStatus logic
-
-    private func resolveStatus(
-        import importStatus: SyncStatus,
-        export exportStatus: SyncStatus,
-        lastSuccessfulSync: Date?
-    ) -> SyncStatus {
-        if case .syncing = importStatus { return .syncing }
-        if case .syncing = exportStatus { return .syncing }
-
-        if lastSuccessfulSync != nil, importStatus == .failed || exportStatus == .failed {
-            return .failed
-        }
-
-        var latest: Date?
-        if case .succeeded(let d) = importStatus { latest = d }
-        if case .succeeded(let d) = exportStatus {
-            latest = latest.map { max($0, d) } ?? d
-        }
-
-        if let latest {
-            return .succeeded(latest)
-        }
-        return .idle
+    func test_setupSuccessDoesNotCountAsATransfer() {
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let now = Date()
+        monitor.recordEvent(.setup, startDate: now, endDate: now, succeeded: true)
+        XCTAssertEqual(monitor.status, .idle)
+        XCTAssertNil(monitor.lastSuccessfulSync)
     }
 }
 
@@ -176,19 +126,48 @@ final class SyncMonitorAccountTests: XCTestCase {
         XCTAssertEqual(monitor.status, .notAvailable)
 
         signedIn = true
-        center.post(name: .NSUbiquityIdentityDidChange, object: nil)
-        for _ in 0..<50 where monitor.status == .notAvailable {
-            await Task.yield()
-        }
+        await changeIdentity(of: monitor, on: center)
         XCTAssertEqual(monitor.status, .idle)
     }
 
-    func test_signingOut_showsNotAvailable() {
+    func test_signingOut_showsNotAvailable() async {
+        let center = NotificationCenter()
         var signedIn = true
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { signedIn })
+        let monitor = SyncMonitor(notificationCenter: center, hasAccount: { signedIn })
         XCTAssertEqual(monitor.status, .idle)
         signedIn = false
-        monitor.updateAccountAvailability()
+        await changeIdentity(of: monitor, on: center)
         XCTAssertEqual(monitor.status, .notAvailable)
+    }
+
+    func test_switchingAccountsClearsPreviousTransferAndIgnoresLateCompletion() async {
+        let center = NotificationCenter()
+        let monitor = SyncMonitor(notificationCenter: center, hasAccount: { true })
+        let now = Date()
+        monitor.recordEvent(.import, startDate: now, endDate: now, succeeded: true)
+        XCTAssertEqual(monitor.status, .succeeded(now))
+
+        await changeIdentity(of: monitor, on: center)
+        XCTAssertEqual(monitor.status, .idle)
+        XCTAssertNil(monitor.lastSuccessfulSync)
+
+        let afterSwitch = Date().addingTimeInterval(1)
+        monitor.recordEvent(.export, startDate: now, endDate: afterSwitch, succeeded: true)
+        XCTAssertEqual(monitor.status, .idle)
+        XCTAssertNil(monitor.lastSuccessfulSync)
+
+        monitor.recordEvent(.import, startDate: afterSwitch, endDate: afterSwitch, succeeded: true)
+        XCTAssertEqual(monitor.status, .succeeded(afterSwitch))
+    }
+
+    private func changeIdentity(of monitor: SyncMonitor, on center: NotificationCenter) async {
+        let statusChanged = expectation(description: "Sync status changed after iCloud identity notification")
+        withObservationTracking {
+            _ = monitor.status
+        } onChange: {
+            statusChanged.fulfill()
+        }
+        center.post(name: .NSUbiquityIdentityDidChange, object: nil)
+        await fulfillment(of: [statusChanged], timeout: 2)
     }
 }
