@@ -1,4 +1,6 @@
 import XCTest
+import CoreData
+import os
 import SwiftData
 import UserNotifications
 @testable import BarnHub
@@ -10,6 +12,7 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
     private(set) var requests: [String: UNNotificationRequest] = [:]
     private(set) var addCount = 0
     private(set) var removeCount = 0
+    var didAdd: ((UNNotificationRequest) -> Void)?
 
     func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool { status == .authorized }
     func currentAuthorizationStatus() async -> UNAuthorizationStatus { status }
@@ -18,6 +21,7 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
     func add(_ request: UNNotificationRequest) async throws {
         requests[request.identifier] = request
         addCount += 1
+        didAdd?(request)
     }
 
     func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
@@ -171,8 +175,14 @@ final class NotificationServiceTests: XCTestCase {
         let firstIDs = Set(center.requests.keys)
         center.resetCounters()
 
+        let saves = OSAllocatedUnfairLock(initialState: 0)
+        let token = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: nil) { _ in
+            saves.withLock { $0 += 1 }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
         await service.sync(context: context)
 
+        XCTAssertEqual(saves.withLock { $0 }, 0)
         XCTAssertEqual(Set(center.requests.keys), firstIDs, "Identifiers are stable across syncs")
         XCTAssertEqual(center.addCount, 0)
         XCTAssertEqual(center.removeCount, 0)
@@ -223,11 +233,93 @@ final class NotificationServiceTests: XCTestCase {
         let center = FakeNotificationCenter()
         let service = makeService(center)
         await service.sync(context: context)
-        let assigned = try XCTUnwrap(reminder.notificationKey)
+        func storedKey() throws -> UUID {
+            let reader = ModelContext(context.container)
+            return try XCTUnwrap(reader.fetch(FetchDescriptor<Reminder>()).first?.notificationKey)
+        }
+        let assigned = try storedKey()
+        center.resetCounters()
         await service.sync(context: context)
 
-        XCTAssertEqual(reminder.notificationKey, assigned)
-        XCTAssertEqual(itemRequests(center).count, 1)
+        let stamp = NotificationPlanner.dayStamp(day(2), calendar: calendar)
+        XCTAssertEqual(try storedKey(), assigned)
+        XCTAssertEqual(Set(center.requests.keys), ["reminder-\(assigned.uuidString)-\(stamp)"])
+        XCTAssertEqual(center.addCount, 0)
+        XCTAssertEqual(center.removeCount, 0)
+    }
+
+    func test_saveDuringScanDiscardsObsoleteSnapshot() async throws {
+        try await assertChangeDuringScan(remote: false)
+    }
+
+    func test_remoteChangeDuringScanDiscardsObsoleteSnapshot() async throws {
+        try await assertChangeDuringScan(remote: true)
+    }
+
+    private func assertChangeDuringScan(remote: Bool) async throws {
+        let context = try makeContext()
+        let reminder = Reminder(title: "Clip", dueDate: day(2))
+        context.insert(reminder)
+        try context.save()
+
+        let captured = expectation(description: "First scan captured its old snapshot")
+        let scheduled = expectation(description: "Replacement scan scheduled the new request")
+        let center = FakeNotificationCenter()
+        let fixedNow = now
+        let newFireDate = day(5, hour: NotificationPlanner.itemHour)
+        let newStamp = NotificationPlanner.dayStamp(newFireDate, calendar: calendar)
+        let newIdentifier = "reminder-\(try XCTUnwrap(reminder.notificationKey).uuidString)-\(newStamp)"
+        var releaseScan: CheckedContinuation<Void, Never>?
+        var scans = 0
+        let service = NotificationService(center: center, defaults: defaults, calendar: calendar, now: { fixedNow }) {
+            container in
+            scans += 1
+            let snapshot = try await NotificationCandidates.scan(in: container)
+            if scans == 1, !Task.isCancelled {
+                await withCheckedContinuation { continuation in
+                    releaseScan = continuation
+                    captured.fulfill()
+                }
+            }
+            return snapshot
+        }
+        service.attach(to: context)
+        center.didAdd = { request in
+            if request.identifier == newIdentifier { scheduled.fulfill() }
+        }
+
+        let original = Task { await service.sync() }
+        await fulfillment(of: [captured], timeout: 5)
+        guard let releaseScan else {
+            original.cancel()
+            return XCTFail("Candidate scan never suspended")
+        }
+        if remote {
+            let writer = ModelContext(context.container)
+            do {
+                let imported = try XCTUnwrap(writer.fetch(FetchDescriptor<Reminder>()).first)
+                imported.dueDate = day(5)
+                try writer.save()
+            } catch {
+                releaseScan.resume()
+                throw error
+            }
+            NotificationCenter.default.post(name: .NSPersistentStoreRemoteChange, object: nil)
+        } else {
+            // Use the app's own save hook and exercise a burst before the scan returns.
+            reminder.dueDate = day(4)
+            context.saveWithLogging()
+            reminder.dueDate = day(5)
+            context.saveWithLogging()
+        }
+        releaseScan.resume()
+        await original.value
+        await fulfillment(of: [scheduled], timeout: 8)
+
+        XCTAssertEqual(scans, 2)
+        XCTAssertEqual(center.addCount, 1, "The obsolete snapshot never scheduled a request")
+        XCTAssertEqual(center.removeCount, 0)
+        XCTAssertEqual(itemRequests(center).compactMap(fireDate), [newFireDate])
     }
 
     func test_editingDueDate_replacesRequest() async throws {
@@ -426,6 +518,60 @@ final class NotificationServiceTests: XCTestCase {
 
         let links = Set(itemRequests(center).compactMap { $0.content.userInfo["deepLink"] as? String })
         XCTAssertEqual(links, ["barnhub://schedule/farrier", "barnhub://schedule/reminders"])
+    }
+
+    // MARK: - Performance
+
+    func testLargeBarnSyncPerformance() async throws {
+        for (label, carePerKind) in [("vet-scale", 0), ("long-history", 100)] {
+            var seed = PerformanceSeed.vetScale
+            if carePerKind > 0 {
+                seed.careRecordsPerKind = carePerKind
+                seed.vetTotal = nil
+                seed.farrierTotal = nil
+                seed.dentistTotal = nil
+            }
+
+            let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+            let configuration = ModelConfiguration(url: directory.appending(path: "barn.store"), cloudKitDatabase: .none)
+            let container = try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
+            try seed.insert(into: container.mainContext, now: now)
+            let context = ModelContext(container)
+            let center = FakeNotificationCenter()
+            let service = makeService(center)
+            await service.sync(context: context) // warm up and install the initial requests
+            XCTAssertEqual(itemRequests(center).count, NotificationPlanner.maxItemRequests)
+            center.resetCounters()
+            var durations: [TimeInterval] = []
+            var mainQueueGaps: [TimeInterval] = []
+
+            for _ in 0..<5 {
+                let timer = DispatchSource.makeTimerSource(queue: .main)
+                var previous = ProcessInfo.processInfo.systemUptime
+                var longestGap = 0.0
+                timer.schedule(deadline: .now(), repeating: .milliseconds(2), leeway: .nanoseconds(0))
+                timer.setEventHandler {
+                    let current = ProcessInfo.processInfo.systemUptime
+                    longestGap = max(longestGap, current - previous)
+                    previous = current
+                }
+                timer.resume()
+                try await Task.sleep(for: .milliseconds(10))
+                let start = ProcessInfo.processInfo.systemUptime
+                await service.sync(context: context)
+                let end = ProcessInfo.processInfo.systemUptime
+                try await Task.sleep(for: .milliseconds(4))
+                timer.cancel()
+                durations.append(end - start)
+                mainQueueGaps.append(longestGap)
+            }
+
+            print("Notification benchmark \(label) sync-ms=\(durations.map { $0 * 1000 }) main-gap-ms=\(mainQueueGaps.map { $0 * 1000 })")
+            XCTAssertEqual(center.addCount, 0)
+            XCTAssertEqual(center.removeCount, 0)
+        }
     }
 
     // MARK: - Delegate

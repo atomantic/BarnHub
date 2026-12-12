@@ -31,8 +31,8 @@ extension Notification.Name {
 // MARK: - Planning
 
 /// Something with a due date that may deserve a notification.
-struct NotificationDueItem: Equatable {
-    enum Kind: String { case reminder, vet, farrier, dentist }
+struct NotificationDueItem: Equatable, Sendable {
+    enum Kind: String, Sendable { case reminder, vet, farrier, dentist }
 
     /// Stable per-record key, e.g. `reminder-<uuid>`.
     let key: String
@@ -208,11 +208,13 @@ final class NotificationService {
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let now: () -> Date
 
-    @ObservationIgnored private weak var context: ModelContext?
+    @ObservationIgnored private let scanCandidates: @MainActor (ModelContainer) async throws -> NotificationCandidateSnapshot
+    @ObservationIgnored private var container: ModelContainer?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var pendingSync: Task<Void, Never>?
     @ObservationIgnored private var isSyncing = false
-    @ObservationIgnored private var needsResync = false
+    @ObservationIgnored private var queuedSync: (container: ModelContainer, revision: Int)?
+    @ObservationIgnored private var revision = 0
 
     private static let lateIdentifiersKey = "net.shadowpuppet.BarnBook.notifications.lateIdentifiers"
 
@@ -220,12 +222,14 @@ final class NotificationService {
         center: NotificationCenterScheduling = UNUserNotificationCenter.current(),
         defaults: UserDefaults = .standard,
         calendar: Calendar = .current,
-        now: @escaping () -> Date = { .now }
+        now: @escaping () -> Date = { .now },
+        scanCandidates: @escaping @MainActor (ModelContainer) async throws -> NotificationCandidateSnapshot = NotificationCandidates.scan
     ) {
         self.center = center
         self.defaults = defaults
         self.calendar = calendar
         self.now = now
+        self.scanCandidates = scanCandidates
     }
 
     // MARK: Authorization
@@ -264,10 +268,13 @@ final class NotificationService {
 
     // MARK: Triggers
 
-    /// Binds the service to the app's main context and starts following saves
+    /// Binds the service to the app's store and starts following saves
     /// and CloudKit imports. Safe to call more than once.
     func attach(to context: ModelContext) {
-        self.context = context
+        if container !== context.container {
+            container = context.container
+            revision &+= 1
+        }
         guard observers.isEmpty else { return }
         let triggers: [(Notification.Name, Duration)] = [
             (.barnHubModelContextDidSave, .milliseconds(300)),
@@ -282,60 +289,70 @@ final class NotificationService {
         }
     }
 
-    /// Debounced sync: bursts of saves or remote changes collapse into one pass.
+    /// Invalidate immediately so a result can never outlive a save during the
+    /// debounce window. Only the replacement scan waits for the burst to settle.
     func requestSync(delay: Duration = .milliseconds(300)) {
+        revision &+= 1
         pendingSync?.cancel()
         pendingSync = Task { [weak self] in
-            if delay > .zero {
-                try? await Task.sleep(for: delay)
-            }
-            guard !Task.isCancelled else { return }
-            await self?.sync()
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled, let self else { return }
+            pendingSync = nil
+            await sync()
         }
     }
 
-    /// Brings pending requests in line with the store. Overlapping calls are
-    /// coalesced into one extra pass rather than interleaving.
+    /// Allow only one scan and diff at a time. Overlapping calls keep just the
+    /// latest queued pass, including when a debounce expires mid-scan.
     func sync(context explicitContext: ModelContext? = nil) async {
-        guard let context = explicitContext ?? context else { return }
-        if isSyncing {
-            needsResync = true
-            return
-        }
+        guard let container = explicitContext?.container ?? container else { return }
+        pendingSync?.cancel()
+        pendingSync = nil
+        revision &+= 1
+        queuedSync = (container, revision)
+        guard !isSyncing else { return }
+
         isSyncing = true
         defer { isSyncing = false }
-        repeat {
-            needsResync = false
-            // Read imports without saving unsaved form edits in the app's context.
-            let snapshot = explicitContext ?? ModelContext(context.container)
-            if explicitContext == nil { snapshot.autosaveEnabled = false }
-            await performSync(context: snapshot)
-        } while needsResync
+        while let next = queuedSync {
+            queuedSync = nil
+            guard next.revision == revision else { continue }
+            await performSync(in: next.container, revision: next.revision)
+        }
     }
 
-    private func performSync(context: ModelContext) async {
-        let includeReminders: Bool
-        do {
-            try ReminderService.reconcile(in: context)
-            includeReminders = true
-        } catch {
-            context.rollback()
-            BarnHubLogger.error("Reminder reconciliation failed: \(error.localizedDescription)")
-            includeReminders = false
-        }
-        isAuthorized = Self.allowsScheduling(await center.currentAuthorizationStatus())
+    private func performSync(in container: ModelContainer, revision: Int) async {
+        let includeReminders = reconcileReminders(in: container)
+        let status = await center.currentAuthorizationStatus()
+        guard revision == self.revision else { return }
+        isAuthorized = Self.allowsScheduling(status)
         guard isAuthorized else { return }
+
+        func scan() async throws -> NotificationCandidateSnapshot {
+            if includeReminders { return try await scanCandidates(container) }
+            return try await NotificationCandidates.scan(in: container, includeReminders: false)
+        }
 
         let items: [NotificationDueItem]
         do {
-            items = try Self.dueItems(in: context, includeReminders: includeReminders)
+            var snapshot = try await scan()
+            guard revision == self.revision else { return }
+            if !snapshot.missingKeys.isEmpty {
+                // Persist legacy keys only after accepting the scan. Read the
+                // store again so the requests use the committed keys and values.
+                try NotificationCandidates.backfill(snapshot.missingKeys, in: container)
+                snapshot = try await scan()
+                guard revision == self.revision, snapshot.missingKeys.isEmpty else { return }
+            }
+            items = snapshot.items
         } catch {
-            BarnHubLogger.error("Notification sync fetch failed: \(error.localizedDescription)")
+            BarnHubLogger.error("Notification candidate scan failed: \(error.localizedDescription)")
             return
         }
 
-        let currentDate = now()
         let pending = await center.pendingNotificationRequests()
+        guard revision == self.revision else { return }
+        let currentDate = now()
         let pendingFingerprints = Dictionary(
             pending.map { ($0.identifier, $0.content.userInfo["fingerprint"] as? String) },
             uniquingKeysWith: { first, _ in first }
@@ -358,8 +375,17 @@ final class NotificationService {
             center.removePendingNotificationRequests(withIdentifiers: stale)
         }
 
+        // An add can suspend while a save arrives. Record successfully-added
+        // late requests even then, and let the replacement pass reconcile them.
+        defer {
+            let stored = defaults.stringArray(forKey: Self.lateIdentifiersKey) ?? []
+            if Set(stored) != lateIdentifiers {
+                defaults.set(lateIdentifiers.sorted(), forKey: Self.lateIdentifiersKey)
+            }
+        }
         var added = 0
         for planned in plan.all where pendingFingerprints[planned.identifier] != planned.fingerprint {
+            guard revision == self.revision else { return }
             do {
                 try await center.add(makeRequest(planned))
                 added += 1
@@ -368,9 +394,22 @@ final class NotificationService {
                 BarnHubLogger.error("Failed to schedule notification id=\(planned.identifier): \(error.localizedDescription)")
             }
         }
-        defaults.set(Array(lateIdentifiers), forKey: Self.lateIdentifiersKey)
 
         BarnHubLogger.info("Notification sync candidates=\(items.count) wanted=\(wanted.count) removed=\(stale.count) added=\(added)")
+    }
+
+    private func reconcileReminders(in container: ModelContainer) -> Bool {
+        // Serialize repair writes with UI edits. Candidate collection still
+        // uses its own context off the main actor.
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        do {
+            try ReminderService.reconcile(in: context)
+            return true
+        } catch {
+            BarnHubLogger.error("Reminder reconciliation failed: \(error.localizedDescription)")
+            return false
+        }
     }
 
     /// Late identifiers scheduled today (older days are dropped).
@@ -397,23 +436,58 @@ final class NotificationService {
         }
         return UNNotificationRequest(identifier: planned.identifier, content: content, trigger: trigger)
     }
+}
 
-    // MARK: Candidates
+// MARK: - Candidates
 
-    /// Incomplete reminders plus, per horse, the latest vet, farrier and dentist
-    /// record. An older record's `nextDueDate` is superseded by the newer visit,
-    /// so it is never scheduled. Assigns missing notification keys (rows created
-    /// before the key existed) and saves them.
-    static func dueItems(in context: ModelContext, includeReminders: Bool = true) throws -> [NotificationDueItem] {
-        var items: [NotificationDueItem] = []
-        var assignedKeys = false
-        func key(_ prefix: String, _ stored: inout UUID?) -> String {
-            let value = stored ?? UUID()
-            if stored == nil {
-                stored = value
-                assignedKeys = true
+struct NotificationCandidateSnapshot: Sendable {
+    struct MissingKey: Sendable {
+        let kind: NotificationDueItem.Kind
+        let id: PersistentIdentifier
+    }
+
+    var items: [NotificationDueItem] = []
+    var missingKeys: [MissingKey] = []
+}
+
+private protocol NotificationKeyedRecord: PersistentModel {
+    var notificationKey: UUID? { get set }
+}
+
+extension Reminder: NotificationKeyedRecord {}
+extension VetRecord: NotificationKeyedRecord {}
+extension FarrierVisit: NotificationKeyedRecord {}
+extension DentistVisit: NotificationKeyedRecord {}
+
+enum NotificationCandidates {
+    static func scan(in container: ModelContainer) async throws -> NotificationCandidateSnapshot {
+        try await scan(in: container, includeReminders: true)
+    }
+
+    static func scan(in container: ModelContainer, includeReminders: Bool) async throws -> NotificationCandidateSnapshot {
+        // Create and use the context off the main actor. A new context for each
+        // pass avoids keeping registered models from before a CloudKit import.
+        try await Task.detached(priority: .utility) {
+            let context = ModelContext(container)
+            context.autosaveEnabled = false
+            return try collect(in: context, includeReminders: includeReminders)
+        }.value
+    }
+
+    private static func collect(in context: ModelContext, includeReminders: Bool) throws -> NotificationCandidateSnapshot {
+        var snapshot = NotificationCandidateSnapshot()
+        func append(
+            _ record: some NotificationKeyedRecord, kind: NotificationDueItem.Kind,
+            title: String, body: String, deepLink: String, dueDate: Date, occurrenceKey: String? = nil
+        ) {
+            guard let key = occurrenceKey ?? record.notificationKey.map({ "\(kind.rawValue)-\($0.uuidString)" }) else {
+                snapshot.missingKeys.append(.init(kind: kind, id: record.persistentModelID))
+                return
             }
-            return "\(prefix)-\(value.uuidString)"
+            snapshot.items.append(NotificationDueItem(
+                key: key, kind: kind, title: title,
+                body: body, deepLink: deepLink, dueDate: dueDate
+            ))
         }
         let fallbackHorse = appLocalized("Horse", comment: "Fallback name for horse in notification")
         func body(_ horse: Horse?, _ detail: String) -> String {
@@ -426,11 +500,9 @@ final class NotificationService {
             let reminders = try context.fetch(FetchDescriptor<Reminder>(predicate: #Predicate { !$0.isCompleted }))
             for reminder in reminders {
                 let text = reminder.horse.map { "\(reminder.title) — \($0.name)" } ?? reminder.title
-                items.append(NotificationDueItem(
-                    key: reminder.occurrence.map { "reminder-series-\($0.key)" }
-                        ?? key("reminder", &reminder.notificationKey), kind: .reminder, title: reminderTitle,
-                    body: text, deepLink: "barnhub://schedule/reminders", dueDate: reminder.dueDate
-                ))
+                append(reminder, kind: .reminder, title: reminderTitle, body: text,
+                       deepLink: "barnhub://schedule/reminders", dueDate: reminder.dueDate,
+                       occurrenceKey: reminder.occurrence.map { "reminder-series-\($0.key)" })
             }
         }
 
@@ -438,36 +510,48 @@ final class NotificationService {
         let vetRecords = try context.fetch(FetchDescriptor<VetRecord>())
         for record in latestPerHorse(vetRecords, horse: { $0.horse }, date: { $0.date }, due: { $0.nextDueDate }) {
             guard let due = record.nextDueDate else { continue }
-            items.append(NotificationDueItem(
-                key: key("vet", &record.notificationKey), kind: .vet, title: vetTitle,
-                body: body(record.horse, record.vetName), deepLink: "barnhub://schedule/vet", dueDate: due
-            ))
+            append(record, kind: .vet, title: vetTitle,
+                   body: body(record.horse, record.vetName), deepLink: "barnhub://schedule/vet", dueDate: due)
         }
 
         let farrierTitle = appLocalized("Farrier Visit Due", comment: "Notification title for farrier visit")
         let farrierVisits = try context.fetch(FetchDescriptor<FarrierVisit>())
         for visit in latestPerHorse(farrierVisits, horse: { $0.horse }, date: { $0.date }, due: { $0.nextDueDate }) {
             guard let due = visit.nextDueDate else { continue }
-            items.append(NotificationDueItem(
-                key: key("farrier", &visit.notificationKey), kind: .farrier, title: farrierTitle,
-                body: body(visit.horse, visit.farrierName), deepLink: "barnhub://schedule/farrier", dueDate: due
-            ))
+            append(visit, kind: .farrier, title: farrierTitle,
+                   body: body(visit.horse, visit.farrierName), deepLink: "barnhub://schedule/farrier", dueDate: due)
         }
 
         let dentistTitle = appLocalized("Dentist Visit Due", comment: "Notification title for dentist visit")
         let dentistVisits = try context.fetch(FetchDescriptor<DentistVisit>())
         for visit in latestPerHorse(dentistVisits, horse: { $0.horse }, date: { $0.date }, due: { $0.nextDueDate }) {
             guard let due = visit.nextDueDate else { continue }
-            items.append(NotificationDueItem(
-                key: key("dentist", &visit.notificationKey), kind: .dentist, title: dentistTitle,
-                body: body(visit.horse, visit.dentistName), deepLink: "barnhub://schedule/dentist", dueDate: due
-            ))
+            append(visit, kind: .dentist, title: dentistTitle,
+                   body: body(visit.horse, visit.dentistName), deepLink: "barnhub://schedule/dentist", dueDate: due)
         }
 
-        if assignedKeys {
-            try context.save()
+        return snapshot
+    }
+
+    /// Keep legacy writes on the main actor, after revision validation. The
+    /// short-lived context isolates these writes from unsaved UI edits.
+    @MainActor
+    static func backfill(_ keys: [NotificationCandidateSnapshot.MissingKey], in container: ModelContainer) throws {
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        func assign<Record: NotificationKeyedRecord>(_ type: Record.Type, id: PersistentIdentifier) {
+            guard let record: Record = context.existingModel(for: id), record.notificationKey == nil else { return }
+            record.notificationKey = UUID()
         }
-        return items
+        for key in keys {
+            switch key.kind {
+            case .reminder: assign(Reminder.self, id: key.id)
+            case .vet: assign(VetRecord.self, id: key.id)
+            case .farrier: assign(FarrierVisit.self, id: key.id)
+            case .dentist: assign(DentistVisit.self, id: key.id)
+            }
+        }
+        if context.hasChanges { try context.save() }
     }
 
     /// The most recent record (by visit date, then next due date) for each horse.
