@@ -13,6 +13,7 @@ import UIKit
 enum StorageMode: String {
     case cloudKit = "CloudKit (persistent)"
     case inMemorySeed = "In-memory (sample data)"
+    case persistentTest = "On-disk test store (sample data)"
     case inMemoryFallback = "In-memory FALLBACK (persistent store failed to open)"
 
     static var current: StorageMode = .cloudKit

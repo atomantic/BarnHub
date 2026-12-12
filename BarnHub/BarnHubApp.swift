@@ -42,6 +42,7 @@ struct BarnHubApp: App {
     @State private var appearanceManager = AppearanceManager()
     @State private var notificationService = NotificationService()
     @State private var syncMonitor = SyncMonitor()
+    @State private var replacement = ReplacementRestoreJob(recovery: Self.replacementRecovery)
     @AppStorage("net.shadowpuppet.BarnBook.appLocale") private var appLocaleID: String = ""
 
     private var appLocale: Locale {
@@ -68,20 +69,51 @@ struct BarnHubApp: App {
         #endif
     }
 
+    /// A separate on-disk store lets UI tests exercise replacement without an
+    /// iCloud account. A UUID isolates each test's data and recovery journal.
+    private static var restoreTestDirectory: URL? {
+        #if DEBUG
+        if isSeedModeRequested,
+           let value = UserDefaults.standard.string(forKey: "BarnHubRestoreTestStore"),
+           let identifier = UUID(uuidString: value) {
+            return FileManager.default.temporaryDirectory.appendingPathComponent(identifier.uuidString, isDirectory: true)
+        }
+        #endif
+        return nil
+    }
+
+    private static var replacementRecovery: ReplacementRestore {
+        if let testDirectory = restoreTestDirectory {
+            return ReplacementRestore(directory: testDirectory.appendingPathComponent("replacement", isDirectory: true))
+        }
+        return .deviceLocal
+    }
+
     private var modelContainer: ModelContainer = {
         let isSeedMode = Self.isSeedModeRequested
-        let config = isSeedMode
-            ? ModelConfiguration(isStoredInMemoryOnly: true)
-            : ModelConfiguration(cloudKitDatabase: .automatic)
+        let testDirectory = Self.restoreTestDirectory
         StorageMode.current = isSeedMode ? .inMemorySeed : .cloudKit
         do {
+            let config: ModelConfiguration
+            if let testDirectory {
+                try FileManager.default.createDirectory(at: testDirectory, withIntermediateDirectories: true)
+                config = ModelConfiguration(url: testDirectory.appendingPathComponent("test.store"), cloudKitDatabase: .none)
+                StorageMode.current = .persistentTest
+            } else {
+                config = isSeedMode
+                    ? ModelConfiguration(isStoredInMemoryOnly: true)
+                    : ModelConfiguration(cloudKitDatabase: .automatic)
+            }
+            #if DEBUG
+            let shouldSeed = isSeedMode && (testDirectory == nil || !FileManager.default.fileExists(atPath: config.url.path))
+            #endif
             let container = try ModelContainer(
                 for: BarnHubSchema.schema,
                 migrationPlan: BarnHubMigrationPlan.self,
                 configurations: config
             )
             #if DEBUG
-            if isSeedMode {
+            if shouldSeed {
                 PreviewSampleData.populate(container: container)
             }
             #endif
@@ -104,7 +136,11 @@ struct BarnHubApp: App {
 
     var body: some Scene {
         WindowGroup(id: "main") {
-            ContentView()
+            Group {
+                if replacement.isVisible { ReplacementRecoveryView() }
+                else { ContentView() }
+            }
+                .environment(replacement)
                 .preferredColorScheme(appearanceManager.colorScheme)
                 .environment(\.locale, appLocale)
                 .environment(router)
@@ -114,6 +150,8 @@ struct BarnHubApp: App {
                 .environment(syncMonitor)
                 .task {
                     ShareTempFiles.purgeLeftoversAtLaunch()
+                    let recovery = Self.replacementRecovery
+                    Task.detached(priority: .utility) { recovery.purgeStaging() }
                     // Refresh status only — never request cold. The actual permission
                     // request happens after the user opts in via FirstLaunchSheet.
                     await notificationService.refreshAuthorizationStatus()
@@ -150,6 +188,7 @@ struct BarnHubApp: App {
                         Label(tab.title, systemImage: tab.icon)
                     }
                     .keyboardShortcut(tab.keyboardShortcut, modifiers: .command)
+                    .disabled(replacement.isVisible)
                 }
             }
 
@@ -159,17 +198,19 @@ struct BarnHubApp: App {
                     router.navigate(to: HorseRoute.edit(nil), tab: .horses)
                 }
                 .keyboardShortcut("n", modifiers: .command)
+                .disabled(replacement.isVisible)
 
                 Button("New Client") {
                     router.navigate(to: ClientRoute.edit(nil), tab: .clients)
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(!FeatureGate.canAccessClients(storeService.isPro))
+                .disabled(replacement.isVisible || !FeatureGate.canAccessClients(storeService.isPro))
 
                 Button("New Transaction") {
                     router.navigate(to: AccountingRoute.edit(nil), tab: .accounting)
                 }
                 .keyboardShortcut("n", modifiers: [.command, .option])
+                .disabled(replacement.isVisible)
             }
 
             #if os(macOS)
@@ -182,7 +223,12 @@ struct BarnHubApp: App {
 
         #if os(macOS)
         Settings {
-            SettingsView()
+            Group {
+                if replacement.isVisible { ReplacementRecoveryView() }
+                else { SettingsView() }
+            }
+                .environment(replacement)
+                .environment(\.locale, appLocale)
                 .environment(storeService)
                 .environment(appearanceManager)
                 .environment(syncMonitor)

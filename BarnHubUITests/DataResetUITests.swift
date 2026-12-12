@@ -26,7 +26,15 @@ final class DataResetUITests: XCTestCase {
         let row = app.buttons["Import / Export"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        XCTAssertTrue(app.buttons["Delete All Data"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Import / Export"].waitForExistence(timeout: 5))
+    }
+
+    private func revealButton(_ title: String) -> XCUIElement {
+        let button = app.buttons[title].firstMatch
+        // SwiftUI only exposes visible List rows on smaller simulator screens.
+        for _ in 0..<3 where !button.isHittable { app.swipeUp() }
+        XCTAssertTrue(button.isHittable)
+        return button
     }
 
     /// The dialog's `title` button, not the same-named row behind the dialog:
@@ -39,7 +47,7 @@ final class DataResetUITests: XCTestCase {
 
     func testDeleteAllData_reachesFinalConfirmationAndDeletes() {
         openDataManagement()
-        app.buttons["Delete All Data"].firstMatch.tap()
+        revealButton("Delete All Data").tap()
 
         XCTAssertTrue(app.staticTexts["Delete All Data?"].waitForExistence(timeout: 5))
         screenshot("1 Delete All Data")
@@ -55,7 +63,7 @@ final class DataResetUITests: XCTestCase {
 
     func testDeleteAllData_cancelAtEitherStepKeepsData() {
         openDataManagement()
-        app.buttons["Delete All Data"].firstMatch.tap()
+        revealButton("Delete All Data").tap()
         XCTAssertTrue(app.staticTexts["Delete All Data?"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
         XCTAssertFalse(app.staticTexts["Delete All Data?"].waitForExistence(timeout: 2))
@@ -68,11 +76,13 @@ final class DataResetUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["All data deleted"].waitForExistence(timeout: 2), "nothing was deleted")
     }
 
-    /// Needs an All Data "BarnHub Export" folder in On My iPhone / On My
-    /// iPad on the simulator; skipped otherwise.
+    /// Needs a manifest-backed "BarnHub Export" folder in On My iPhone/iPad.
     func testRestore_deleteAllDataThenRestore() throws {
+        app.terminate()
+        app.launchArguments += ["-BarnHubRestoreTestStore", UUID().uuidString]
+        app.launch()
         openDataManagement()
-        app.buttons["Restore All Data"].firstMatch.tap()
+        revealButton("Restore All Data").tap()
         let local = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'On My'")).firstMatch
         XCTAssertTrue(local.waitForExistence(timeout: 10))
         local.tap()

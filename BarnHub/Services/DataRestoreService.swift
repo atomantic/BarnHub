@@ -29,8 +29,8 @@ import SwiftData
 /// don't pile up in memory. Every record the restore inserts, and every
 /// horse/client link it adds between existing records, is remembered; on
 /// cancel or any error those are taken out of their owners' lists in bulk,
-/// deleted (restored owners last) and the links removed, so the store is back
-/// to where it started.
+/// deleted (restored owners last) and the links removed during an additive
+/// restore. A replacement instead leaves cleanup to its durable replay journal.
 enum DataRestoreService {
     struct Result: Sendable, Equatable {
         /// Records (and horse-client links) added.
@@ -62,9 +62,8 @@ enum DataRestoreService {
         .reminders, .lessons, .barnNotes, .supplies, .invoices, .horseDocuments, .clientDocuments,
     ]
 
-    /// The export folder itself, or its "BarnHub Export" subfolder when the user
-    /// picked the folder around it. Throws `notAnExport` when neither holds an
-    /// All Data `horses.csv` (one whose first column is "ID").
+    /// Accepts the export folder or its "BarnHub Export" subfolder. If a
+    /// manifest exists without horses.csv, let verification report the damage.
     static func exportRoot(for folder: URL) throws -> URL {
         let candidates = [folder, folder.appendingPathComponent(CSVDataActor.allDataFolderName, isDirectory: true)]
         for candidate in candidates {
@@ -72,6 +71,9 @@ enum DataRestoreService {
             guard let reader = try? CSVReader(url: coordinated(url)), let header = reader.nextRow() else { continue }
             if header.first?.trimmingCharacters(in: .whitespaces).lowercased() == "id" { return candidate }
         }
+        if let candidate = candidates.first(where: {
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent(AllDataManifest.fileName).path)
+        }) { return candidate }
         throw RestoreError.notAnExport
     }
 
@@ -92,6 +94,8 @@ enum DataRestoreService {
 
         /// Rows per save (`CSVOptions.batchSize`, 500 by default).
         private let rowsPerSave: Int
+        private let replacement: Bool
+        private let afterSave: (() throws -> Void)?
 
         private let root: URL
         private let container: ModelContainer
@@ -134,9 +138,12 @@ enum DataRestoreService {
         /// Export ID to the owner's duplicate key, from the export's own row.
         private var ownerKeys: [String: String] = [:]
 
-        init(root: URL, container: ModelContainer, options: CSVOptions) {
+        init(root: URL, container: ModelContainer, options: CSVOptions, replacement: Bool = false,
+             afterSave: (() throws -> Void)? = nil) {
             self.root = root
             self.container = container
+            self.replacement = replacement
+            self.afterSave = afterSave
             dates = CSVDateCodec(options: options)
             numbers = CSVAmountParser(options: options)
             rowsPerSave = max(1, options.batchSize)
@@ -149,8 +156,8 @@ enum DataRestoreService {
             return context
         }
 
-        /// Restores every file in `order`. On cancel or error, removes what it
-        /// added and rethrows.
+        /// Restores every file in `order`. An additive restore undoes its
+        /// insertions on cancel or error before rethrowing.
         func run(progress: CSVProgressHandler?, step: CSVStepHandler?) throws -> Result {
             let kinds = DataRestoreService.order
             // Files with photos or documents take longer, as in the export.
@@ -167,7 +174,7 @@ enum DataRestoreService {
                 }
                 try save()
             } catch {
-                undo()
+                if !replacement { undo() }
                 throw error
             }
             progress?(1)
@@ -203,6 +210,7 @@ enum DataRestoreService {
                 if unsaved.count >= rowsPerSave || pendingBytes >= Self.bytesPerSave { try save() }
                 if rowNumber % 50 == 0 { progress(reader.fractionRead) }
             }
+            if let error = reader.readError { throw error }
             try save()
             try linkSaved()
             progress(1)
@@ -213,6 +221,7 @@ enum DataRestoreService {
         private func open(_ kind: CSVExportKind) throws -> (reader: CSVReader, header: [String])? {
             let url = root.appendingPathComponent("\(kind.rawValue).csv")
             guard FileManager.default.fileExists(atPath: url.path) else {
+                if replacement { throw ReplacementRestore.Error.invalidBundle }
                 BarnHubLogger.warning("Restore: no \(kind.rawValue).csv in folder")
                 return nil
             }
@@ -303,6 +312,7 @@ enum DataRestoreService {
                 let linking = Self.makeContext(container)
                 group.attach(linking, group.children)
                 try linking.save()
+                try afterSave?()
                 linked[key, default: LinkGroup(attach: group.attach, detach: group.detach)].children += group.children
             }
             unlinked.removeAll()
@@ -313,6 +323,7 @@ enum DataRestoreService {
         private func save() throws {
             guard context.hasChanges else { return }
             try context.save()
+            try afterSave?()
             for (_, saved) in unsaved {
                 let record = saved()
                 inserted.append(record)
@@ -1009,7 +1020,13 @@ extension CSVDataActor {
     func restoreAllData(from folder: URL, options: CSVOptions, progress: CSVProgressHandler?,
                         step: CSVStepHandler? = nil) throws -> DataRestoreService.Result {
         let root = try DataRestoreService.exportRoot(for: folder)
-        let restorer = DataRestoreService.Restorer(root: root, container: modelContainer, options: options)
+        var restoreOptions = options
+        if let (manifest, _) = try AllDataManifest.load(in: root, required: false) {
+            try manifest.verify(in: root)
+            restoreOptions.timeZone = manifest.timeZone
+            restoreOptions.locale = manifest.locale
+        }
+        let restorer = DataRestoreService.Restorer(root: root, container: modelContainer, options: restoreOptions)
         return try restorer.run(progress: progress, step: step)
     }
 }

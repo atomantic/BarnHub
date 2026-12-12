@@ -98,18 +98,41 @@ enum RecordRemoval {
     /// goes from 0 to 1.
     static func deleteAllData(in container: ModelContainer, keepDocuments: Bool,
                               progress: ((Double) -> Void)? = nil) throws {
-        var keep = Set<PersistentIdentifier>()
+        try deleteAllData(in: container, retaining: retention(in: container, keepDocuments: keepDocuments),
+                          progress: progress)
+    }
+
+    struct Retention: Codable {
+        var ids = Set<PersistentIdentifier>()
+        var clientLinks: [PersistentIdentifier: Set<PersistentIdentifier>] = [:]
+    }
+
+    static func retention(in container: ModelContainer, keepDocuments: Bool) throws -> Retention {
+        var retention = Retention()
+        guard keepDocuments else { return retention }
         let scan = makeContext(container)
-        if keepDocuments {
-            for document in try scan.fetch(FetchDescriptor<HorseDocument>()) {
-                keep.insert(document.persistentModelID)
-                if let horse = document.horse { keep.insert(horse.persistentModelID) }
-            }
-            for document in try scan.fetch(FetchDescriptor<ClientDocument>()) {
-                keep.insert(document.persistentModelID)
-                if let client = document.client { keep.insert(client.persistentModelID) }
+        var horses: [Horse] = []
+        for document in try scan.fetch(FetchDescriptor<HorseDocument>()) {
+            retention.ids.insert(document.persistentModelID)
+            if let horse = document.horse, retention.ids.insert(horse.persistentModelID).inserted {
+                horses.append(horse)
             }
         }
+        for document in try scan.fetch(FetchDescriptor<ClientDocument>()) {
+            retention.ids.insert(document.persistentModelID)
+            if let client = document.client { retention.ids.insert(client.persistentModelID) }
+        }
+        for horse in horses {
+            retention.clientLinks[horse.persistentModelID] = Set((horse.clients ?? []).map(\.persistentModelID))
+                .intersection(retention.ids)
+        }
+        return retention
+    }
+
+    static func deleteAllData(in container: ModelContainer, retaining retention: Retention,
+                              progress: ((Double) -> Void)? = nil, afterSave: (() throws -> Void)? = nil) throws {
+        let scan = makeContext(container)
+        let keep = retention.ids
         let owners: [any PersistentModel.Type] = [Horse.self, Client.self, FeedProduct.self]
         let children = BarnHubSchema.models.filter { type in !owners.contains { $0 == type } }
         func ids(_ types: [any PersistentModel.Type]) throws -> [[PersistentIdentifier]] {
@@ -126,9 +149,9 @@ enum RecordRemoval {
             progress?(min(1, Double(done) / total))
         }
 
-        try unlinkChildren(in: container, keeping: keep, progress: advance)
+        try unlinkChildren(in: container, retaining: retention, progress: advance)
         for ids in childIDs + ownerIDs {
-            try delete(ids, in: container, progress: advance)
+            try delete(ids, in: container, progress: advance, afterSave: afterSave)
         }
         progress?(1)
     }
@@ -146,8 +169,9 @@ enum RecordRemoval {
     /// Takes every child that isn't kept out of its horse's, client's or feed
     /// product's lists, one assignment per list, saving every
     /// `deletesPerSave` children. `progress` is told how many were taken out.
-    private static func unlinkChildren(in container: ModelContainer, keeping keep: Set<PersistentIdentifier>,
+    private static func unlinkChildren(in container: ModelContainer, retaining retention: Retention,
                                        progress: (Int) -> Void) throws {
+        let keep = retention.ids
         var context = makeContext(container)
         var pending = 0
         func saveIfNeeded(force: Bool = false) throws {
@@ -180,6 +204,14 @@ enum RecordRemoval {
             unlink(horse, \.barnNotes)
             unlink(horse, \.documents)
             unlink(horse, \.feedPlanEntries)
+            // A prior attempt may have added links between retained owners.
+            if let baseline = retention.clientLinks[id], let clients = horse.clients {
+                let kept = clients.filter { baseline.contains($0.persistentModelID) }
+                if kept.count != clients.count {
+                    horse.clients = kept
+                    pending += clients.count - kept.count
+                }
+            }
             try saveIfNeeded()
         }
         for id in try identifiers(Client.self, in: context) {
@@ -201,7 +233,8 @@ enum RecordRemoval {
     /// Deletes the records with `ids` one by one, `deletesPerSave` per save
     /// and fresh context, so each delete still syncs to iCloud and memory
     /// stays flat.
-    private static func delete(_ ids: [PersistentIdentifier], in container: ModelContainer, progress: (Int) -> Void) throws {
+    private static func delete(_ ids: [PersistentIdentifier], in container: ModelContainer, progress: (Int) -> Void,
+                               afterSave: (() throws -> Void)?) throws {
         for start in stride(from: 0, to: ids.count, by: deletesPerSave) {
             let batch = ids[start..<min(start + deletesPerSave, ids.count)]
             let context = makeContext(container)
@@ -209,6 +242,7 @@ enum RecordRemoval {
                 context.delete(context.model(for: id))
             }
             try context.save()
+            try afterSave?()
             progress(batch.count)
         }
     }

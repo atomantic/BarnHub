@@ -245,6 +245,7 @@ final class CSVReader {
     let totalBytes: Int64
     /// True when the row just returned ended inside an unterminated quoted field.
     private(set) var lastRowUnterminated = false
+    private(set) var readError: Error?
 
     init(url: URL) throws {
         handle = try FileHandle(forReadingFrom: url)
@@ -282,9 +283,13 @@ final class CSVReader {
         guard !reachedEnd, let handle else { return false }
         consumed += Int64(buffer.count)
         index = 0
-        if let data = try? handle.read(upToCount: Self.chunkSize), !data.isEmpty {
-            buffer = Array(data)
-            return true
+        do {
+            if let data = try handle.read(upToCount: Self.chunkSize), !data.isEmpty {
+                buffer = Array(data)
+                return true
+            }
+        } catch {
+            readError = error
         }
         buffer = []
         reachedEnd = true
@@ -892,6 +897,7 @@ actor CSVDataActor {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let bundle = CSVExportBundle(root: directory, container: modelContainer)
             _ = try export(CSVExportKind.allCases, to: directory, options: options, bundle: bundle, progress: progress, step: step)
+            try AllDataManifest.write(in: directory, options: options)
             BarnHubLogger.info("All Data export wrote files=\(bundle.filesWritten)")
             return directory
         } catch {

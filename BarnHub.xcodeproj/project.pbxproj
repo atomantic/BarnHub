@@ -23,6 +23,7 @@
 		081908AE0AEFB9CFC5DD75ED /* PreviewSampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D8AAAAA5C2182ACCF51C9C2 /* PreviewSampleData.swift */; };
 		0A07620D5186E24DDCA66836 /* DataImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBCC001122334455DATA0003 /* DataImportService.swift */; };
 		RSTALL071000000000000002 /* DataRestoreService.swift in Sources */ = {isa = PBXBuildFile; fileRef = RSTALL071000000000000001 /* DataRestoreService.swift */; };
+		RPSTL0101000000000000002 /* ReplacementRestore.swift in Sources */ = {isa = PBXBuildFile; fileRef = RPSTL0101000000000000001 /* ReplacementRestore.swift */; };
 		0A77492C2759299A0A3A6C6B /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C87672D6719409A6B5AEE4D7 /* NotificationService.swift */; };
 		B5A679D08E7AE281DD4089FC /* DashboardQueries.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8A2D3D1B130CD29B88DC097 /* DashboardQueries.swift */; };
 		163787ECC4DD65DF11C4C165 /* FinanceSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10C08BC994CE674ECF81D291 /* FinanceSummary.swift */; };
@@ -204,6 +205,7 @@
 		BBCC001122334455DATA0002 /* DataExportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBCC001122334455DATA0001 /* DataExportService.swift */; };
 		BBCC001122334455DATA0004 /* DataImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBCC001122334455DATA0003 /* DataImportService.swift */; };
 		RSTALL071000000000000003 /* DataRestoreService.swift in Sources */ = {isa = PBXBuildFile; fileRef = RSTALL071000000000000001 /* DataRestoreService.swift */; };
+		RPSTL0101000000000000003 /* ReplacementRestore.swift in Sources */ = {isa = PBXBuildFile; fileRef = RPSTL0101000000000000001 /* ReplacementRestore.swift */; };
 		BBCC001122334455DATA0006 /* DataManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBCC001122334455DATA0005 /* DataManagementView.swift */; };
 		BE67050BC614AB436BCEE32A /* BarnDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4656BCC6E434A04B32EB946C /* BarnDashboardView.swift */; };
 		6249DA55F386C1970B32D8F0 /* FeedProductEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D697DD7A05090DE80BFB8CA9 /* FeedProductEditView.swift */; };
@@ -435,6 +437,7 @@
 		BBCC001122334455DATA0001 /* DataExportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataExportService.swift; sourceTree = "<group>"; };
 		BBCC001122334455DATA0003 /* DataImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataImportService.swift; sourceTree = "<group>"; };
 		RSTALL071000000000000001 /* DataRestoreService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataRestoreService.swift; sourceTree = "<group>"; };
+		RPSTL0101000000000000001 /* ReplacementRestore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplacementRestore.swift; sourceTree = "<group>"; };
 		BBCC001122334455DATA0005 /* DataManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataManagementView.swift; sourceTree = "<group>"; };
 		BC9D153E3F9DEEA5A6B3B004 /* Date+Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Date+Formatting.swift"; sourceTree = "<group>"; };
 		95E4BB286DA44769A7EBBFC3 /* Locale+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Locale+App.swift"; sourceTree = "<group>"; };
@@ -681,6 +684,7 @@
 				BBCC001122334455DATA0001 /* DataExportService.swift */,
 				BBCC001122334455DATA0003 /* DataImportService.swift */,
 				RSTALL071000000000000001 /* DataRestoreService.swift */,
+				RPSTL0101000000000000001 /* ReplacementRestore.swift */,
 				AA11223344556677AABB0003 /* FeatureGate.swift */,
 				2BE199BA6CA34911A17B2F5B /* ImageProcessing.swift */,
 				D37BBC5921C047E3A922597C /* ShareTempFiles.swift */,
@@ -1127,6 +1131,7 @@
 				AD36F0C70EAB02DA9E20A7AD /* DataExportService.swift in Sources */,
 				0A07620D5186E24DDCA66836 /* DataImportService.swift in Sources */,
 				RSTALL071000000000000002 /* DataRestoreService.swift in Sources */,
+				RPSTL0101000000000000002 /* ReplacementRestore.swift in Sources */,
 				DCA9E258D8CD546FFEC8B9CE /* DataManagementView.swift in Sources */,
 				5C278F8FF9D472B642494577 /* URL+App.swift in Sources */,
 				89DADD3345601DDCA7F4E930 /* BarnHubApp.swift in Sources */,
@@ -1273,6 +1278,7 @@
 				BBCC001122334455DATA0002 /* DataExportService.swift in Sources */,
 				BBCC001122334455DATA0004 /* DataImportService.swift in Sources */,
 				RSTALL071000000000000003 /* DataRestoreService.swift in Sources */,
+				RPSTL0101000000000000003 /* ReplacementRestore.swift in Sources */,
 				BBCC001122334455DATA0006 /* DataManagementView.swift in Sources */,
 				0E615B3AFBEE7BFC126BF1B6 /* URL+App.swift in Sources */,
 				E88AAAC5DE89C41313DA6492 /* BarnHubApp.swift in Sources */,
