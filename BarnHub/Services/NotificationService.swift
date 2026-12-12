@@ -497,12 +497,29 @@ enum NotificationCandidates {
 
         if includeReminders {
             let reminderTitle = appLocalized("Reminder", comment: "Notification title for a reminder")
-            let reminders = try context.fetch(FetchDescriptor<Reminder>(predicate: #Predicate { !$0.isCompleted }))
-            for reminder in reminders {
+            func appendReminder(_ reminder: Reminder, occurrenceKey: String? = nil) {
                 let text = reminder.horse.map { "\(reminder.title) — \($0.name)" } ?? reminder.title
                 append(reminder, kind: .reminder, title: reminderTitle, body: text,
                        deepLink: "barnhub://schedule/reminders", dueDate: reminder.dueDate,
-                       occurrenceKey: reminder.occurrence.map { "reminder-series-\($0.key)" })
+                       occurrenceKey: occurrenceKey)
+            }
+            let reminders = try context.fetch(FetchDescriptor<Reminder>(predicate: #Predicate { !$0.isCompleted }))
+            // An import can land between reconciliation and this read. Still
+            // plan once per occurrence, even when those copies have different dates.
+            var occurrences: [Reminder.Occurrence: Reminder] = [:]
+            for reminder in reminders {
+                if let occurrence = reminder.occurrence {
+                    if let previous = occurrences[occurrence],
+                       (previous.notificationKey?.uuidString ?? "") <= (reminder.notificationKey?.uuidString ?? "") {
+                        continue
+                    }
+                    occurrences[occurrence] = reminder
+                } else {
+                    appendReminder(reminder)
+                }
+            }
+            for (occurrence, reminder) in occurrences {
+                appendReminder(reminder, occurrenceKey: "reminder-series-\(occurrence.key)")
             }
         }
 
