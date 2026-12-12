@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.2
 
 ### Improvements
 
@@ -9,6 +9,7 @@
 
 ### Bug Fixes
 
+- Keep Documents preserves horse and client documents added after a backup, even if a replacement restore is interrupted and resumed (#101).
 - Forms keep edits visible when saving fails. Import and currency handling tolerate out-of-range values.
 - Home and Schedule refresh after iCloud imports, and overlapping transfers keep the sync indicator active.
 - Opening BarnHub after a scheduled alert no longer triggers a second reminder for the same day.
