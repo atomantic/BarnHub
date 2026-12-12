@@ -300,6 +300,7 @@ final class AllDataRestoreTests: XCTestCase {
     func test_cancel_withThousandsOfRowsForOneHorse_removesThemAll() async throws {
         try seed()
         let folder = try await exportAllData()
+        try makeLegacy(folder)
         try wipe()
         // 5,000 weigh-ins for the first horse in the file.
         let url = folder.appendingPathComponent("weight_entries.csv")
@@ -328,6 +329,7 @@ final class AllDataRestoreTests: XCTestCase {
             try RecordRemoval.deleteAllData(in: container, keepDocuments: false)
             try seed()
             let folder = try await exportAllData()
+            try makeLegacy(folder)
             if !horseExists { try wipe() }
             let before = try snapshot()
             let url = folder.appendingPathComponent("weight_entries.csv")
@@ -384,10 +386,15 @@ final class AllDataRestoreTests: XCTestCase {
         }
     }
 
+    private func makeLegacy(_ folder: URL) throws {
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(AllDataManifest.fileName))
+    }
+
     /// Reverses the data rows of one of the export's CSV files, so its rows
     /// come in the opposite order to the store's fetch order.
     private func reverseRows(of kind: CSVExportKind, in folder: URL) throws {
         let url = folder.appendingPathComponent("\(kind.rawValue).csv")
+        try makeLegacy(folder)
         let reader = try CSVReader(url: url)
         let header = try XCTUnwrap(reader.nextRow())
         var rows: [[String]] = []
@@ -544,6 +551,7 @@ final class AllDataRestoreTests: XCTestCase {
     func test_error_removesEverythingTheRestoreAdded() async throws {
         try seed()
         let folder = try await exportAllData()
+        try makeLegacy(folder)
         try wipe()
         // An unreadable lessons.csv fails the restore after most files are saved.
         let lessons = folder.appendingPathComponent("lessons.csv")
@@ -564,6 +572,7 @@ final class AllDataRestoreTests: XCTestCase {
     func test_missingFile_isCountedAndTheRecordStillRestores() async throws {
         try seed()
         let folder = try await exportAllData()
+        try makeLegacy(folder)
         // The twins' folders are "Storm" and "Storm-2" in fetch order, so look the path up.
         let reader = try CSVReader(url: folder.appendingPathComponent("horse_documents.csv"))
         let header = try XCTUnwrap(reader.nextRow())
@@ -588,6 +597,7 @@ final class AllDataRestoreTests: XCTestCase {
     func test_pathsOutsideTheFolder_areNotRead() async throws {
         try seed()
         let folder = try await exportAllData()
+        try makeLegacy(folder)
         try wipe()
         let url = folder.appendingPathComponent("feed_products.csv")
         let csv = try String(contentsOf: url, encoding: .utf8)
@@ -629,6 +639,7 @@ final class AllDataRestoreTests: XCTestCase {
     func test_linkToUnknownHorse_isSkipped() async throws {
         try seed()
         let folder = try await exportAllData()
+        try makeLegacy(folder)
         try wipe()
         let url = folder.appendingPathComponent("horse_clients.csv")
         try (try String(contentsOf: url, encoding: .utf8) + "link-99,horse-99,client-1\n").write(to: url, atomically: true, encoding: .utf8)
@@ -649,4 +660,120 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(result.skipped, 0)
         XCTAssertEqual(try snapshot(), before)
     }
+
+    private func usePersistentStore(in root: URL) throws {
+        context = nil
+        container = nil
+        let config = ModelConfiguration(url: root.appendingPathComponent("test.store"), cloudKitDatabase: .none)
+        container = try ModelContainer(for: BarnHubSchema.schema, configurations: config)
+        context = ModelContext(container)
+    }
+
+    private func makeRecoveryDirectory() throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: root) }
+        return root
+    }
+
+    func test_replacement_rejectsTruncatedRowsAndSubstitutedAttachmentsBeforeAnyDeletion() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        try seed()
+        let before = try snapshot()
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        let folder = try await exportAllData()
+        let (manifest, _) = try XCTUnwrap(AllDataManifest.load(in: folder, required: true))
+        XCTAssertEqual(manifest.version, 1)
+        XCTAssertEqual(manifest.files["weight_entries.csv"]?.rows, 3)
+        XCTAssertEqual(manifest.files.values.filter { $0.rows == nil }.count, seededFiles)
+
+        let csv = folder.appendingPathComponent("weight_entries.csv")
+        let originalCSV = try Data(contentsOf: csv)
+        let records = try String(contentsOf: csv, encoding: .utf8).split(whereSeparator: \.isNewline)
+        try (records.dropLast().joined(separator: "\n") + "\n").write(to: csv, atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil))
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try snapshot(), before)
+
+        try originalCSV.write(to: csv)
+        let path = try XCTUnwrap(manifest.files.first { $0.value.rows == nil && $0.value.bytes > 0 }?.key)
+        let attachment = folder.appendingPathComponent(path)
+        var replacement = try Data(contentsOf: attachment)
+        replacement[0] ^= 0xFF
+        try replacement.write(to: attachment)
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil))
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    func test_replacement_rejectsLegacyAndBudgetBeforeCreatingJournal() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        try seed()
+        let before = try snapshot()
+        let folder = try await exportAllData()
+        var recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"), budget: 1)
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)) {
+            XCTAssertEqual($0 as? ReplacementRestore.Error, .budgetExceeded)
+        }
+        recovery.budget = ReplacementRestore.byteBudget
+        try makeLegacy(folder)
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)) {
+            XCTAssertEqual($0 as? ReplacementRestore.Error, .legacyBundle)
+        }
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try snapshot(), before)
+        let additive = try await restore(folder)
+        XCTAssertEqual(additive.imported, 0)
+    }
+
+    func test_replacement_reopensSameStoreAfterInterruptedDeleteAndDiskErrorDuringRestore() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        try seed()
+        let expected = try snapshot()
+        let folder = try await exportAllData()
+        for index in 0...RecordRemoval.deletesPerSave {
+            context.insert(SupplyItem(name: "Old item \(index)"))
+        }
+        try context.save()
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        let interrupted = CocoaError(.userCancelled)
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: true, progress: nil, step: nil) {
+            if $0 == .deletionSaved {
+                let remaining = try ModelContext(self.container).fetchCount(FetchDescriptor<SupplyItem>())
+                if remaining == 2 { throw interrupted }
+            }
+        }) {
+            XCTAssertEqual(($0 as? CocoaError)?.code, .userCancelled)
+        }
+        XCTAssertTrue(recovery.hasPending)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<SupplyItem>()), 2)
+        // The picker URL is gone at relaunch. Replay uses the journal's verified copy.
+        try FileManager.default.removeItem(at: folder)
+        try usePersistentStore(in: root)
+
+        var saves = 0
+        XCTAssertThrowsError(try recovery.resume(in: container) {
+            if $0 == .restoreSaved {
+                saves += 1
+                if saves == 10 { throw CocoaError(.fileWriteOutOfSpace) }
+            }
+        }) {
+            XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteOutOfSpace)
+        }
+        XCTAssertTrue(recovery.hasPending)
+        XCTAssertEqual(saves, 10)
+        XCTAssertNotEqual(try snapshot(), expected)
+
+        try usePersistentStore(in: root)
+        let result = try recovery.resume(in: container)
+        XCTAssertEqual(result.skipped, 0)
+        XCTAssertEqual(result.filesMissing, 0)
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try snapshot(), expected)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: recovery.directory.path), [])
+    }
+
 }

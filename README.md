@@ -81,3 +81,15 @@ xcodebuild test \
 BarnHub's source code is released under the [MIT License](LICENSE). Copyright (c) 2025-2026 ShadowPuppet, LLC.
 
 The license covers the code only. The BarnHub name, logo and app icon are trademarks of ShadowPuppet, LLC and aren't licensed for reuse. If you publish your own build, give it a different name and icon.
+
+### Replacing data from a backup
+
+Keep the entire **BarnHub Export** folder, including `manifest.json` and its attachment subfolders. New exports use manifest version 1, which records each file's byte length and SHA-256 digest and each CSV's number of data rows. Moving or editing individual files breaks verification. For an older export without a manifest, use **Restore and Keep My Data**. To use an older export for replacement, restore it in BarnHub on a separate test iCloud account, check its records and attachments, and export a new All Data folder.
+
+Before replacing anything, BarnHub verifies a private copy of the selected backup. Replacement needs up to 2 GiB of local recovery storage, including metadata. Free space for SwiftData is needed separately. If BarnHub closes or a write fails, reopen BarnHub on the same device and select **Resume Replacement**. BarnHub replays the same backup and preserves the original Keep Documents selection. This resumes the planned replacement. It does not recover records deliberately removed by that replacement. Export your current data separately if you need it later.
+
+BarnHub keeps one pending copy in local Application Support, excluded from iCloud Backup and outside the synced barn database. Failed attempts retain the copy for retry. Successful attempts remove it, and the next launch removes any staging files left by an interruption before replacement started or during cleanup.
+
+#### CloudKit acceptance check
+
+Use a test iCloud account on two signed BarnHub installations, with no other devices editing the barn. Create linked horses and clients and attach a photo and a document. Export All Data, then add a distinguishable record and wait for it to sync. Disconnect the second device. On the first device, start a replacement, terminate BarnHub during deletion or restoration, relaunch, and select **Resume Replacement**. Once the first device finishes and reports sync success, reconnect the second device and wait for its sync to finish. Compare record counts, horse/client links and attachment contents on both devices. The post-export record should be absent from both, and the restored links and attachments should match the export. Repeat with **Keep Documents** and verify that the original retained documents survive. Keep the second device read-only during the test to avoid mixing concurrent edits with the replacement.

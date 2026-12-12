@@ -55,23 +55,13 @@ final class DataResetStepTests: XCTestCase {
         }
     }
 
-    func test_restoreFailure_afterDelete_saysTheDataWasAlreadyDeleted() {
-        let cancelled = DataResetStep.restoreFailure(CancellationError(), afterDelete: true)
-        XCTAssertEqual(cancelled.message, "Restore cancelled. Your data was already deleted, and nothing from the folder was added.")
-        XCTAssertTrue(cancelled.isError)
-
-        let failed = DataResetStep.restoreFailure(CocoaError(.fileReadCorruptFile), afterDelete: true)
-        XCTAssertEqual(failed.message, "Restore failed. Your data was already deleted, and nothing from the folder was added.")
-        XCTAssertTrue(failed.isError)
-    }
-
     func test_restoreFailure_withoutDelete_saysNothingWasAdded() {
-        let cancelled = DataResetStep.restoreFailure(CancellationError(), afterDelete: false)
+        let cancelled = DataResetStep.restoreFailure(CancellationError())
         XCTAssertEqual(cancelled.message, "Restore cancelled. Nothing was added.")
         XCTAssertFalse(cancelled.isError)
-        XCTAssertEqual(DataResetStep.restoreFailure(CocoaError(.fileReadCorruptFile), afterDelete: false).message,
+        XCTAssertEqual(DataResetStep.restoreFailure(CocoaError(.fileReadCorruptFile)).message,
                        "Restore failed. Nothing was added.")
-        XCTAssertEqual(DataResetStep.restoreFailure(DataRestoreService.RestoreError.notAnExport, afterDelete: false).message,
+        XCTAssertEqual(DataResetStep.restoreFailure(DataRestoreService.RestoreError.notAnExport).message,
                        DataRestoreService.RestoreError.notAnExport.localizedDescription)
     }
 }

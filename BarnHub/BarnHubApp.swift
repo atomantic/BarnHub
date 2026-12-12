@@ -42,6 +42,7 @@ struct BarnHubApp: App {
     @State private var appearanceManager = AppearanceManager()
     @State private var notificationService = NotificationService()
     @State private var syncMonitor = SyncMonitor()
+    @State private var replacement = ReplacementRestoreJob()
     @AppStorage("net.shadowpuppet.BarnBook.appLocale") private var appLocaleID: String = ""
 
     private var appLocale: Locale {
@@ -104,7 +105,11 @@ struct BarnHubApp: App {
 
     var body: some Scene {
         WindowGroup(id: "main") {
-            ContentView()
+            Group {
+                if replacement.isVisible { ReplacementRecoveryView() }
+                else { ContentView() }
+            }
+                .environment(replacement)
                 .preferredColorScheme(appearanceManager.colorScheme)
                 .environment(\.locale, appLocale)
                 .environment(router)
@@ -114,6 +119,7 @@ struct BarnHubApp: App {
                 .environment(syncMonitor)
                 .task {
                     ShareTempFiles.purgeLeftoversAtLaunch()
+                    Task.detached(priority: .utility) { ReplacementRestore.deviceLocal.purgeStaging() }
                     // Refresh status only — never request cold. The actual permission
                     // request happens after the user opts in via FirstLaunchSheet.
                     await notificationService.refreshAuthorizationStatus()
@@ -150,6 +156,7 @@ struct BarnHubApp: App {
                         Label(tab.title, systemImage: tab.icon)
                     }
                     .keyboardShortcut(tab.keyboardShortcut, modifiers: .command)
+                    .disabled(replacement.isVisible)
                 }
             }
 
@@ -159,17 +166,19 @@ struct BarnHubApp: App {
                     router.navigate(to: HorseRoute.edit(nil), tab: .horses)
                 }
                 .keyboardShortcut("n", modifiers: .command)
+                .disabled(replacement.isVisible)
 
                 Button("New Client") {
                     router.navigate(to: ClientRoute.edit(nil), tab: .clients)
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(!FeatureGate.canAccessClients(storeService.isPro))
+                .disabled(replacement.isVisible || !FeatureGate.canAccessClients(storeService.isPro))
 
                 Button("New Transaction") {
                     router.navigate(to: AccountingRoute.edit(nil), tab: .accounting)
                 }
                 .keyboardShortcut("n", modifiers: [.command, .option])
+                .disabled(replacement.isVisible)
             }
 
             #if os(macOS)
@@ -182,7 +191,12 @@ struct BarnHubApp: App {
 
         #if os(macOS)
         Settings {
-            SettingsView()
+            Group {
+                if replacement.isVisible { ReplacementRecoveryView() }
+                else { SettingsView() }
+            }
+                .environment(replacement)
+                .environment(\.locale, appLocale)
                 .environment(storeService)
                 .environment(appearanceManager)
                 .environment(syncMonitor)

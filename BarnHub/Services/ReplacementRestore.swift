@@ -1,0 +1,326 @@
+import CryptoKit
+import Foundation
+import SwiftData
+
+/// The manifest describes the CSV files and attachments in one complete export.
+struct AllDataManifest: Codable {
+    static let fileName = "manifest.json"
+    private static let maxManifestBytes = 8 * 1024 * 1024
+
+    struct Entry: Codable, Equatable {
+        let bytes: Int64
+        let sha256: String
+        let rows: Int?
+    }
+
+    let version: Int
+    let timeZone: TimeZone
+    let locale: Locale
+    let files: [String: Entry]
+
+    private static var csvNames: Set<String> { Set(CSVExportKind.allCases.map { $0.rawValue + ".csv" }) }
+
+    static func write(in root: URL, options: CSVOptions) throws {
+        var walkError: Error?
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
+        guard let items = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, errorHandler: { _, error in
+            walkError = error
+            return false
+        }) else { throw ReplacementRestore.Error.invalidBundle }
+        var files: [String: Entry] = [:]
+        for case let url as URL in items {
+            let values = try url.resourceValues(forKeys: Set(keys))
+            guard values.isSymbolicLink == false else { throw ReplacementRestore.Error.invalidBundle }
+            if values.isDirectory == true { continue }
+            guard values.isRegularFile == true else { throw ReplacementRestore.Error.invalidBundle }
+            let path = url.pathComponents.dropFirst(root.pathComponents.count).joined(separator: "/")
+            let rows = try csvNames.contains(path) ? rows(in: url) : nil
+            let (bytes, digest) = try fingerprint(url)
+            files[path] = Entry(bytes: bytes, sha256: digest, rows: rows)
+        }
+        if let walkError { throw walkError }
+        let manifest = Self(version: 1, timeZone: options.timeZone, locale: options.locale, files: files)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(manifest)
+        guard data.count <= maxManifestBytes else { throw ReplacementRestore.Error.invalidBundle }
+        try data.write(to: root.appendingPathComponent(fileName), options: .atomic)
+    }
+
+    static func load(in root: URL, required: Bool) throws -> (Self, Data)? {
+        let url = root.appendingPathComponent(fileName)
+        // Check attributes too: a broken symbolic link must not look like legacy.
+        if !FileManager.default.fileExists(atPath: url.path),
+           (try? FileManager.default.attributesOfItem(atPath: url.path)) == nil {
+            if required { throw ReplacementRestore.Error.legacyBundle }
+            return nil
+        }
+        let data = try read(url) { handle in
+            try handle.read(upToCount: maxManifestBytes + 1) ?? Data()
+        }
+        guard data.count <= maxManifestBytes,
+              let manifest = try? JSONDecoder().decode(Self.self, from: data),
+              manifest.version == 1, csvNames.isSubset(of: manifest.files.keys),
+              manifest.files.allSatisfy({ path, entry in
+                  safePath(path) && entry.bytes >= 0 &&
+                  (csvNames.contains(path) ? (entry.rows ?? -1) >= 0 : entry.rows == nil && path.contains("/"))
+              }) else { throw ReplacementRestore.Error.invalidBundle }
+        return (manifest, data)
+    }
+
+    /// Checks every listed byte and CSV row against the manifest. When staging,
+    /// hash the exact bytes written to the private copy and parse those CSVs.
+    func verify(in root: URL, copyingTo destination: URL? = nil, budget: Int64 = .max) throws {
+        var remaining = budget
+        let ordered = files.keys.sorted()
+        for path in ordered {
+            guard let entry = files[path], entry.bytes <= remaining else { throw ReplacementRestore.Error.budgetExceeded }
+            remaining -= entry.bytes
+            let source = try Self.file(path, in: root)
+            let target = destination?.appendingPathComponent(path)
+            let (bytes, digest) = try Self.fingerprint(source, copy: target, limit: entry.bytes)
+            guard bytes == entry.bytes, digest == entry.sha256 else { throw ReplacementRestore.Error.invalidBundle }
+        }
+        let verified = destination ?? root
+        var attachments = Set<String>()
+        for kind in CSVExportKind.allCases {
+            let name = kind.rawValue + ".csv"
+            let url = verified.appendingPathComponent(name)
+            let count = try Self.rows(in: url, kind: kind) { attachments.insert($0) }
+            guard count == files[name]?.rows else { throw ReplacementRestore.Error.invalidBundle }
+        }
+        guard attachments == Set(files.keys).subtracting(Self.csvNames) else { throw ReplacementRestore.Error.invalidBundle }
+    }
+
+    private static func rows(in url: URL, kind: CSVExportKind? = nil, attachment: ((String) -> Void)? = nil) throws -> Int {
+        var count = 0
+        try coordinatedRead(url) { resolved in
+            let reader = try CSVReader(url: resolved)
+            guard let header = reader.nextRow(), !reader.lastRowUnterminated,
+                  kind.map({ header == DataExportService.bundleHeader(for: $0) }) ?? true else {
+                throw ReplacementRestore.Error.invalidBundle
+            }
+            let columns = DataImportService.columnIndex(header)
+            while let fields = reader.nextRow() {
+                try Task.checkCancellation()
+                guard !reader.lastRowUnterminated, fields.count == header.count else {
+                    throw ReplacementRestore.Error.invalidBundle
+                }
+                count += 1
+                let row = DataImportService.Row(fields: fields, columns: columns)
+                for column in ["photo", "file"] {
+                    if let path = row.text(column) { attachment?(path) }
+                }
+            }
+            if let error = reader.readError { throw error }
+        }
+        return count
+    }
+
+    private static func safePath(_ path: String) -> Bool {
+        !path.contains("\\") && !path.contains("\0") &&
+        path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
+            !$0.isEmpty && $0 != "." && $0 != ".."
+        }
+    }
+
+    private static func file(_ path: String, in root: URL) throws -> URL {
+        var url = root
+        let components = path.split(separator: "/")
+        for component in components.dropLast() {
+            url.appendPathComponent(String(component), isDirectory: true)
+            let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isDirectory == true, values.isSymbolicLink == false else { throw ReplacementRestore.Error.invalidBundle }
+        }
+        return url.appendingPathComponent(String(components.last ?? ""))
+    }
+
+    private static func fingerprint(_ url: URL, copy: URL? = nil, limit: Int64 = .max) throws -> (Int64, String) {
+        let manager = FileManager.default
+        let output: FileHandle?
+        if let copy {
+            try manager.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard !manager.fileExists(atPath: copy.path), manager.createFile(atPath: copy.path, contents: nil) else { throw ReplacementRestore.Error.invalidBundle }
+            output = try FileHandle(forWritingTo: copy)
+        } else {
+            output = nil
+        }
+        defer { try? output?.close() }
+
+        var bytes: Int64 = 0
+        var hash = SHA256()
+        try read(url) { handle in
+            while let data = try handle.read(upToCount: 256 * 1024), !data.isEmpty {
+                try Task.checkCancellation()
+                bytes += Int64(data.count)
+                guard bytes <= limit else { throw ReplacementRestore.Error.invalidBundle }
+                hash.update(data: data)
+                try output?.write(contentsOf: data)
+            }
+        }
+        try output?.synchronize()
+        return (bytes, hash.finalize().map { String(format: "%02x", $0) }.joined())
+    }
+
+    private static func read<T>(_ url: URL, _ body: (FileHandle) throws -> T) throws -> T {
+        guard try url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else {
+            throw ReplacementRestore.Error.invalidBundle
+        }
+        return try coordinatedRead(url) { resolved in
+            let values = try resolved.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink == false else { throw ReplacementRestore.Error.invalidBundle }
+            let handle = try FileHandle(forReadingFrom: resolved)
+            defer { try? handle.close() }
+            return try body(handle)
+        }
+    }
+
+    private static func coordinatedRead<T>(_ url: URL, _ body: (URL) throws -> T) throws -> T {
+        var result: Result<T, Swift.Error>?
+        var coordinationError: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [.withoutChanges], error: &coordinationError) { resolved in
+            result = Result { try body(resolved) }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let result else { throw ReplacementRestore.Error.invalidBundle }
+        return try result.get()
+    }
+}
+
+/// A durable replay journal. Each attempt removes the partial replacement first
+/// and then restores from the same inputs. Only the original document owners and
+/// documents are eligible for retention, including when retrying after relaunch.
+struct ReplacementRestore: Sendable {
+    enum Error: LocalizedError, Equatable {
+        case invalidBundle, legacyBundle, budgetExceeded, pending, noPersistentStore
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidBundle:
+                appLocalized("The backup is incomplete or damaged. Choose an intact BarnHub export.", comment: "Backup integrity error")
+            case .legacyBundle:
+                appLocalized("This backup has no integrity manifest. Use Restore and Keep My Data for older exports.", comment: "Legacy backup cannot replace data")
+            case .budgetExceeded:
+                appLocalized("This backup exceeds the 2 GB replacement limit. Use Restore and Keep My Data instead.", comment: "Local replacement storage budget exceeded")
+            case .pending:
+                appLocalized("Finish the interrupted replacement before starting another one.", comment: "A replacement journal is already pending")
+            case .noPersistentStore:
+                appLocalized("BarnHub could not open its persistent store. Reopen the app to try again.", comment: "Replacement must use the original persistent store")
+            }
+        }
+    }
+
+    enum Checkpoint: Equatable { case deletionSaved, restoreSaved }
+    private struct Journal: Codable {
+        let version: Int
+        let storeURL: URL
+        let retention: RecordRemoval.Retention
+    }
+
+    static let byteBudget: Int64 = 2 * 1024 * 1024 * 1024
+    private static let metadataReserve: Int64 = 16 * 1024 * 1024
+    private static let lock = NSLock()
+    let directory: URL
+    var budget: Int64 = Self.byteBudget
+
+    static var deviceLocal: Self {
+        Self(directory: URL.applicationSupportDirectory.appendingPathComponent("BarnHubReplacement", isDirectory: true))
+    }
+
+    private var staging: URL { directory.appendingPathComponent("staging", isDirectory: true) }
+    private var pending: URL { directory.appendingPathComponent("pending", isDirectory: true) }
+    var hasPending: Bool { FileManager.default.fileExists(atPath: pending.path) }
+
+    func purgeStaging() {
+        guard Self.lock.try() else { return }
+        defer { Self.lock.unlock() }
+        try? FileManager.default.removeItem(at: staging)
+    }
+
+    func replace(from folder: URL, in container: ModelContainer, keepDocuments: Bool,
+                 progress: CSVProgressHandler?, step: CSVStepHandler?,
+                 checkpoint: ((Checkpoint) throws -> Void)? = nil) throws -> DataRestoreService.Result {
+        guard Self.lock.try() else { throw Error.pending }
+        defer { Self.lock.unlock() }
+        guard !hasPending else { throw Error.pending }
+        let storeURL = try persistentURL(in: container)
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        var localDirectory = directory
+        var attributes = URLResourceValues()
+        attributes.isExcludedFromBackup = true
+        try localDirectory.setResourceValues(attributes)
+
+        if manager.fileExists(atPath: staging.path) { try manager.removeItem(at: staging) }
+        let source = try DataRestoreService.exportRoot(for: folder)
+        guard let (manifest, data) = try AllDataManifest.load(in: source, required: true) else { throw Error.legacyBundle }
+        let bundle = staging.appendingPathComponent("bundle", isDirectory: true)
+        try manager.createDirectory(at: bundle, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: staging) }
+        guard budget >= Self.metadataReserve else { throw Error.budgetExceeded }
+        try manifest.verify(in: source, copyingTo: bundle, budget: budget - Self.metadataReserve)
+        try data.write(to: bundle.appendingPathComponent(AllDataManifest.fileName), options: .atomic)
+        let journal = Journal(version: 1, storeURL: storeURL, retention: try RecordRemoval.retention(in: container, keepDocuments: keepDocuments))
+        let journalData = try JSONEncoder().encode(journal)
+        // The reserve covers the manifest, journal and atomic metadata writes.
+        guard Int64(journalData.count) <= Self.metadataReserve / 2 else { throw Error.budgetExceeded }
+        try journalData.write(to: staging.appendingPathComponent("journal.json"), options: .atomic)
+        // One same-directory rename publishes all inputs before the first save.
+        try manager.moveItem(at: staging, to: pending)
+        return try replay(in: container, progress: progress, step: step, checkpoint: checkpoint, verified: manifest)
+    }
+
+    func resume(in container: ModelContainer, progress: CSVProgressHandler? = nil, step: CSVStepHandler? = nil,
+                checkpoint: ((Checkpoint) throws -> Void)? = nil) throws -> DataRestoreService.Result {
+        guard Self.lock.try() else { throw Error.pending }
+        defer { Self.lock.unlock() }
+        return try replay(in: container, progress: progress, step: step, checkpoint: checkpoint)
+    }
+
+    private func persistentURL(in container: ModelContainer) throws -> URL {
+        guard let config = container.configurations.first, !config.isStoredInMemoryOnly else { throw Error.noPersistentStore }
+        return config.url
+    }
+
+    private func replay(in container: ModelContainer, progress: CSVProgressHandler?, step: CSVStepHandler?,
+                        checkpoint: ((Checkpoint) throws -> Void)?, verified: AllDataManifest? = nil) throws -> DataRestoreService.Result {
+        let journal = try JSONDecoder().decode(Journal.self, from: Data(contentsOf: pending.appendingPathComponent("journal.json")))
+        let storeURL = try persistentURL(in: container)
+        guard journal.version == 1, journal.storeURL == storeURL else { throw Error.noPersistentStore }
+        let bundle = pending.appendingPathComponent("bundle", isDirectory: true)
+        let manifest: AllDataManifest
+        if let verified {
+            manifest = verified
+        } else {
+            guard let (loaded, _) = try AllDataManifest.load(in: bundle, required: true) else { throw Error.invalidBundle }
+            guard budget >= Self.metadataReserve else { throw Error.budgetExceeded }
+            try loaded.verify(in: bundle, budget: budget - Self.metadataReserve)
+            manifest = loaded
+        }
+        try RecordRemoval.deleteAllData(in: container, retaining: journal.retention, progress: { progress?($0 / 2) },
+                                        afterSave: { try checkpoint?(.deletionSaved) })
+        let options = CSVOptions(timeZone: manifest.timeZone, locale: manifest.locale)
+        let restorer = DataRestoreService.Restorer(root: bundle, container: container, options: options, replacement: true,
+                                                   afterSave: { try checkpoint?(.restoreSaved) })
+        let result = try restorer.run(progress: { progress?(0.5 + $0 / 2) }, step: step)
+        guard result.filesMissing == 0 else { throw Error.invalidBundle }
+        // Commit completion with a rename before deleting files. A crash during
+        // cleanup can leave staging behind, but can never restart a finished run.
+        let manager = FileManager.default
+        try manager.moveItem(at: pending, to: staging)
+        try? manager.removeItem(at: staging)
+        return result
+    }
+}
+
+extension CSVDataActor {
+    func replaceAllData(from folder: URL?, recovery: ReplacementRestore, keepDocuments: Bool,
+                        progress: CSVProgressHandler?, step: CSVStepHandler?) throws -> DataRestoreService.Result {
+        if let folder {
+            let scoped = folder.startAccessingSecurityScopedResource()
+            defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+            return try recovery.replace(from: folder, in: modelContainer, keepDocuments: keepDocuments, progress: progress, step: step)
+        }
+        return try recovery.resume(in: modelContainer, progress: progress, step: step)
+    }
+}

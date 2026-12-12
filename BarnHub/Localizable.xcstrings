@@ -18962,6 +18962,422 @@
         }
       }
     },
+    "The backup is incomplete or damaged. Choose an intact BarnHub export." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Backup ist unvollständig oder beschädigt. Wähle einen intakten BarnHub-Export."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La copia está incompleta o dañada. Elige una exportación de BarnHub intacta."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La copia está incompleta o dañada. Elige una exportación de BarnHub intacta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sauvegarde est incomplète ou endommagée. Choisissez un export BarnHub intact."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il backup è incompleto o danneggiato. Scegli un'esportazione BarnHub integra."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De back-up is onvolledig of beschadigd. Kies een intacte BarnHub-export."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O backup está incompleto ou danificado. Escolha uma exportação intacta do BarnHub."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Säkerhetskopian är ofullständig eller skadad. Välj en intakt BarnHub-export."
+          }
+        }
+      }
+    },
+    "This backup has no integrity manifest. Use Restore and Keep My Data for older exports." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Backup hat kein Integritätsmanifest. Verwende für ältere Exporte „Wiederherstellen und meine Daten behalten“."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta copia no tiene un manifiesto de integridad. Usa Restaurar y conservar mis datos para exportaciones antiguas."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta copia no tiene un manifiesto de integridad. Usa Restaurar y conservar mis datos para exportaciones anteriores."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette sauvegarde n’a pas de manifeste d’intégrité. Pour les anciens exports, utilisez Restaurer et conserver mes données."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo backup non ha un manifesto di integrità. Per le esportazioni precedenti, usa Ripristina e conserva i miei dati."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze back-up heeft geen integriteitsmanifest. Gebruik Herstellen en mijn gegevens behouden voor oudere exports."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este backup não tem um manifesto de integridade. Use Restaurar e manter meus dados para exportações antigas."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Säkerhetskopian saknar ett integritetsmanifest. Använd Återställ och behåll mina data för äldre exporter."
+          }
+        }
+      }
+    },
+    "This backup exceeds the 2 GB replacement limit. Use Restore and Keep My Data instead." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Backup überschreitet das Limit von 2 GB für das Ersetzen. Verwende „Wiederherstellen und meine Daten behalten“."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta copia supera el límite de 2 GB para reemplazar los datos. Usa Restaurar y conservar mis datos."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta copia supera el límite de 2 GB para reemplazar los datos. Usa Restaurar y conservar mis datos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette sauvegarde dépasse la limite de remplacement de 2 Go. Utilisez Restaurer et conserver mes données."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo backup supera il limite di 2 GB per la sostituzione. Usa Ripristina e conserva i miei dati."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze back-up overschrijdt de vervangingslimiet van 2 GB. Gebruik Herstellen en mijn gegevens behouden."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este backup excede o limite de substituição de 2 GB. Use Restaurar e manter meus dados."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Säkerhetskopian överskrider gränsen på 2 GB för ersättning. Använd Återställ och behåll mina data."
+          }
+        }
+      }
+    },
+    "Finish the interrupted replacement before starting another one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließe das unterbrochene Ersetzen ab, bevor du ein neues startest."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completa el reemplazo interrumpido antes de iniciar otro."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completa el reemplazo interrumpido antes de iniciar otro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminez le remplacement interrompu avant d’en lancer un autre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completa la sostituzione interrotta prima di iniziarne un’altra."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voltooi de onderbroken vervanging voordat je een nieuwe start."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conclua a substituição interrompida antes de iniciar outra."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slutför den avbrutna ersättningen innan du påbörjar en ny."
+          }
+        }
+      }
+    },
+    "BarnHub could not open its persistent store. Reopen the app to try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BarnHub konnte den dauerhaften Datenspeicher nicht öffnen. Öffne die App erneut."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BarnHub no ha podido abrir su almacenamiento persistente. Vuelve a abrir la app para intentarlo de nuevo."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BarnHub no pudo abrir su almacenamiento persistente. Vuelve a abrir la app para intentarlo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BarnHub n’a pas pu ouvrir son stockage persistant. Rouvrez l’app pour réessayer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BarnHub non ha potuto aprire l’archivio persistente. Riapri l’app per riprovare."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BarnHub kon de permanente opslag niet openen. Open de app opnieuw om het nog eens te proberen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O BarnHub não conseguiu abrir o armazenamento persistente. Reabra o app para tentar novamente."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BarnHub kunde inte öppna sitt permanenta datalager. Öppna appen igen för att försöka på nytt."
+          }
+        }
+      }
+    },
+    "Replacement Interrupted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersetzen unterbrochen"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reemplazo interrumpido"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reemplazo interrumpido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacement interrompu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sostituzione interrotta"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vervanging onderbroken"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Substituição interrompida"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersättning avbruten"
+          }
+        }
+      }
+    },
+    "Resume the replacement using the backup saved on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setze das Ersetzen mit dem Backup auf diesem Gerät fort."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reanuda el reemplazo con la copia guardada en este dispositivo."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reanuda el reemplazo con la copia guardada en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprenez le remplacement avec la sauvegarde enregistrée sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprendi la sostituzione utilizzando il backup salvato su questo dispositivo."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hervat de vervanging met de back-up op dit apparaat."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retome a substituição usando o backup salvo neste dispositivo."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Återuppta ersättningen med säkerhetskopian som sparats på den här enheten."
+          }
+        }
+      }
+    },
+    "Resume Replacement" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersetzen fortsetzen"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reanudar reemplazo"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reanudar reemplazo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprendre le remplacement"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprendi sostituzione"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vervanging hervatten"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retomar substituição"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Återuppta ersättning"
+          }
+        }
+      }
+    },
     "Restore Didn't Finish" : {
       "comment" : "Alert title when the restore that follows Delete All Data is cancelled or fails",
       "localizations" : {

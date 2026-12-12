@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct DataManagementView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(ReplacementRestoreJob.self) private var replacement
     @State private var toast = ToastState()
     @State private var showExportSheet = false
     @State private var showImportPicker = false
@@ -19,8 +20,6 @@ struct DataManagementView: View {
     @State private var pickingFolder = false
     @State private var restoreResult: DataRestoreService.Result?
     @State private var showRestoreResult = false
-    /// Why a restore that followed Delete All Data didn't finish.
-    @State private var restoreNotice: String?
     @State private var csvJob = CSVJob()
 
     #if os(macOS)
@@ -201,14 +200,10 @@ struct DataManagementView: View {
             Button("OK") {}
         } message: {
             if let r = restoreResult {
-                Text(restoreSummary(r))
+                Text(Self.restoreSummary(r))
             }
         }
-        .alert("Restore Didn't Finish", isPresented: Binding(get: { restoreNotice != nil }, set: { if !$0 { restoreNotice = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(restoreNotice ?? "")
-        }
+
     }
 
     // MARK: - Delete / Restore Dialogs
@@ -240,23 +235,13 @@ struct DataManagementView: View {
             resetStep = step
         case .restore(let url):
             resetStep = nil
-            performRestore(url, afterDelete: false)
+            performRestore(url)
         case .delete(let keepDocuments):
             resetStep = nil
             deleteAllData(keepDocuments: keepDocuments)
         case .deleteThenRestore(let url, let keepDocuments):
             resetStep = nil
-            // Check the folder first, so a wrong pick doesn't cost the user their data.
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            do {
-                _ = try DataRestoreService.exportRoot(for: url)
-            } catch {
-                toast.show(error.localizedDescription, isError: true)
-                return
-            }
-            // The restore starts once the delete has saved its last batch.
-            deleteAllData(keepDocuments: keepDocuments) { performRestore(url, afterDelete: true) }
+            replacement.start(from: url, keepDocuments: keepDocuments, context: modelContext)
         }
     }
 
@@ -430,9 +415,7 @@ struct DataManagementView: View {
         }
     }
 
-    /// Restores the folder at `url`. `afterDelete`: Delete All Data just ran,
-    /// so a failure has to say the old data is gone.
-    private func performRestore(_ url: URL, afterDelete: Bool) {
+    private func performRestore(_ url: URL) {
         // The restore reads through background contexts, so flush pending edits first.
         modelContext.saveWithLogging()
         let container = modelContext.container
@@ -450,19 +433,12 @@ struct DataManagementView: View {
             // Same hook as a save on the main context, so reminders get scheduled.
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)
         } onFailure: { error in
-            if !(error is CancellationError) {
-                BarnHubLogger.error("Restore failed afterDelete=\(afterDelete) error=\(error.localizedDescription)")
-            }
-            let failure = DataResetStep.restoreFailure(error, afterDelete: afterDelete)
-            if afterDelete {
-                restoreNotice = failure.message
-            } else {
-                toast.show(failure.message, isError: failure.isError)
-            }
+            let failure = DataResetStep.restoreFailure(error)
+            toast.show(failure.message, isError: failure.isError)
         }
     }
 
-    private func restoreSummary(_ r: DataRestoreService.Result) -> String {
+    fileprivate static func restoreSummary(_ r: DataRestoreService.Result) -> String {
         var lines = [appLocalized("\(r.imported) records restored", comment: "Restore All Data result: records added")]
         if r.duplicates > 0 {
             lines.append(appLocalized("\(r.duplicates) records already in BarnHub skipped", comment: "Restore All Data result: rows that matched existing records"))
@@ -486,10 +462,8 @@ struct DataManagementView: View {
 
     // MARK: - Delete All
 
-    /// Deletes everything off the main actor, with progress (#83), then runs
-    /// `then` if every record was deleted. It can't be cancelled: the deletes
-    /// already saved can't be undone.
-    private func deleteAllData(keepDocuments: Bool, then: (() -> Void)? = nil) {
+    /// The deletes already saved cannot be cancelled.
+    private func deleteAllData(keepDocuments: Bool) {
         // Pending edits are saved first so they're deleted too, not saved again afterwards.
         modelContext.saveWithLogging()
         let container = modelContext.container
@@ -501,7 +475,6 @@ struct DataManagementView: View {
             // Same hook as a save on the main context, so derived state re-syncs.
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)
             toast.show(appLocalized("All data deleted"))
-            then?()
         } onFailure: { error in
             BarnHubLogger.error("Failed to delete all data error=\(error.localizedDescription)")
             toast.show(appLocalized("Failed to delete data"), isError: true)
@@ -625,8 +598,6 @@ private final class CSVJob {
             } catch {
                 outcome = .failure(error)
             }
-            // Finish before the handlers run, so one can start the next job
-            // (Delete All Data, Then Restore).
             self.title = nil
             self.detail = nil
             self.isCancelling = false
@@ -718,23 +689,14 @@ enum DataResetStep: Hashable {
         }
     }
 
-    /// How a restore that ended with `error` is reported. After Delete All
-    /// Data the message says the old data is already gone.
-    static func restoreFailure(_ error: Error, afterDelete: Bool) -> (message: String, isError: Bool) {
-        let cancelled = error is CancellationError
-        switch (cancelled, afterDelete) {
-        case (true, false):
+    static func restoreFailure(_ error: Error) -> (message: String, isError: Bool) {
+        if error is CancellationError {
             return (appLocalized("Restore cancelled. Nothing was added.", comment: "Toast after the user cancels Restore All Data"), false)
-        case (true, true):
-            return (appLocalized("Restore cancelled. Your data was already deleted, and nothing from the folder was added.",
-                                 comment: "Alert after cancelling the restore that follows Delete All Data"), true)
-        case (false, true):
-            return (appLocalized("Restore failed. Your data was already deleted, and nothing from the folder was added.",
-                                 comment: "Alert when the restore that follows Delete All Data fails"), true)
-        case (false, false):
-            if let error = error as? DataRestoreService.RestoreError { return (error.localizedDescription, true) }
-            return (appLocalized("Restore failed. Nothing was added.", comment: "Toast when Restore All Data fails; everything it added was removed again"), true)
         }
+        if error is DataRestoreService.RestoreError || error is ReplacementRestore.Error {
+            return (error.localizedDescription, true)
+        }
+        return (appLocalized("Restore failed. Nothing was added.", comment: "Toast when Restore All Data fails; everything it added was removed again"), true)
     }
 }
 
@@ -759,4 +721,90 @@ enum DataResetAction: Equatable {
     case restore(URL)
     case delete(keepDocuments: Bool)
     case deleteThenRestore(URL, keepDocuments: Bool)
+}
+
+
+/// Shared by the main window and macOS Settings so recovery blocks editing
+/// from either entry point while the journal is pending.
+@MainActor @Observable
+final class ReplacementRestoreJob {
+    private let recovery = ReplacementRestore.deviceLocal
+    fileprivate let job = CSVJob()
+    private(set) var pending = ReplacementRestore.deviceLocal.hasPending
+    private(set) var failure: String?
+    private(set) var result: DataRestoreService.Result?
+
+    var isVisible: Bool { pending || job.title != nil || failure != nil || result != nil }
+
+    func start(from folder: URL? = nil, keepDocuments: Bool = false, context: ModelContext) {
+        guard job.title == nil else { return }
+        failure = nil
+        let container = context.container
+        do {
+            guard container.configurations.first?.isStoredInMemoryOnly == false else {
+                throw ReplacementRestore.Error.noPersistentStore
+            }
+            if folder != nil, context.hasChanges { try context.save() }
+        } catch {
+            failure = error.localizedDescription
+            return
+        }
+
+        let recovery = self.recovery
+        job.run(title: appLocalized("Restoring…", comment: "Restore All Data progress title"), isCancellable: false) { progress, step in
+            let actor = CSVDataActor(modelContainer: container)
+            return try await actor.replaceAllData(from: folder, recovery: recovery, keepDocuments: keepDocuments,
+                                                  progress: progress, step: step)
+        } onSuccess: { result in
+            self.pending = false
+            self.result = result
+            NotificationService.cancelAllNotifications()
+            NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: context)
+        } onFailure: { error in
+            self.pending = recovery.hasPending
+            self.failure = (error as? ReplacementRestore.Error)?.localizedDescription
+                ?? appLocalized("Restore Didn't Finish", comment: "Replacement restore failure title")
+        }
+    }
+
+    func dismiss() {
+        failure = nil
+        result = nil
+    }
+}
+
+struct ReplacementRecoveryView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(ReplacementRestoreJob.self) private var replacement
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if let title = replacement.job.title {
+                Text(title).font(.headline)
+                if let detail = replacement.job.detail {
+                    ProgressView(value: replacement.job.progress) { Text(detail) }
+                        .frame(maxWidth: 320)
+                } else {
+                    ProgressView()
+                }
+            } else if replacement.pending {
+                Text("Replacement Interrupted").font(.headline)
+                Text("Resume the replacement using the backup saved on this device.")
+                if let failure = replacement.failure { Text(failure).foregroundStyle(.secondary) }
+                Button("Resume Replacement") { replacement.start(context: context) }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                if let result = replacement.result {
+                    Text("Restore Complete").font(.headline)
+                    Text(DataManagementView.restoreSummary(result))
+                } else if let failure = replacement.failure {
+                    Text(failure)
+                }
+                Button("OK") { replacement.dismiss() }.buttonStyle(.borderedProminent)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 }
