@@ -2,7 +2,12 @@
 
 ## Unreleased
 
+### Improvements
+
+- Saving changes and importing iCloud updates scan notification candidates in the background, keeping BarnHub responsive with long care histories (#102).
+
 ### Bug Fixes
+
 - All Data exports include an integrity manifest. BarnHub checks the backup before replacing records and can resume an interrupted replacement on the same device (#101).
 
 ## 1.7.1
