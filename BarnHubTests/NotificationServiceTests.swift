@@ -1,9 +1,21 @@
 import XCTest
 import CoreData
+import CryptoKit
 import os
 import SwiftData
 import UserNotifications
 @testable import BarnHub
+
+private extension XCTestCase {
+    /// A local store on disk, removed when the test ends.
+    func makeOnDiskContainer() throws -> ModelContainer {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let configuration = ModelConfiguration(url: directory.appending(path: "barn.store"), cloudKitDatabase: .none)
+        return try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
+    }
+}
 
 /// In-memory stand-in for `UNUserNotificationCenter`. Unlike iOS it keeps every
 /// request, so tests can assert that the service itself stays under the limit.
@@ -13,6 +25,7 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
     private(set) var addCount = 0
     private(set) var removeCount = 0
     var didAdd: ((UNNotificationRequest) -> Void)?
+    var didRemove: (() -> Void)?
 
     func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool { status == .authorized }
     func currentAuthorizationStatus() async -> UNAuthorizationStatus { status }
@@ -27,6 +40,7 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
     func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
         for identifier in identifiers where requests.removeValue(forKey: identifier) != nil {
             removeCount += 1
+            didRemove?()
         }
     }
 
@@ -559,20 +573,8 @@ final class NotificationServiceTests: XCTestCase {
     // MARK: - Performance
 
     func testLargeBarnSyncPerformance() async throws {
-        for (label, carePerKind) in [("vet-scale", 0), ("long-history", 100)] {
-            var seed = PerformanceSeed.vetScale
-            if carePerKind > 0 {
-                seed.careRecordsPerKind = carePerKind
-                seed.vetTotal = nil
-                seed.farrierTotal = nil
-                seed.dentistTotal = nil
-            }
-
-            let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-            let configuration = ModelConfiguration(url: directory.appending(path: "barn.store"), cloudKitDatabase: .none)
-            let container = try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
+        for (label, seed) in [("vet-scale", PerformanceSeed.vetScale), ("long-history", .longHistory)] {
+            let container = try makeOnDiskContainer()
             try seed.insert(into: container.mainContext, now: now)
             let context = ModelContext(container)
             let center = FakeNotificationCenter()
@@ -622,5 +624,188 @@ final class NotificationServiceTests: XCTestCase {
     func test_notificationService_initialState_isNotAuthorized() {
         let service = NotificationService(center: FakeNotificationCenter(), defaults: defaults)
         XCTAssertFalse(service.isAuthorized)
+    }
+}
+
+// MARK: - Concurrent import benchmark
+
+/// Saves care records and reminders through a second context, as a CloudKit
+/// import does, while the service follows the store. Prints main-queue stalls and
+/// how long pending requests took to catch up, then checks them against a fresh
+/// sync of the final store. See docs/reliability-acceptance-results.md.
+/// Opt-in, since it waits out debounces: set the number of runs with
+/// `TEST_RUNNER_BENCH_ITERATIONS=5 xcodebuild test …`.
+@MainActor
+final class NotificationImportBenchmarkTests: XCTestCase {
+
+    private let calendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        return cal
+    }()
+
+    private var now: Date {
+        calendar.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 10))!
+    }
+
+    func testConcurrentImportPerformance() async throws {
+        let requested = ProcessInfo.processInfo.environment["BENCH_ITERATIONS"].flatMap(Int.init) ?? 0
+        try XCTSkipUnless(requested > 0, "Set TEST_RUNNER_BENCH_ITERATIONS to run this benchmark")
+        for (label, seed) in [("vet-scale", PerformanceSeed.vetScale), ("long-history", .longHistory)] {
+            for iteration in 1...requested {
+                try await run(label: label, seed: seed, iteration: iteration)
+            }
+        }
+    }
+
+    private func run(label: String, seed: PerformanceSeed, iteration: Int) async throws {
+        let container = try makeOnDiskContainer()
+        // Seed through a throwaway context so the service's context starts cold.
+        let seeding = ModelContext(container)
+        try seed.insert(into: seeding, now: now)
+        try assignStableKeys(in: seeding)
+
+        let suite = "NotificationImportBenchmark-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let now = now
+        let center = FakeNotificationCenter()
+        let service = NotificationService(center: center, defaults: defaults, calendar: calendar, now: { now })
+        let context = container.mainContext
+        service.attach(to: context)
+        await service.sync(context: context)
+        // The seeding saves can still post a remote change, which supersedes
+        // that pass with a debounced one. Let the store go quiet first.
+        try await Task.sleep(for: .seconds(8))
+        XCTAssertEqual(center.requests.count, NotificationPlanner.maxItemRequests + 1)
+        let initial = try pendingContent(center)
+
+        var lastChange = ProcessInfo.processInfo.systemUptime
+        center.didAdd = { _ in lastChange = ProcessInfo.processInfo.systemUptime }
+        center.didRemove = { lastChange = ProcessInfo.processInfo.systemUptime }
+
+        var gaps: [TimeInterval] = []
+        var previous = ProcessInfo.processInfo.systemUptime
+        let heartbeat = DispatchSource.makeTimerSource(queue: .main)
+        heartbeat.schedule(deadline: .now(), repeating: .milliseconds(2), leeway: .nanoseconds(0))
+        heartbeat.setEventHandler {
+            let current = ProcessInfo.processInfo.systemUptime
+            gaps.append(current - previous)
+            previous = current
+        }
+        heartbeat.resume()
+
+        let start = ProcessInfo.processInfo.systemUptime
+        let importing = Self.importRecords(into: container, now: now)
+        // The app comes to the foreground while the import is still landing.
+        try await Task.sleep(for: .milliseconds(500))
+        await service.sync(context: context)
+        let imported = try await importing.value
+        // The last remote change is debounced for two seconds, then scanned.
+        while ProcessInfo.processInfo.systemUptime - max(lastChange, imported) < 8 {
+            if ProcessInfo.processInfo.systemUptime - imported > 60 {
+                XCTFail("Pending requests did not settle within a minute of the import")
+                break
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        heartbeat.cancel()
+
+        let settled = try pendingContent(center)
+        let fresh = FakeNotificationCenter()
+        defaults.removePersistentDomain(forName: suite)
+        await NotificationService(center: fresh, defaults: defaults, calendar: calendar, now: { now })
+            .sync(context: ModelContext(container))
+        XCTAssertEqual(settled, try pendingContent(fresh), "Pending requests must match the final store")
+        XCTAssertNotEqual(settled, initial, "The import must change the wanted requests")
+
+        let stalls = gaps.filter { $0 > 0.05 }
+        print(String(
+            format: "Import benchmark %@ run=%d import-ms=%.0f converged-after-import-ms=%.0f "
+                + "longest-main-gap-ms=%.0f stalls-over-50ms=%d stalled-ms=%.0f pending=%d changed=%d digest=%@",
+            label, iteration, (imported - start) * 1000, max(0, lastChange - imported) * 1000,
+            (gaps.max() ?? 0) * 1000, stalls.count, stalls.reduce(0, +) * 1000,
+            settled.count, Set(settled.values).subtracting(initial.values).count, digest(settled.values.sorted())
+        ))
+    }
+
+    /// Content of each pending request by identifier. The fingerprint covers
+    /// title, body, link and fire time, so every request must carry one.
+    private func pendingContent(_ center: FakeNotificationCenter) throws -> [String: String] {
+        try center.requests.mapValues { try XCTUnwrap($0.content.userInfo["fingerprint"] as? String) }
+    }
+
+    /// Lets two builds compare their final requests without printing them.
+    private func digest(_ values: [String]) -> String {
+        SHA256.hash(data: Data(values.joined(separator: "\n").utf8))
+            .prefix(6).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Request order breaks ties on the key, so random keys would change which
+    /// records make the 60-request cap from one run to the next.
+    private func assignStableKeys(in context: ModelContext) throws {
+        func key(_ kind: Int, _ index: Int) -> UUID? {
+            UUID(uuidString: String(format: "00000000-0000-0000-%04d-%012d", kind, index))
+        }
+        for (index, row) in try context.fetch(FetchDescriptor<Reminder>(sortBy: [SortDescriptor(\.dueDate)])).enumerated() {
+            row.notificationKey = key(1, index)
+        }
+        for (index, row) in try context.fetch(FetchDescriptor<VetRecord>(sortBy: [SortDescriptor(\.date)])).enumerated() {
+            row.notificationKey = key(2, index)
+        }
+        for (index, row) in try context.fetch(FetchDescriptor<FarrierVisit>(sortBy: [SortDescriptor(\.date)])).enumerated() {
+            row.notificationKey = key(3, index)
+        }
+        for (index, row) in try context.fetch(FetchDescriptor<DentistVisit>(sortBy: [SortDescriptor(\.date)])).enumerated() {
+            row.notificationKey = key(4, index)
+        }
+        try context.save()
+    }
+
+    /// Ten batches of 150 care records and 10 reminders, 200 ms apart. Returns the
+    /// system uptime at which the last batch was saved and announced.
+    private static func importRecords(into container: ModelContainer, now: Date) -> Task<TimeInterval, Error> {
+        Task.detached {
+            let context = ModelContext(container)
+            context.autosaveEnabled = false
+            let day: TimeInterval = 86_400
+            for batch in 0..<10 {
+                let horses = try context.fetch(FetchDescriptor<Horse>(sortBy: [SortDescriptor(\.name)]))
+                for index in 0..<50 {
+                    let horse = horses[(batch * 50 + index) % horses.count]
+                    // Newer than every seeded visit, so it supersedes that due date.
+                    let date = now.addingTimeInterval(Double(batch * 50 + index))
+                    let due = now.addingTimeInterval(Double(1 + (batch + index) % 30) * day)
+                    let key = { (kind: Int) in
+                        UUID(uuidString: String(format: "00000001-0000-0000-%04d-%012d", kind, batch * 50 + index))
+                    }
+                    let vet = VetRecord(date: date, vetName: "Imported vet", nextDueDate: due)
+                    let farrier = FarrierVisit(date: date, farrierName: "Imported farrier", nextDueDate: due)
+                    let dentist = DentistVisit(date: date, dentistName: "Imported dentist", nextDueDate: due)
+                    vet.notificationKey = key(2)
+                    farrier.notificationKey = key(3)
+                    dentist.notificationKey = key(4)
+                    context.insert(vet)
+                    context.insert(farrier)
+                    context.insert(dentist)
+                    vet.horse = horse
+                    farrier.horse = horse
+                    dentist.horse = horse
+                }
+                for index in 0..<10 {
+                    let reminder = Reminder(title: "Imported \(batch)-\(index)",
+                                            dueDate: now.addingTimeInterval(Double(1 + index) * day))
+                    reminder.notificationKey = UUID(uuidString: String(
+                        format: "00000001-0000-0000-0001-%012d", batch * 10 + index))
+                    context.insert(reminder)
+                }
+                try context.save()
+                await MainActor.run {
+                    NotificationCenter.default.post(name: .NSPersistentStoreRemoteChange, object: nil)
+                }
+                if batch < 9 { try await Task.sleep(for: .milliseconds(200)) }
+            }
+            return ProcessInfo.processInfo.systemUptime
+        }
     }
 }

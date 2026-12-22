@@ -467,6 +467,11 @@ struct PerformanceSeed {
         vetTotal: 400, farrierTotal: 400, dentistTotal: 200
     )
 
+    /// Vet-scale with years of care history: 30,000 care records.
+    static let longHistory = PerformanceSeed(
+        horses: 100, clients: 50, transactions: 5_000, careRecordsPerKind: 100, lessons: 300, reminders: 200
+    )
+
     @MainActor
     func insert(into context: ModelContext, now: Date = .now) throws {
         var rng = SplitMix64(seed: 32)
