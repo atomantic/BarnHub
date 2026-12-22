@@ -678,7 +678,7 @@ final class NotificationImportBenchmarkTests: XCTestCase {
         // that pass with a debounced one. Let the store go quiet first.
         try await Task.sleep(for: .seconds(8))
         XCTAssertEqual(center.requests.count, NotificationPlanner.maxItemRequests + 1)
-        let initial = fingerprints(center)
+        let initial = try pendingContent(center)
 
         var lastChange = ProcessInfo.processInfo.systemUptime
         center.didAdd = { _ in lastChange = ProcessInfo.processInfo.systemUptime }
@@ -703,16 +703,20 @@ final class NotificationImportBenchmarkTests: XCTestCase {
         let imported = try await importing.value
         // The last remote change is debounced for two seconds, then scanned.
         while ProcessInfo.processInfo.systemUptime - max(lastChange, imported) < 8 {
+            if ProcessInfo.processInfo.systemUptime - imported > 60 {
+                XCTFail("Pending requests did not settle within a minute of the import")
+                break
+            }
             try await Task.sleep(for: .milliseconds(100))
         }
         heartbeat.cancel()
 
-        let settled = fingerprints(center)
+        let settled = try pendingContent(center)
         let fresh = FakeNotificationCenter()
         defaults.removePersistentDomain(forName: suite)
         await NotificationService(center: fresh, defaults: defaults, calendar: calendar, now: { now })
             .sync(context: ModelContext(container))
-        XCTAssertEqual(settled, fingerprints(fresh), "Pending requests must match the final store")
+        XCTAssertEqual(settled, try pendingContent(fresh), "Pending requests must match the final store")
         XCTAssertNotEqual(settled, initial, "The import must change the wanted requests")
 
         let stalls = gaps.filter { $0 > 0.05 }
@@ -721,13 +725,14 @@ final class NotificationImportBenchmarkTests: XCTestCase {
                 + "longest-main-gap-ms=%.0f stalls-over-50ms=%d stalled-ms=%.0f pending=%d changed=%d digest=%@",
             label, iteration, (imported - start) * 1000, max(0, lastChange - imported) * 1000,
             (gaps.max() ?? 0) * 1000, stalls.count, stalls.reduce(0, +) * 1000,
-            settled.count, Set(settled).subtracting(initial).count, digest(settled)
+            settled.count, Set(settled.values).subtracting(initial.values).count, digest(settled.values.sorted())
         ))
     }
 
-    private func fingerprints(_ center: FakeNotificationCenter) -> [String] {
-        // A request without a fingerprint stays in the list, so it can't hide.
-        center.requests.values.map { $0.content.userInfo["fingerprint"] as? String ?? $0.identifier }.sorted()
+    /// Content of each pending request by identifier. The fingerprint covers
+    /// title, body, link and fire time, so every request must carry one.
+    private func pendingContent(_ center: FakeNotificationCenter) throws -> [String: String] {
+        try center.requests.mapValues { try XCTUnwrap($0.content.userInfo["fingerprint"] as? String) }
     }
 
     /// Lets two builds compare their final requests without printing them.
