@@ -25,6 +25,7 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
     private(set) var addCount = 0
     private(set) var removeCount = 0
     var didAdd: ((UNNotificationRequest) -> Void)?
+    var didRemove: (() -> Void)?
 
     func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool { status == .authorized }
     func currentAuthorizationStatus() async -> UNAuthorizationStatus { status }
@@ -39,6 +40,7 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
     func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
         for identifier in identifiers where requests.removeValue(forKey: identifier) != nil {
             removeCount += 1
+            didRemove?()
         }
     }
 
@@ -680,6 +682,7 @@ final class NotificationImportBenchmarkTests: XCTestCase {
 
         var lastChange = ProcessInfo.processInfo.systemUptime
         center.didAdd = { _ in lastChange = ProcessInfo.processInfo.systemUptime }
+        center.didRemove = { lastChange = ProcessInfo.processInfo.systemUptime }
 
         var gaps: [TimeInterval] = []
         var previous = ProcessInfo.processInfo.systemUptime
@@ -697,8 +700,7 @@ final class NotificationImportBenchmarkTests: XCTestCase {
         // The app comes to the foreground while the import is still landing.
         try await Task.sleep(for: .milliseconds(500))
         await service.sync(context: context)
-        try await importing.value
-        let imported = ProcessInfo.processInfo.systemUptime
+        let imported = try await importing.value
         // The last remote change is debounced for two seconds, then scanned.
         while ProcessInfo.processInfo.systemUptime - max(lastChange, imported) < 8 {
             try await Task.sleep(for: .milliseconds(100))
@@ -724,7 +726,8 @@ final class NotificationImportBenchmarkTests: XCTestCase {
     }
 
     private func fingerprints(_ center: FakeNotificationCenter) -> [String] {
-        center.requests.values.compactMap { $0.content.userInfo["fingerprint"] as? String }.sorted()
+        // A request without a fingerprint stays in the list, so it can't hide.
+        center.requests.values.map { $0.content.userInfo["fingerprint"] as? String ?? $0.identifier }.sorted()
     }
 
     /// Lets two builds compare their final requests without printing them.
@@ -754,8 +757,9 @@ final class NotificationImportBenchmarkTests: XCTestCase {
         try context.save()
     }
 
-    /// Ten batches of 150 care records and 10 reminders, 200 ms apart.
-    private static func importRecords(into container: ModelContainer, now: Date) -> Task<Void, Error> {
+    /// Ten batches of 150 care records and 10 reminders, 200 ms apart. Returns the
+    /// system uptime at which the last batch was saved and announced.
+    private static func importRecords(into container: ModelContainer, now: Date) -> Task<TimeInterval, Error> {
         Task.detached {
             let context = ModelContext(container)
             context.autosaveEnabled = false
@@ -794,8 +798,9 @@ final class NotificationImportBenchmarkTests: XCTestCase {
                 await MainActor.run {
                     NotificationCenter.default.post(name: .NSPersistentStoreRemoteChange, object: nil)
                 }
-                try await Task.sleep(for: .milliseconds(200))
+                if batch < 9 { try await Task.sleep(for: .milliseconds(200)) }
             }
+            return ProcessInfo.processInfo.systemUptime
         }
     }
 }
