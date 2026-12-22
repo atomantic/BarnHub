@@ -5,7 +5,6 @@ import UIKit
 #elseif canImport(AppKit)
 import AppKit
 #endif
-import CoreText
 
 struct PreviewSampleData {
     static var previewContainer: ModelContainer = {
@@ -212,28 +211,16 @@ struct PreviewSampleData {
         return invoice
     }
 
-    /// A one-page PDF with a heading and a few lines of text, drawn with Core
-    /// Graphics so it works on iOS and macOS alike.
+    /// A one-page PDF with a heading and a few lines of text.
     static func samplePDF(title: String, lines: [String]) -> Data {
-        let data = NSMutableData()
-        var mediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)
-        guard let consumer = CGDataConsumer(data: data as CFMutableData),
-              let pdf = CGContext(consumer: consumer, mediaBox: &mediaBox, nil) else { return Data() }
-        pdf.beginPDFPage(nil)
-        var y: CGFloat = 700
-        for (index, text) in ([title] + lines).enumerated() {
-            let font = CTFontCreateWithName("Helvetica" as CFString, index == 0 ? 24 : 14, nil)
-            let string = NSAttributedString(
-                string: text,
-                attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]
-            )
-            pdf.textPosition = CGPoint(x: 72, y: y)
-            CTLineDraw(CTLineCreateWithAttributedString(string), pdf)
-            y -= index == 0 ? 40 : 22
+        PDFCanvas.render { _ in
+            var y: CGFloat = 72
+            for (index, text) in ([title] + lines).enumerated() {
+                let font = PDFFont.systemFont(ofSize: index == 0 ? 24 : 14)
+                (text as NSString).draw(at: CGPoint(x: 72, y: y), withAttributes: [.font: font, .foregroundColor: PDFColor.black])
+                y += index == 0 ? 40 : 22
+            }
         }
-        pdf.endPDFPage()
-        pdf.closePDF()
-        return data as Data
     }
 
     private static func loadPhoto(_ name: String, ext: String = "jpeg") -> Data? {

@@ -70,7 +70,7 @@ struct InvoiceHistoryView: View {
         let fileName = Invoice.fileName(clientName: client?.fullName ?? "Client", startDate: invoice.startDate, endDate: invoice.endDate)
         let tempURL: URL
         do {
-            tempURL = try ShareTempFiles.write(data, fileName: fileName, fileExtension: "pdf")
+            tempURL = try ShareTempFiles.writePDF(data, fileName: fileName)
         } catch {
             BarnHubLogger.error("Failed to write invoice PDF error=\(error.localizedDescription)")
             toast.show(appLocalized("Failed to load invoice"), isError: true)
