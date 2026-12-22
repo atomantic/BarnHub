@@ -123,7 +123,7 @@ struct InvoiceGeneratorView: View {
             // long invoice, so keep both off the main actor.
             let result = await Task.detached(priority: .userInitiated) {
                 let pdfData = InvoicePDFService.render(document)
-                return (pdfData, Result { try ShareTempFiles.write(pdfData, fileName: fileName, fileExtension: "pdf") })
+                return (pdfData, Result { try ShareTempFiles.writePDF(pdfData, fileName: fileName) })
             }.value
             let (pdfData, written) = result
 

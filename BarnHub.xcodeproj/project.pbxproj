@@ -50,6 +50,7 @@
 		1D195657269C5D4EAEDEF2EA /* BarnNoteEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD11223344556677BARN0005 /* BarnNoteEditView.swift */; };
 		1E8D158A2BE9C8CA1CDE51F1 /* TransactionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FBD7E9DE7984CD04A55CC3E /* TransactionListView.swift */; };
 		2013F32CA2824B89963D43ED /* InvoicePDFService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C66384AD07AF442DAD2F63D8 /* InvoicePDFService.swift */; };
+		A1080C0000000000000000B1 /* PDFCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1080C0000000000000000F1 /* PDFCanvas.swift */; };
 		22E45E06F2344B0EBEB291B7 /* InvoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB694A490656430DBDBC7C9C /* InvoiceTests.swift */; };
 		230B47D38D9F1F3B3B713D53 /* Client.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D455C23A05576DE66AA068 /* Client.swift */; };
 		253652C27A4C4BC150901E01 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7AD5ED6FE97B96591D9CA732 /* Cocoa.framework */; };
@@ -153,6 +154,7 @@
 		98FB3F30D95A0BD03961F9C5 /* ClientEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A772809337802F14016AA93 /* ClientEditView.swift */; };
 		99812033B8BD7CDC0C7E876A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CC3340C45202B29152467289 /* Assets.xcassets */; };
 		9A6434B509C0867A7EAC6838 /* InvoicePDFService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C66384AD07AF442DAD2F63D8 /* InvoicePDFService.swift */; };
+		A1080C0000000000000000B2 /* PDFCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1080C0000000000000000F1 /* PDFCanvas.swift */; };
 		9B15571082406ABE2413DA7F /* FarrierVisit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D7E62EC64B9F7A1BF3D180 /* FarrierVisit.swift */; };
 		DENT00112233445566880001 /* DentistVisit.swift in Sources */ = {isa = PBXBuildFile; fileRef = DENT00112233445566770001 /* DentistVisit.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6071829A3B4C5D6 /* HomeView.swift */; };
@@ -447,6 +449,7 @@
 		C4AC42F7382827CF67C5539E /* ClientHorsesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientHorsesView.swift; sourceTree = "<group>"; };
 		C61497DC3F4BF5ADD8F450F5 /* ConfirmationDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmationDialog.swift; sourceTree = "<group>"; };
 		C66384AD07AF442DAD2F63D8 /* InvoicePDFService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvoicePDFService.swift; sourceTree = "<group>"; };
+		A1080C0000000000000000F1 /* PDFCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFCanvas.swift; sourceTree = "<group>"; };
 		C87672D6719409A6B5AEE4D7 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		C8A2D3D1B130CD29B88DC097 /* DashboardQueries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardQueries.swift; sourceTree = "<group>"; };
 		10C08BC994CE674ECF81D291 /* FinanceSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceSummary.swift; sourceTree = "<group>"; };
@@ -690,6 +693,7 @@
 				D37BBC5921C047E3A922597C /* ShareTempFiles.swift */,
 				F7850193B3E5ED0B66616F80 /* Logger.swift */,
 				C66384AD07AF442DAD2F63D8 /* InvoicePDFService.swift */,
+				A1080C0000000000000000F1 /* PDFCanvas.swift */,
 				CD2C59B075EDA3A27237ABE5 /* ContractPDFService.swift */,
 				AA11223344556677AABB0001 /* StoreService.swift */,
 				C87672D6719409A6B5AEE4D7 /* NotificationService.swift */,
@@ -1124,6 +1128,7 @@
 				9388F61BA60E4CB0CAC35354 /* InvoiceGeneratorView.swift in Sources */,
 				19744E0316C5D37A8B58644F /* ContractGeneratorView.swift in Sources */,
 				9A6434B509C0867A7EAC6838 /* InvoicePDFService.swift in Sources */,
+				A1080C0000000000000000B1 /* PDFCanvas.swift in Sources */,
 				7DA874751B873AA29E9BE973 /* ContractPDFService.swift in Sources */,
 				EC84F06E9DEE752F44F00ED4 /* Invoice.swift in Sources */,
 				716573F758EAE2A00E101EC4 /* ClientDocument.swift in Sources */,
@@ -1271,6 +1276,7 @@
 				7AFFC59964194DACA68DE0AC /* InvoiceGeneratorView.swift in Sources */,
 				53CB508045015689ED7769B5 /* ContractGeneratorView.swift in Sources */,
 				2013F32CA2824B89963D43ED /* InvoicePDFService.swift in Sources */,
+				A1080C0000000000000000B2 /* PDFCanvas.swift in Sources */,
 				BEF7B8ECA2D1824569C0956F /* ContractPDFService.swift in Sources */,
 				03674AD350F1487688C795DF /* Invoice.swift in Sources */,
 				3EF9BDE104D044D19F6F01E8 /* ClientDocument.swift in Sources */,

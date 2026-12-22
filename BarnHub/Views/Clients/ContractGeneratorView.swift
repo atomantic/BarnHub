@@ -118,7 +118,7 @@ struct ContractGeneratorView: View {
             defer { isGenerating = false }
             // Drawing the PDF and writing the share file stay off the main actor.
             let written = await Task.detached(priority: .userInitiated) {
-                Result { try ShareTempFiles.write(ContractPDFService.render(document), fileName: fileName, fileExtension: "pdf") }
+                Result { try ShareTempFiles.writePDF(ContractPDFService.render(document), fileName: fileName) }
             }.value
 
             switch written {

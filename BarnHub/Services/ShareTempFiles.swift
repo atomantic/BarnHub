@@ -24,6 +24,19 @@ enum ShareTempFiles {
         return url
     }
 
+    /// A renderer or a stored invoice produced no bytes.
+    struct EmptyPDFError: Error, Equatable {}
+
+    /// Like `write`, for a PDF. Empty data is a failure, not a 0-byte file to
+    /// share (#108).
+    static func writePDF(_ data: Data, fileName: String) throws -> URL {
+        guard !data.isEmpty else {
+            BarnHubLogger.error("PDF data is empty")
+            throw EmptyPDFError()
+        }
+        return try write(data, fileName: fileName, fileExtension: "pdf")
+    }
+
     /// Creates an empty `tmp/BarnHubShare/<UUID>/` folder for callers that write
     /// their own files (the CSV export). Share a file or subfolder placed
     /// directly inside it so `cleanUp(_:)` removes the whole share folder.

@@ -90,7 +90,15 @@ final class InvoiceTests: XCTestCase {
         XCTAssertEqual(document.rows.count, 2)
         XCTAssertEqual(document.total, 925.0.asCurrency)
 
-        assertValidPDF(InvoicePDFService.render(document), containing: "Jane Doe")
+        let data = InvoicePDFService.render(document)
+        assertValidPDF(data, containing: "Jane Doe")
+
+        // The title sits in the top half of the page: a renderer that forgets to
+        // flip Core Graphics' bottom-left origin draws it at the bottom.
+        let pdf = PDFDocument(data: data)
+        let title = pdf?.findString(document.title, withOptions: []).first
+        let page = pdf?.page(at: 0)
+        XCTAssertGreaterThan(title.flatMap { title in page.map { title.bounds(for: $0).minY } } ?? 0, 396)
     }
 
     func testInvoiceFileName() {
@@ -160,6 +168,25 @@ final class InvoiceTests: XCTestCase {
 
             assertValidPDF(data, containing: "Biscuit", "\(type)")
         }
+    }
+
+    // MARK: - Empty renderer output (#108)
+
+    /// A renderer that returns nothing has failed: no 0-byte file is left to
+    /// share, and the generators stop before saving an invoice.
+    func testEmptyPDFIsNotWrittenForSharing() throws {
+        let fileName = "Empty_\(UUID().uuidString).pdf"
+        XCTAssertThrowsError(try ShareTempFiles.writePDF(Data(), fileName: fileName)) {
+            XCTAssertEqual($0 as? ShareTempFiles.EmptyPDFError, ShareTempFiles.EmptyPDFError())
+        }
+        let leftovers = FileManager.default.enumerator(at: ShareTempFiles.rootDirectory, includingPropertiesForKeys: nil)?
+            .compactMap { ($0 as? URL)?.lastPathComponent }
+            .filter { $0 == fileName } ?? []
+        XCTAssertEqual(leftovers, [])
+
+        let url = try ShareTempFiles.writePDF(Data("%PDF".utf8), fileName: fileName)
+        defer { ShareTempFiles.discardShareFolder(url.deletingLastPathComponent()) }
+        XCTAssertEqual(try Data(contentsOf: url), Data("%PDF".utf8))
     }
 
     // MARK: - Label lines in the app language (#58)

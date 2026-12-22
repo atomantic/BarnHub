@@ -69,51 +69,43 @@ struct InvoicePDFService {
     }
 }
 
-#if os(iOS) || targetEnvironment(macCatalyst)
-import UIKit
-
 extension InvoicePDFService {
-    private static let headerColor = UIColor(red: 74/255, green: 124/255, blue: 63/255, alpha: 1)
-
     /// Draws `document` as PDF data. Reads nothing but its argument, so it's safe
     /// to call from a background task.
     static func render(_ document: Document) -> Data {
-        let pageWidth: CGFloat = 612
-        let pageHeight: CGFloat = 792
+        let pageWidth = PDFCanvas.pageSize.width
+        let pageHeight = PDFCanvas.pageSize.height
         let margin: CGFloat = 50
         let contentWidth = pageWidth - margin * 2
 
-        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight))
-
-        return renderer.pdfData { context in
-            context.beginPage()
+        return PDFCanvas.render { canvas in
             var yOffset: CGFloat = margin
 
             // Header
             let titleAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.boldSystemFont(ofSize: 24),
-                .foregroundColor: headerColor
+                .font: PDFFont.boldSystemFont(ofSize: 24),
+                .foregroundColor: PDFCanvas.headerColor
             ]
             (document.title as NSString).draw(at: CGPoint(x: margin, y: yOffset), withAttributes: titleAttrs)
             yOffset += 36
 
             // Client & date range
             let infoAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 12),
-                .foregroundColor: UIColor.darkGray
+                .font: PDFFont.systemFont(ofSize: 12),
+                .foregroundColor: PDFColor.darkGray
             ]
             let infoRect = CGRect(x: margin, y: yOffset, width: contentWidth, height: 60)
             (document.info as NSString).draw(in: infoRect, withAttributes: infoAttrs)
             yOffset += 70
 
             // Divider
-            drawLine(context: context.cgContext, y: yOffset, margin: margin, width: contentWidth)
+            canvas.drawRule(from: CGPoint(x: margin, y: yOffset), width: contentWidth)
             yOffset += 10
 
             // Column headers
             let headerAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.boldSystemFont(ofSize: 10),
-                .foregroundColor: UIColor.darkGray
+                .font: PDFFont.boldSystemFont(ofSize: 10),
+                .foregroundColor: PDFColor.darkGray
             ]
             (document.dateHeader as NSString).draw(at: CGPoint(x: margin, y: yOffset), withAttributes: headerAttrs)
             (document.descriptionHeader as NSString).draw(at: CGPoint(x: margin + 80, y: yOffset), withAttributes: headerAttrs)
@@ -121,18 +113,18 @@ extension InvoicePDFService {
             (document.amountHeader as NSString).draw(at: CGPoint(x: margin + 450, y: yOffset), withAttributes: headerAttrs)
             yOffset += 20
 
-            drawLine(context: context.cgContext, y: yOffset, margin: margin, width: contentWidth)
+            canvas.drawRule(from: CGPoint(x: margin, y: yOffset), width: contentWidth)
             yOffset += 8
 
             // Line items
             let rowAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 10),
-                .foregroundColor: UIColor.black
+                .font: PDFFont.systemFont(ofSize: 10),
+                .foregroundColor: PDFColor.black
             ]
 
             for row in document.rows {
                 if yOffset > pageHeight - 100 {
-                    context.beginPage()
+                    canvas.newPage()
                     yOffset = margin
                 }
 
@@ -152,12 +144,12 @@ extension InvoicePDFService {
 
             // Total
             yOffset += 10
-            drawLine(context: context.cgContext, y: yOffset, margin: margin, width: contentWidth)
+            canvas.drawRule(from: CGPoint(x: margin, y: yOffset), width: contentWidth)
             yOffset += 10
 
             let totalAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.boldSystemFont(ofSize: 14),
-                .foregroundColor: UIColor.black
+                .font: PDFFont.boldSystemFont(ofSize: 14),
+                .foregroundColor: PDFColor.black
             ]
             (document.totalLabel as NSString).draw(at: CGPoint(x: margin, y: yOffset), withAttributes: totalAttrs)
             let totalStr = document.total as NSString
@@ -165,20 +157,4 @@ extension InvoicePDFService {
             totalStr.draw(at: CGPoint(x: margin + contentWidth - totalSize.width, y: yOffset), withAttributes: totalAttrs)
         }
     }
-
-    private static func drawLine(context: CGContext, y: CGFloat, margin: CGFloat, width: CGFloat) {
-        context.setStrokeColor(UIColor.lightGray.cgColor)
-        context.setLineWidth(0.5)
-        context.move(to: CGPoint(x: margin, y: y))
-        context.addLine(to: CGPoint(x: margin + width, y: y))
-        context.strokePath()
-    }
 }
-
-#else
-
-extension InvoicePDFService {
-    static func render(_ document: Document) -> Data { Data() }
-}
-
-#endif

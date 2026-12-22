@@ -139,35 +139,27 @@ struct ContractPDFService {
     }
 }
 
-#if os(iOS) || targetEnvironment(macCatalyst)
-import UIKit
-
 extension ContractPDFService {
-    private static let headerColor = UIColor(red: 74/255, green: 124/255, blue: 63/255, alpha: 1)
-
     /// Draws `document` as PDF data. Reads nothing but its argument, so it's safe
     /// to call from a background task.
     static func render(_ document: Document) -> Data {
-        let pageWidth: CGFloat = 612
-        let pageHeight: CGFloat = 792
+        let pageWidth = PDFCanvas.pageSize.width
+        let pageHeight = PDFCanvas.pageSize.height
         let margin: CGFloat = 50
         let contentWidth = pageWidth - margin * 2
 
-        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight))
-
-        return renderer.pdfData { context in
-            context.beginPage()
+        return PDFCanvas.render { canvas in
             var y: CGFloat = margin
 
-            y = drawHeader(context: context, document: document, y: y, margin: margin, contentWidth: contentWidth)
-            y = drawPartyInfo(context: context, rows: document.partyRows, y: y, margin: margin, contentWidth: contentWidth)
-            y = drawTermsList(context: context, header: document.termsHeader, terms: document.terms, y: y, margin: margin, contentWidth: contentWidth, pageHeight: pageHeight)
+            y = drawHeader(canvas: canvas, document: document, y: y, margin: margin, contentWidth: contentWidth)
+            y = drawPartyInfo(canvas: canvas, rows: document.partyRows, y: y, margin: margin, contentWidth: contentWidth)
+            y = drawTermsList(canvas: canvas, header: document.termsHeader, terms: document.terms, y: y, margin: margin, contentWidth: contentWidth, pageHeight: pageHeight)
 
             if y > pageHeight - 200 {
-                context.beginPage()
+                canvas.newPage()
                 y = margin
             }
-            drawSignatureBlock(context: context, document: document, y: y, margin: margin, contentWidth: contentWidth)
+            drawSignatureBlock(canvas: canvas, document: document, y: y, margin: margin, contentWidth: contentWidth)
         }
     }
 
@@ -178,36 +170,36 @@ extension ContractPDFService {
 
     // MARK: - Drawing Helpers
 
-    private static func drawHeader(context: UIGraphicsPDFRendererContext, document: Document, y: CGFloat, margin: CGFloat, contentWidth: CGFloat) -> CGFloat {
+    private static func drawHeader(canvas: PDFCanvas, document: Document, y: CGFloat, margin: CGFloat, contentWidth: CGFloat) -> CGFloat {
         var y = y
         let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.boldSystemFont(ofSize: 22),
-            .foregroundColor: headerColor
+            .font: PDFFont.boldSystemFont(ofSize: 22),
+            .foregroundColor: PDFCanvas.headerColor
         ]
         (document.title as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: titleAttrs)
         y += 32
 
         let dateAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 10),
-            .foregroundColor: UIColor.gray
+            .font: PDFFont.systemFont(ofSize: 10),
+            .foregroundColor: PDFColor.gray
         ]
         (document.generatedLine as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: dateAttrs)
         y += 20
 
-        drawLine(context: context.cgContext, y: y, margin: margin, width: contentWidth)
+        canvas.drawRule(from: CGPoint(x: margin, y: y), width: contentWidth)
         y += 16
         return y
     }
 
-    private static func drawPartyInfo(context: UIGraphicsPDFRendererContext, rows: [Document.PartyRow], y: CGFloat, margin: CGFloat, contentWidth: CGFloat) -> CGFloat {
+    private static func drawPartyInfo(canvas: PDFCanvas, rows: [Document.PartyRow], y: CGFloat, margin: CGFloat, contentWidth: CGFloat) -> CGFloat {
         var y = y
         let labelAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.boldSystemFont(ofSize: 11),
-            .foregroundColor: UIColor.black
+            .font: PDFFont.boldSystemFont(ofSize: 11),
+            .foregroundColor: PDFColor.black
         ]
         let valueAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 11),
-            .foregroundColor: UIColor.darkGray
+            .font: PDFFont.systemFont(ofSize: 11),
+            .foregroundColor: PDFColor.darkGray
         ]
 
         for row in rows {
@@ -216,23 +208,23 @@ extension ContractPDFService {
             y += 18
         }
         y += 10
-        drawLine(context: context.cgContext, y: y, margin: margin, width: contentWidth)
+        canvas.drawRule(from: CGPoint(x: margin, y: y), width: contentWidth)
         y += 16
         return y
     }
 
-    private static func drawTermsList(context: UIGraphicsPDFRendererContext, header: String, terms: [String], y: CGFloat, margin: CGFloat, contentWidth: CGFloat, pageHeight: CGFloat) -> CGFloat {
+    private static func drawTermsList(canvas: PDFCanvas, header: String, terms: [String], y: CGFloat, margin: CGFloat, contentWidth: CGFloat, pageHeight: CGFloat) -> CGFloat {
         var y = y
         let sectionAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.boldSystemFont(ofSize: 12),
-            .foregroundColor: UIColor.black
+            .font: PDFFont.boldSystemFont(ofSize: 12),
+            .foregroundColor: PDFColor.black
         ]
         (header as NSString).draw(at: CGPoint(x: margin, y: y), withAttributes: sectionAttrs)
         y += 22
 
         let termAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 9.5),
-            .foregroundColor: UIColor.darkGray
+            .font: PDFFont.systemFont(ofSize: 9.5),
+            .foregroundColor: PDFColor.darkGray
         ]
 
         for term in terms {
@@ -246,7 +238,7 @@ extension ContractPDFService {
             let blockHeight = ceil(boundingRect.height) + 8
 
             if y + blockHeight > pageHeight - 80 {
-                context.beginPage()
+                canvas.newPage()
                 y = margin
             }
 
@@ -257,53 +249,24 @@ extension ContractPDFService {
         return y
     }
 
-    private static func drawSignatureBlock(context: UIGraphicsPDFRendererContext, document: Document, y: CGFloat, margin: CGFloat, contentWidth: CGFloat) {
+    private static func drawSignatureBlock(canvas: PDFCanvas, document: Document, y: CGFloat, margin: CGFloat, contentWidth: CGFloat) {
         let y = y + 20
         let labelAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 10),
-            .foregroundColor: UIColor.darkGray
+            .font: PDFFont.systemFont(ofSize: 10),
+            .foregroundColor: PDFColor.darkGray
         ]
-        let lineColor = UIColor.black.cgColor
-        let ctx = context.cgContext
         let halfWidth = contentWidth / 2 - 20
 
         // Owner signature
-        ctx.setStrokeColor(lineColor)
-        ctx.setLineWidth(0.5)
-        ctx.move(to: CGPoint(x: margin, y: y + 30))
-        ctx.addLine(to: CGPoint(x: margin + halfWidth, y: y + 30))
-        ctx.strokePath()
+        canvas.drawRule(from: CGPoint(x: margin, y: y + 30), width: halfWidth, color: .black)
         (document.ownerSignatureLabel as NSString).draw(at: CGPoint(x: margin, y: y + 34), withAttributes: labelAttrs)
 
         (document.dateLine as NSString).draw(at: CGPoint(x: margin, y: y + 54), withAttributes: labelAttrs)
 
         // Barn Manager signature
-        ctx.move(to: CGPoint(x: margin + halfWidth + 40, y: y + 30))
-        ctx.addLine(to: CGPoint(x: margin + contentWidth, y: y + 30))
-        ctx.strokePath()
+        canvas.drawRule(from: CGPoint(x: margin + halfWidth + 40, y: y + 30), width: halfWidth, color: .black)
         (document.managerSignatureLabel as NSString).draw(at: CGPoint(x: margin + halfWidth + 40, y: y + 34), withAttributes: labelAttrs)
 
         (document.dateLine as NSString).draw(at: CGPoint(x: margin + halfWidth + 40, y: y + 54), withAttributes: labelAttrs)
     }
-
-    private static func drawLine(context: CGContext, y: CGFloat, margin: CGFloat, width: CGFloat) {
-        context.setStrokeColor(UIColor.lightGray.cgColor)
-        context.setLineWidth(0.5)
-        context.move(to: CGPoint(x: margin, y: y))
-        context.addLine(to: CGPoint(x: margin + width, y: y))
-        context.strokePath()
-    }
 }
-
-#else
-
-extension ContractPDFService {
-    static func render(_ document: Document) -> Data { Data() }
-
-    static func fileName(type: ContractType, clientName: String) -> String {
-        let safe = clientName.replacingOccurrences(of: " ", with: "_")
-        return "BarnHub_\(type.displayName.replacingOccurrences(of: " ", with: "_"))_\(safe).pdf"
-    }
-}
-
-#endif
