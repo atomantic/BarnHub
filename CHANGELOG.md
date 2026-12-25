@@ -8,6 +8,7 @@
 
 ### Improvements
 
+- Health Timeline loads long histories in pages and updates when you save changes or iCloud imports new records (#113).
 - Horse and client documents share the same import, preview, sharing, and deletion code (#153).
 - Schedule responds faster when you pick another day in the same month or switch between Day, Week and Month: events are no longer reloaded and rebuilt each time (#185).
 - Replacing your data from a backup needs less free storage and starts sooner: the backup is checked without writing a second temporary copy of its photos and documents. BarnHub still stops before deleting anything if there isn't room for the restored data (#188).

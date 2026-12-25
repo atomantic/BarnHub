@@ -1,7 +1,9 @@
+import Combine
+import CoreData
 import SwiftUI
 import SwiftData
 
-enum TimelineEventType: String, CaseIterable {
+enum TimelineEventType: String, CaseIterable, Sendable {
     case vet, farrier, dentist, weight
 
     var label: String {
@@ -32,7 +34,7 @@ enum TimelineEventType: String, CaseIterable {
     }
 }
 
-struct TimelineEvent: Identifiable {
+struct TimelineEvent: Identifiable, Sendable {
     let id: String
     let date: Date
     let type: TimelineEventType
@@ -40,6 +42,168 @@ struct TimelineEvent: Identifiable {
     let subtitle: String
     let detail: String?
     let cost: Double?
+}
+
+/// Each category is a date-sorted stream. Advance only the offsets of rows
+/// emitted into the combined page so interleaving categories cannot skip rows.
+struct HealthTimelinePage: Sendable {
+    static let size = 50
+
+    let events: [TimelineEvent]
+    let nextOffsets: [TimelineEventType: Int]?
+
+    static func load(
+        in container: ModelContainer,
+        horseID: PersistentIdentifier,
+        filters: Set<TimelineEventType>,
+        offsets: [TimelineEventType: Int] = [:],
+        limit: Int = size
+    ) async throws -> Self {
+        let worker = Task.detached(priority: .userInitiated) {
+            let context = ModelContext(container)
+            context.autosaveEnabled = false
+            var candidates: [any TimelineRecord] = []
+            for type in TimelineEventType.allCases where filters.contains(type) {
+                try Task.checkCancellation()
+                let offset = offsets[type, default: 0]
+                switch type {
+                case .vet: candidates += try fetch(VetRecord.self, in: context, horseID: horseID, offset: offset, limit: limit)
+                case .farrier: candidates += try fetch(FarrierVisit.self, in: context, horseID: horseID, offset: offset, limit: limit)
+                case .dentist: candidates += try fetch(DentistVisit.self, in: context, horseID: horseID, offset: offset, limit: limit)
+                case .weight: candidates += try fetch(WeightEntry.self, in: context, horseID: horseID, offset: offset, limit: limit)
+                }
+            }
+            // Swift's stable sort preserves the fetch order within each category
+            // when dates tie, so a category always consumes its own prefix.
+            candidates.sort { $0.date > $1.date }
+            var next = offsets
+            let events = candidates.prefix(limit).map { record in
+                let event = record.timelineEvent
+                next[event.type, default: 0] += 1
+                return event
+            }
+            return Self(events: events, nextOffsets: candidates.count > limit ? next : nil)
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+    }
+
+    private static func fetch<Record: TimelineRecord>(
+        _ type: Record.Type, in context: ModelContext,
+        horseID: PersistentIdentifier, offset: Int, limit: Int
+    ) throws -> [Record] {
+        // The concrete predicates avoid translating protocol key paths for the store.
+        var descriptor = FetchDescriptor(
+            predicate: Record.timelinePredicate(horseID),
+            sortBy: [SortDescriptor(Record.timelineDate, order: .reverse), SortDescriptor(\Record.persistentModelID)]
+        )
+        descriptor.fetchOffset = offset
+        descriptor.fetchLimit = limit + 1
+        return try context.fetch(descriptor)
+    }
+
+    @MainActor
+    static func changes(in container: ModelContainer) -> AnyPublisher<Void, Never> {
+        let notifications = NotificationCenter.default
+        return notifications.publisher(for: ModelContext.didSave)
+            .merge(with: notifications.publisher(for: .barnHubModelContextDidSave))
+            .receive(on: RunLoop.main)
+            .filter { ($0.object as? ModelContext)?.container === container }
+            .merge(with: notifications.publisher(for: .NSPersistentStoreRemoteChange))
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
+            .map { _ in () }
+            .eraseToAnyPublisher()
+    }
+}
+
+private protocol TimelineRecord: PersistentModel {
+    static var timelineDate: KeyPath<Self, Date> { get }
+    static func timelinePredicate(_ horseID: PersistentIdentifier) -> Predicate<Self>
+    var date: Date { get }
+    var timelineEvent: TimelineEvent { get }
+}
+
+extension VetRecord: TimelineRecord {
+    fileprivate static var timelineDate: KeyPath<VetRecord, Date> { \.date }
+
+    fileprivate static func timelinePredicate(_ horseID: PersistentIdentifier) -> Predicate<VetRecord> {
+        #Predicate { $0.horse?.persistentModelID == horseID }
+    }
+
+    fileprivate var timelineEvent: TimelineEvent {
+        TimelineEvent(
+            id: "vet-\(persistentModelID)",
+            date: date,
+            type: .vet,
+            title: descriptionText.isEmpty ? appLocalized("Vet Visit", comment: "Health timeline title for a vet record without a description") : descriptionText,
+            subtitle: vetName,
+            detail: nextDueDate.map { appLocalized("Next due: \($0.shortFormatted)", comment: "When the next visit is due") },
+            cost: cost > 0 ? cost : nil
+        )
+    }
+}
+
+extension FarrierVisit: TimelineRecord {
+    fileprivate static var timelineDate: KeyPath<FarrierVisit, Date> { \.date }
+
+    fileprivate static func timelinePredicate(_ horseID: PersistentIdentifier) -> Predicate<FarrierVisit> {
+        #Predicate { $0.horse?.persistentModelID == horseID }
+    }
+
+    fileprivate var timelineEvent: TimelineEvent {
+        TimelineEvent(
+            id: "farrier-\(persistentModelID)",
+            date: date,
+            type: .farrier,
+            title: serviceDescription.isEmpty ? appLocalized("Farrier Visit", comment: "Health timeline title for a farrier visit without a description") : serviceDescription,
+            subtitle: farrierName,
+            detail: nextDueDate.map { appLocalized("Next due: \($0.shortFormatted)", comment: "When the next visit is due") },
+            cost: cost > 0 ? cost : nil
+        )
+    }
+}
+
+extension DentistVisit: TimelineRecord {
+    fileprivate static var timelineDate: KeyPath<DentistVisit, Date> { \.date }
+
+    fileprivate static func timelinePredicate(_ horseID: PersistentIdentifier) -> Predicate<DentistVisit> {
+        #Predicate { $0.horse?.persistentModelID == horseID }
+    }
+
+    fileprivate var timelineEvent: TimelineEvent {
+        TimelineEvent(
+            id: "dentist-\(persistentModelID)",
+            date: date,
+            type: .dentist,
+            title: serviceDescription.isEmpty ? appLocalized("Dentist Visit", comment: "Health timeline title for a dentist visit without a description") : serviceDescription,
+            subtitle: dentistName,
+            detail: nextDueDate.map { appLocalized("Next due: \($0.shortFormatted)", comment: "When the next visit is due") },
+            cost: cost > 0 ? cost : nil
+        )
+    }
+}
+
+extension WeightEntry: TimelineRecord {
+    fileprivate static var timelineDate: KeyPath<WeightEntry, Date> { \.date }
+
+    fileprivate static func timelinePredicate(_ horseID: PersistentIdentifier) -> Predicate<WeightEntry> {
+        #Predicate { $0.horse?.persistentModelID == horseID }
+    }
+
+    fileprivate var timelineEvent: TimelineEvent {
+        TimelineEvent(
+            id: "weight-\(persistentModelID)",
+            date: date,
+            type: .weight,
+            title: appLocalized("\(Int(exactly: weight.rounded(.towardZero)) ?? 0) lbs", comment: "Health timeline title for a weight entry: the weight in pounds"),
+            subtitle: appLocalized("Weight recorded", comment: "Health timeline subtitle for a weight entry"),
+            detail: nil,
+            cost: nil
+        )
+    }
 }
 
 struct HealthTimelineView: View {
@@ -53,76 +217,38 @@ struct HealthTimelineView: View {
     @State private var newWeight: String = ""
     @State private var toast = ToastState()
 
-    private var horse: Horse? {
-        modelContext.existingModel(for: horseID)
+    @State private var cache: Cache?
+    @State private var storeRevision = 0
+    @State private var attempt = 0
+    @State private var completedRequest: Request?
+
+    private struct Scope: Equatable {
+        let horseID: PersistentIdentifier
+        let containerID: ObjectIdentifier
+        let filters: Set<TimelineEventType>
+        let locale: Locale
     }
 
-    private func computeEvents() -> [TimelineEvent] {
-        guard let horse else { return [] }
-        var result: [TimelineEvent] = []
+    private struct Request: Equatable {
+        let scope: Scope
+        let storeRevision: Int
+        let attempt: Int
+    }
 
-        if activeFilters.contains(.vet) {
-            for record in horse.vetRecords ?? [] {
-                result.append(TimelineEvent(
-                    id: "vet-\(record.persistentModelID)",
-                    date: record.date,
-                    type: .vet,
-                    title: record.descriptionText.isEmpty ? appLocalized("Vet Visit", comment: "Health timeline title for a vet record without a description") : record.descriptionText,
-                    subtitle: record.vetName,
-                    detail: record.nextDueDate.map { appLocalized("Next due: \($0.shortFormatted)", comment: "When the next visit is due") },
-                    cost: record.cost > 0 ? record.cost : nil
-                ))
-            }
-        }
-
-        if activeFilters.contains(.farrier) {
-            for visit in horse.farrierVisits ?? [] {
-                result.append(TimelineEvent(
-                    id: "farrier-\(visit.persistentModelID)",
-                    date: visit.date,
-                    type: .farrier,
-                    title: visit.serviceDescription.isEmpty ? appLocalized("Farrier Visit", comment: "Health timeline title for a farrier visit without a description") : visit.serviceDescription,
-                    subtitle: visit.farrierName,
-                    detail: visit.nextDueDate.map { appLocalized("Next due: \($0.shortFormatted)", comment: "When the next visit is due") },
-                    cost: visit.cost > 0 ? visit.cost : nil
-                ))
-            }
-        }
-
-        if activeFilters.contains(.dentist) {
-            for visit in horse.dentistVisits ?? [] {
-                result.append(TimelineEvent(
-                    id: "dentist-\(visit.persistentModelID)",
-                    date: visit.date,
-                    type: .dentist,
-                    title: visit.serviceDescription.isEmpty ? appLocalized("Dentist Visit", comment: "Health timeline title for a dentist visit without a description") : visit.serviceDescription,
-                    subtitle: visit.dentistName,
-                    detail: visit.nextDueDate.map { appLocalized("Next due: \($0.shortFormatted)", comment: "When the next visit is due") },
-                    cost: visit.cost > 0 ? visit.cost : nil
-                ))
-            }
-        }
-
-        if activeFilters.contains(.weight) {
-            for entry in horse.weightEntries ?? [] {
-                result.append(TimelineEvent(
-                    id: "weight-\(entry.persistentModelID)",
-                    date: entry.date,
-                    type: .weight,
-                    title: appLocalized("\(Int(entry.weight)) lbs", comment: "Health timeline title for a weight entry: the weight in pounds"),
-                    subtitle: appLocalized("Weight recorded", comment: "Health timeline subtitle for a weight entry"),
-                    detail: nil,
-                    cost: nil
-                ))
-            }
-        }
-
-        return result.sorted { $0.date > $1.date }
+    private struct Cache {
+        let request: Request
+        let page: HealthTimelinePage
     }
 
     var body: some View {
-        // Built once per render (it was built twice).
-        let events = computeEvents()
+        let container = modelContext.container
+        let scope = Scope(horseID: horseID, containerID: ObjectIdentifier(container),
+                          filters: activeFilters, locale: locale)
+        let request = Request(scope: scope, storeRevision: storeRevision, attempt: attempt)
+        let visible = cache.flatMap { $0.request.scope == scope ? $0.page : nil }
+        let isLoading = completedRequest != request
+        let failed = !isLoading && cache?.request != request
+
         return List {
             Section {
                 filterBar
@@ -130,18 +256,35 @@ struct HealthTimelineView: View {
                     .listRowBackground(Color.clear)
             }
 
-            if events.isEmpty {
+            ForEach(visible?.events ?? []) { event in
+                timelineRow(event)
+            }
+
+            if isLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+            } else if failed {
+                VStack(alignment: .leading) {
+                    Text("Could Not Load Health Events")
+                    Button("Retry") { attempt += 1 }
+                }
+            } else if visible?.nextOffsets != nil {
+                Button("Load Older Events") { attempt += 1 }
+            } else if visible?.events.isEmpty == true {
                 EmptyStateView(
                     icon: "heart.text.clipboard",
                     title: "No Health Events",
                     subtitle: "Add vet, farrier, or dentist visits, or weight logs to build a timeline."
                 )
-            } else {
-                ForEach(events) { event in
-                    timelineRow(event)
-                }
             }
         }
+        .task(id: request) { await load(request) }
+        .task(id: scope.containerID) {
+            for await _ in HealthTimelinePage.changes(in: container).values {
+                storeRevision += 1
+            }
+        }
+        .onAppear { storeRevision += 1 }
         .navigationTitle("Health Timeline")
         .inlineNavTitle()
         .toolbar {
@@ -186,6 +329,38 @@ struct HealthTimelineView: View {
             Text("Enter the current weight in pounds.")
         }
         .toast(toast)
+    }
+
+    private func load(_ request: Request) async {
+        guard cache?.request != request else {
+            completedRequest = request
+            return
+        }
+
+        // Keep the current window on saves. Only a load-more request against
+        // the same store revision can reuse offsets from an earlier fetch.
+        let previous = cache.flatMap { $0.request.scope == request.scope ? $0 : nil }
+        let offsets = previous.flatMap {
+            $0.request.storeRevision == request.storeRevision ? $0.page.nextOffsets : nil
+        }
+        let limit = offsets == nil ? max(HealthTimelinePage.size, previous?.page.events.count ?? 0) : HealthTimelinePage.size
+
+        do {
+            let page = try await HealthTimelinePage.load(
+                in: modelContext.container,
+                horseID: request.scope.horseID,
+                filters: request.scope.filters,
+                offsets: offsets ?? [:],
+                limit: limit
+            )
+            try Task.checkCancellation()
+            let events = offsets == nil ? page.events : (previous?.page.events ?? []) + page.events
+            cache = Cache(request: request, page: HealthTimelinePage(events: events, nextOffsets: page.nextOffsets))
+        } catch {
+            guard !Task.isCancelled else { return }
+            BarnHubLogger.error("Health timeline fetch failed")
+        }
+        completedRequest = request
     }
 
     private var filterBar: some View {
@@ -267,7 +442,7 @@ struct HealthTimelineView: View {
             toast.show(appLocalized("Enter a valid weight greater than zero.", comment: "Validation error when logging a horse weight"), isError: true)
             return
         }
-        guard let horse else { return }
+        guard let horse: Horse = modelContext.existingModel(for: horseID) else { return }
         guard modelContext.prepareForEdit(reportingTo: toast) else { return }
 
         let entry = WeightEntry(date: .now, weight: weightValue)
