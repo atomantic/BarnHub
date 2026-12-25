@@ -44,19 +44,18 @@ struct TimelineEvent: Identifiable, Sendable {
     let cost: Double?
 }
 
-/// Each category is a date-sorted stream. Advance only the offsets of rows
-/// emitted into the combined page so interleaving categories cannot skip rows.
+/// Fetch the visible window and one lookahead per selected category. Read
+/// from the start on expansion so writes cannot shift an old paging offset.
 struct HealthTimelinePage: Sendable {
     static let size = 50
 
     let events: [TimelineEvent]
-    let nextOffsets: [TimelineEventType: Int]?
+    let hasMore: Bool
 
     static func load(
         in container: ModelContainer,
         horseID: PersistentIdentifier,
         filters: Set<TimelineEventType>,
-        offsets: [TimelineEventType: Int] = [:],
         limit: Int = size
     ) async throws -> Self {
         let worker = Task.detached(priority: .userInitiated) {
@@ -65,24 +64,17 @@ struct HealthTimelinePage: Sendable {
             var candidates: [any TimelineRecord] = []
             for type in TimelineEventType.allCases where filters.contains(type) {
                 try Task.checkCancellation()
-                let offset = offsets[type, default: 0]
                 switch type {
-                case .vet: candidates += try fetch(VetRecord.self, in: context, horseID: horseID, offset: offset, limit: limit)
-                case .farrier: candidates += try fetch(FarrierVisit.self, in: context, horseID: horseID, offset: offset, limit: limit)
-                case .dentist: candidates += try fetch(DentistVisit.self, in: context, horseID: horseID, offset: offset, limit: limit)
-                case .weight: candidates += try fetch(WeightEntry.self, in: context, horseID: horseID, offset: offset, limit: limit)
+                case .vet: candidates += try fetch(VetRecord.self, in: context, horseID: horseID, limit: limit)
+                case .farrier: candidates += try fetch(FarrierVisit.self, in: context, horseID: horseID, limit: limit)
+                case .dentist: candidates += try fetch(DentistVisit.self, in: context, horseID: horseID, limit: limit)
+                case .weight: candidates += try fetch(WeightEntry.self, in: context, horseID: horseID, limit: limit)
                 }
             }
-            // Swift's stable sort preserves the fetch order within each category
-            // when dates tie, so a category always consumes its own prefix.
+            // Keep the order of categories and fetched rows when their dates tie.
             candidates.sort { $0.date > $1.date }
-            var next = offsets
-            let events = candidates.prefix(limit).map { record in
-                let event = record.timelineEvent
-                next[event.type, default: 0] += 1
-                return event
-            }
-            return Self(events: events, nextOffsets: candidates.count > limit ? next : nil)
+            return Self(events: candidates.prefix(limit).map(\.timelineEvent),
+                        hasMore: candidates.count > limit)
         }
         return try await withTaskCancellationHandler {
             try await worker.value
@@ -93,14 +85,13 @@ struct HealthTimelinePage: Sendable {
 
     private static func fetch<Record: TimelineRecord>(
         _ type: Record.Type, in context: ModelContext,
-        horseID: PersistentIdentifier, offset: Int, limit: Int
+        horseID: PersistentIdentifier, limit: Int
     ) throws -> [Record] {
         // The concrete predicates avoid translating protocol key paths for the store.
         var descriptor = FetchDescriptor(
             predicate: Record.timelinePredicate(horseID),
-            sortBy: [SortDescriptor(Record.timelineDate, order: .reverse), SortDescriptor(\Record.persistentModelID)]
+            sortBy: [SortDescriptor(Record.timelineDate, order: .reverse)]
         )
-        descriptor.fetchOffset = offset
         descriptor.fetchLimit = limit + 1
         return try context.fetch(descriptor)
     }
@@ -108,11 +99,17 @@ struct HealthTimelinePage: Sendable {
     @MainActor
     static func changes(in container: ModelContainer) -> AnyPublisher<Void, Never> {
         let notifications = NotificationCenter.default
+        let storeURLs = Set(container.configurations.map { $0.url.standardizedFileURL })
+        let remoteChanges = notifications.publisher(for: .NSPersistentStoreRemoteChange)
+            .filter { notice in
+                guard let url = notice.userInfo?[NSPersistentStoreURLKey] as? URL else { return false }
+                return storeURLs.contains(url.standardizedFileURL)
+            }
         return notifications.publisher(for: ModelContext.didSave)
             .merge(with: notifications.publisher(for: .barnHubModelContextDidSave))
             .receive(on: RunLoop.main)
             .filter { ($0.object as? ModelContext)?.container === container }
-            .merge(with: notifications.publisher(for: .NSPersistentStoreRemoteChange))
+            .merge(with: remoteChanges)
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .map { _ in () }
             .eraseToAnyPublisher()
@@ -276,7 +273,7 @@ struct HealthTimelineView: View {
                     Text("Could Not Load Health Events")
                     Button("Retry") { attempt += 1 }
                 }
-            } else if visible?.nextOffsets != nil {
+            } else if visible?.hasMore == true {
                 Button("Load Older Events") {
                     expandedWindow = Window(scope: scope, limit: window.limit + HealthTimelinePage.size)
                 }
@@ -347,26 +344,15 @@ struct HealthTimelineView: View {
             return
         }
 
-        // A save invalidates offsets, but the requested window survives even
-        // when the save interrupts a load-more fetch.
-        let previous = cache.flatMap { $0.request.window.scope == request.window.scope ? $0 : nil }
-        let offsets = previous.flatMap {
-            $0.request.storeRevision == request.storeRevision && $0.request.window.limit < request.window.limit
-                ? $0.page.nextOffsets : nil
-        }
-        let prefix = offsets == nil ? [] : previous?.page.events ?? []
-
         do {
             let page = try await HealthTimelinePage.load(
                 in: modelContext.container,
                 horseID: request.window.scope.horseID,
                 filters: request.window.scope.filters,
-                offsets: offsets ?? [:],
-                limit: request.window.limit - prefix.count
+                limit: request.window.limit
             )
             try Task.checkCancellation()
-            let combined = HealthTimelinePage(events: prefix + page.events, nextOffsets: page.nextOffsets)
-            cache = Cache(request: request, page: combined)
+            cache = Cache(request: request, page: page)
         } catch {
             guard !Task.isCancelled else { return }
             BarnHubLogger.error("Health timeline fetch failed")

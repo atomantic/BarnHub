@@ -59,7 +59,7 @@ final class TimelineEventTests: XCTestCase {
     }
 
     @MainActor
-    func testPagesCoverLongHistoryInOrderWithoutDuplicates() async throws {
+    func testExpandingWindowCoversLongHistoryAfterNewRecordArrives() async throws {
         let container = try ModelContainer(for: BarnHubSchema.schema, configurations: testStore())
         let context = container.mainContext
         let horse = Horse(name: "Page test")
@@ -87,33 +87,47 @@ final class TimelineEventTests: XCTestCase {
         dentist.horse = horse
         otherWeight.horse = otherHorse
         try context.save()
-        let expectedIDs = Set(weights.map { "weight-\($0.persistentModelID)" } + [
+        var expectedIDs = Set(weights.map { "weight-\($0.persistentModelID)" } + [
             "vet-\(vet.persistentModelID)", "farrier-\(farrier.persistentModelID)", "dentist-\(dentist.persistentModelID)",
         ])
 
         let allTypes = Set(TimelineEventType.allCases)
-        var page = try await HealthTimelinePage.load(in: container, horseID: horse.persistentModelID, filters: allTypes)
-        XCTAssertEqual(page.events.count, HealthTimelinePage.size)
-        XCTAssertEqual(page.events.first?.date, newest)
-        var events = page.events
-        while let offsets = page.nextOffsets, events.count <= expectedIDs.count {
-            page = try await HealthTimelinePage.load(
-                in: container, horseID: horse.persistentModelID, filters: allTypes, offsets: offsets
-            )
-            XCTAssertFalse(page.events.isEmpty)
-            guard !page.events.isEmpty else { break }
-            events += page.events
-        }
-        XCTAssertNil(page.nextOffsets)
-        XCTAssertEqual(events.count, expectedIDs.count)
-        XCTAssertEqual(Set(events.map(\.id)), expectedIDs)
-        XCTAssertEqual(events.map(\.date), events.map(\.date).sorted(by: >))
+        let first = try await HealthTimelinePage.load(in: container, horseID: horse.persistentModelID, filters: allTypes)
+        XCTAssertEqual(first.events.count, HealthTimelinePage.size)
+        XCTAssertEqual(first.events.first?.date, newest)
+        XCTAssertTrue(first.hasMore)
+
+        // Insert at the top between page requests, before the view observes a
+        // save. Expanding must include the new row without appending duplicates.
+        let newWeight = WeightEntry(date: newest.addingTimeInterval(10), weight: 975)
+        context.insert(newWeight)
+        newWeight.horse = horse
+        try context.save()
+        let newID = "weight-\(newWeight.persistentModelID)"
+        expectedIDs.insert(newID)
+
+        let expanded = try await HealthTimelinePage.load(
+            in: container, horseID: horse.persistentModelID, filters: allTypes, limit: 2 * HealthTimelinePage.size
+        )
+        XCTAssertEqual(expanded.events.first?.id, newID)
+        XCTAssertEqual(expanded.events.count, 2 * HealthTimelinePage.size)
+        XCTAssertEqual(Set(expanded.events.map(\.id)).count, expanded.events.count)
+        XCTAssertTrue(expanded.hasMore)
+        XCTAssertTrue(Set(first.events.map(\.id)).isSubset(of: Set(expanded.events.map(\.id))))
+
+        let all = try await HealthTimelinePage.load(
+            in: container, horseID: horse.persistentModelID, filters: allTypes, limit: expectedIDs.count
+        )
+        XCTAssertFalse(all.hasMore)
+        XCTAssertEqual(all.events.count, expectedIDs.count)
+        XCTAssertEqual(Set(all.events.map(\.id)), expectedIDs)
+        XCTAssertEqual(all.events.map(\.date), all.events.map(\.date).sorted(by: >))
 
         let filtered = try await HealthTimelinePage.load(
             in: container, horseID: horse.persistentModelID, filters: [.vet, .dentist]
         )
         XCTAssertEqual(filtered.events.map(\.title), ["Vaccination", "Dental exam"])
-        XCTAssertNil(filtered.nextOffsets)
+        XCTAssertFalse(filtered.hasMore)
     }
 
     @MainActor
