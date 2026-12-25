@@ -220,6 +220,7 @@ struct HealthTimelineView: View {
     @State private var cache: Cache?
     @State private var storeRevision = 0
     @State private var attempt = 0
+    @State private var expandedWindow: Window?
     @State private var completedRequest: Request?
 
     private struct Scope: Equatable {
@@ -229,8 +230,13 @@ struct HealthTimelineView: View {
         let locale: Locale
     }
 
-    private struct Request: Equatable {
+    private struct Window: Equatable {
         let scope: Scope
+        let limit: Int
+    }
+
+    private struct Request: Equatable {
+        let window: Window
         let storeRevision: Int
         let attempt: Int
     }
@@ -244,8 +250,10 @@ struct HealthTimelineView: View {
         let container = modelContext.container
         let scope = Scope(horseID: horseID, containerID: ObjectIdentifier(container),
                           filters: activeFilters, locale: locale)
-        let request = Request(scope: scope, storeRevision: storeRevision, attempt: attempt)
-        let visible = cache.flatMap { $0.request.scope == scope ? $0.page : nil }
+        let window = expandedWindow.flatMap { $0.scope == scope ? $0 : nil }
+            ?? Window(scope: scope, limit: HealthTimelinePage.size)
+        let request = Request(window: window, storeRevision: storeRevision, attempt: attempt)
+        let visible = cache.flatMap { $0.request.window.scope == scope ? $0.page : nil }
         let isLoading = completedRequest != request
         let failed = !isLoading && cache?.request != request
 
@@ -269,7 +277,9 @@ struct HealthTimelineView: View {
                     Button("Retry") { attempt += 1 }
                 }
             } else if visible?.nextOffsets != nil {
-                Button("Load Older Events") { attempt += 1 }
+                Button("Load Older Events") {
+                    expandedWindow = Window(scope: scope, limit: window.limit + HealthTimelinePage.size)
+                }
             } else if visible?.events.isEmpty == true {
                 EmptyStateView(
                     icon: "heart.text.clipboard",
@@ -337,25 +347,26 @@ struct HealthTimelineView: View {
             return
         }
 
-        // Keep the current window on saves. Only a load-more request against
-        // the same store revision can reuse offsets from an earlier fetch.
-        let previous = cache.flatMap { $0.request.scope == request.scope ? $0 : nil }
+        // A save invalidates offsets, but the requested window survives even
+        // when the save interrupts a load-more fetch.
+        let previous = cache.flatMap { $0.request.window.scope == request.window.scope ? $0 : nil }
         let offsets = previous.flatMap {
-            $0.request.storeRevision == request.storeRevision ? $0.page.nextOffsets : nil
+            $0.request.storeRevision == request.storeRevision && $0.request.window.limit < request.window.limit
+                ? $0.page.nextOffsets : nil
         }
-        let limit = offsets == nil ? max(HealthTimelinePage.size, previous?.page.events.count ?? 0) : HealthTimelinePage.size
+        let prefix = offsets == nil ? [] : previous?.page.events ?? []
 
         do {
             let page = try await HealthTimelinePage.load(
                 in: modelContext.container,
-                horseID: request.scope.horseID,
-                filters: request.scope.filters,
+                horseID: request.window.scope.horseID,
+                filters: request.window.scope.filters,
                 offsets: offsets ?? [:],
-                limit: limit
+                limit: request.window.limit - prefix.count
             )
             try Task.checkCancellation()
-            let events = offsets == nil ? page.events : (previous?.page.events ?? []) + page.events
-            cache = Cache(request: request, page: HealthTimelinePage(events: events, nextOffsets: page.nextOffsets))
+            let combined = HealthTimelinePage(events: prefix + page.events, nextOffsets: page.nextOffsets)
+            cache = Cache(request: request, page: combined)
         } catch {
             guard !Task.isCancelled else { return }
             BarnHubLogger.error("Health timeline fetch failed")

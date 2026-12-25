@@ -60,7 +60,7 @@ final class TimelineEventTests: XCTestCase {
 
     @MainActor
     func testPagesCoverLongHistoryInOrderWithoutDuplicates() async throws {
-        let container = try makeContainer()
+        let container = try ModelContainer(for: BarnHubSchema.schema, configurations: testStore())
         let context = container.mainContext
         let horse = Horse(name: "Page test")
         let otherHorse = Horse(name: "Other horse")
@@ -118,11 +118,7 @@ final class TimelineEventTests: XCTestCase {
 
     @MainActor
     func testOpenTimelineRefreshesAfterLocalSaveAndRemoteChange() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let configuration = ModelConfiguration(url: directory.appendingPathComponent("timeline.store"),
-                                               cloudKitDatabase: .none)
+        let configuration = try testStore()
         let container = try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
         let context = container.mainContext
         let horse = Horse(name: "Refresh test")
@@ -170,6 +166,10 @@ final class TimelineEventTests: XCTestCase {
 
         // Save through a second container so the timeline's local-save
         // subscription cannot satisfy the remote-change expectation.
+        let storeChange = expectation(forNotification: .NSPersistentStoreRemoteChange, object: nil) { notice in
+            let url = notice.userInfo?[NSPersistentStoreURLKey] as? URL
+            return url?.standardizedFileURL == configuration.url.standardizedFileURL
+        }
         let externalContainer = try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
         let writer = ModelContext(externalContainer)
         writer.autosaveEnabled = false
@@ -177,8 +177,7 @@ final class TimelineEventTests: XCTestCase {
         editedWeight.weight = 925
         editedWeight.date = date.addingTimeInterval(-10)
         try writer.save()
-        NotificationCenter.default.post(name: .NSPersistentStoreRemoteChange, object: nil)
-        await fulfillment(of: [remoteChange], timeout: 3)
+        await fulfillment(of: [storeChange, remoteChange], timeout: 3)
 
         let imported = try await HealthTimelinePage.load(in: container, horseID: horseID, filters: filters)
         XCTAssertEqual(imported.events.map(\.title), [
@@ -186,8 +185,10 @@ final class TimelineEventTests: XCTestCase {
         ])
     }
 
-    private func makeContainer() throws -> ModelContainer {
-        try ModelContainer(for: BarnHubSchema.schema,
-                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    private func testStore() throws -> ModelConfiguration {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        return ModelConfiguration(url: directory.appendingPathComponent("timeline.store"), cloudKitDatabase: .none)
     }
 }
