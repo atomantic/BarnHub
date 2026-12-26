@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 3,
+  "repository": "a3f086a488c6e11bf23c4586c0ecae0ed32915b60dc3bd812773da1e09bdd824",
+  "reportVersion": 1,
+  "categories": [
+    "security"
+  ],
+  "coverage": [
+    "broad",
+    "partial",
+    "unavailable",
+    "not-applicable"
+  ],
+  "confidence": [
+    "low",
+    "medium",
+    "high"
+  ],
+  "measurements": [
+    ["2026-12-26T23:16:48.594Z",0,76,5,0,2,149,149]
+  ]
+}
