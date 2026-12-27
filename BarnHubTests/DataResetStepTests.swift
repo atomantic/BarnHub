@@ -121,4 +121,30 @@ final class DataOperationCoordinatorTests: XCTestCase {
         XCTAssertFalse(jobs.blocksEditing)
         XCTAssertTrue(jobs.canStart)
     }
+
+    func testDiscardPendingReplacementClearsPendingStateAndUnblocksEditing() async throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pending = root.appendingPathComponent("pending", isDirectory: true)
+        try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
+        try Data([1]).write(to: pending.appendingPathComponent("journal.json"))
+
+        let recovery = ReplacementRestore(directory: root)
+        let jobs = DataOperationCoordinator(recovery: recovery)
+        XCTAssertTrue(jobs.hasPendingReplacement)
+        XCTAssertTrue(jobs.blocksEditing)
+        XCTAssertFalse(jobs.canStart)
+
+        let discard = try XCTUnwrap(jobs.discardPendingReplacement(context: container.mainContext))
+        await discard.value
+
+        XCTAssertFalse(jobs.hasPendingReplacement)
+        XCTAssertFalse(jobs.needsDiscardCleanup)
+        XCTAssertFalse(jobs.blocksEditing)
+        XCTAssertTrue(jobs.canStart)
+        XCTAssertNil(jobs.bulkResult)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
+    }
 }

@@ -1464,7 +1464,32 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertFalse(recovery.hasPending)
     }
 
-    func test_replacementStopsBeforeDeletionIfRetainedDocumentIsMissing() async throws {
+    func test_discardPendingRemovesRecoveryFilesAndCanBeRetried() throws {
+        let root = try makeRecoveryDirectory()
+        let recovery = ReplacementRestore(directory: root)
+        for name in ["pending", "staging"] {
+            let folder = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data([1]).write(to: folder.appendingPathComponent("backup"))
+        }
+        XCTAssertTrue(recovery.hasPending)
+
+        XCTAssertThrowsError(try recovery.discardPending { checkpoint in
+            XCTAssertEqual(checkpoint, .discardStarted)
+            throw CocoaError(.userCancelled)
+        }) { XCTAssertEqual(($0 as? CocoaError)?.code, .userCancelled) }
+        XCTAssertFalse(recovery.hasPending)
+        let reopened = ReplacementRestore(directory: root)
+        XCTAssertTrue(reopened.needsDiscardCleanup)
+
+        try reopened.discardPending()
+        XCTAssertFalse(reopened.needsDiscardCleanup)
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
+        XCTAssertNoThrow(try recovery.discardPending())
+    }
+
+    func test_replacementStopsBeforeDeletionIfRetainedDocumentIsMissingAndCanBeDiscarded() async throws {
         let root = try makeRecoveryDirectory()
         try usePersistentStore(in: root)
         context.insert(SupplyItem(name: "Hay"))
@@ -1486,6 +1511,12 @@ final class AllDataRestoreTests: XCTestCase {
         }
         XCTAssertTrue(recovery.hasPending)
         XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<BarnNote>()), 1)
+
+        try recovery.discardPending()
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: recovery.directory.path), [])
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<BarnNote>()), 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path))
     }
 
     func test_replacement_reopensSameStoreAfterInterruptedDeleteAndDiskErrorDuringRestore() async throws {
