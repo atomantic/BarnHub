@@ -135,7 +135,7 @@ struct ReminderListView: View {
             try ReminderService.setCompleted(reminder, !reminder.isCompleted, in: modelContext)
         } catch {
             modelContext.rollback()
-            BarnHubLogger.error("Reminder save failed: \(error.localizedDescription)")
+            BarnHubLogger.error("Reminder save failed: \(BarnHubLogger.errorSummary(error))")
             toast.show(appLocalized("Could not save reminder", comment: "Toast when a reminder update fails"), isError: true)
             return
         }

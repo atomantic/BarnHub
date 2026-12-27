@@ -17,6 +17,11 @@ struct BarnHubLogger {
         RecentLogBuffer.shared.append(level: .warning, message: message)
     }
 
+    static func errorSummary(_ error: Error) -> String {
+        let details = error as NSError
+        return "domain=\(details.domain) code=\(details.code)"
+    }
+
     static func error(_ message: String) {
         logger.error("❌ \(message, privacy: .private)")
         RecentLogBuffer.shared.append(level: .error, message: message)

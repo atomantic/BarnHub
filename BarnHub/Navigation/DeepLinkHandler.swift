@@ -59,7 +59,7 @@ struct DeepLinkHandler {
             }
 
         default:
-            BarnHubLogger.warning("Unhandled deep link host=\(host)")
+            BarnHubLogger.warning("Unhandled deep link")
         }
     }
 

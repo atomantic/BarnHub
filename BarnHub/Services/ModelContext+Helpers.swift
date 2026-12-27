@@ -10,7 +10,7 @@ extension ModelContext {
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: self)
             return true
         } catch {
-            BarnHubLogger.error("ModelContext save failed error=\(error.localizedDescription)")
+            BarnHubLogger.error("ModelContext save failed \(BarnHubLogger.errorSummary(error))")
             return false
         }
     }
@@ -44,7 +44,7 @@ extension ModelContext {
             try mutate(writer)
             return writer.saveWithLogging()
         } catch {
-            BarnHubLogger.error("ModelContext delete lookup failed error=\(error.localizedDescription)")
+            BarnHubLogger.error("ModelContext delete lookup failed \(BarnHubLogger.errorSummary(error))")
             return false
         }
     }

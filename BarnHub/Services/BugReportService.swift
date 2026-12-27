@@ -23,12 +23,14 @@ enum StorageMode: String {
 
 /// Strips personal data from free-form diagnostic text (log messages) before it is
 /// stored or sent: email addresses, phone-like numbers, URL query strings, and
-/// user home directory names.
+/// local filesystem paths.
 enum DiagnosticsRedactor {
     private static let rules: [(pattern: String, replacement: String)] = [
         (#"[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}"#, "<email>"),
         (#"(https?://[^\s?]+)\?[^\s]*"#, "$1?<query>"),
-        (#"/Users/[^/\s]+"#, "/Users/<user>"),
+        (#""/(?:Users|var|private)/[^"\r\n]+""#, "\"<path>\""),
+        (#"“/(?:Users|var|private)/[^”\r\n]+”"#, "“<path>”"),
+        (#"/(?:Users|var|private)/[^\s"“”]+"#, "<path>"),
         (#"\+?\d[\d\s().\-]{6,}\d"#, "<number>"),
     ]
 

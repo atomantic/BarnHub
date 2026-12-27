@@ -408,7 +408,7 @@ enum DataRestoreService {
                 let count = inserted.values.reduce(0) { $0 + $1.ids.count }
                 BarnHubLogger.info("Restore rolled back records=\(count) links=\(addedLinks.count)")
             } catch {
-                BarnHubLogger.error("Restore rollback failed error=\(error.localizedDescription)")
+                BarnHubLogger.error("Restore rollback failed \(BarnHubLogger.errorSummary(error))")
             }
             inserted.removeAll()
             addedLinks.removeAll()
