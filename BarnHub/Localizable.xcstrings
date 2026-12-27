@@ -4656,6 +4656,59 @@
         }
       }
     },
+    "Back" : {
+      "comment" : "Returns to the previous welcome screen",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atrás"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atrás"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retour"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indietro"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terug"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voltar"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillbaka"
+          }
+        }
+      }
+    },
     "Cost" : {
       "comment" : "Cost field on lesson, vet, farrier and dentist forms",
       "localizations" : {
@@ -5239,6 +5292,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Är du säker på att du vill ta bort denna veterinärjournal?"
+          }
+        }
+      }
+    },
+    "Assign Horses" : {
+      "comment" : "Button in the contract generator: opens the screen for assigning horses to the client",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pferde zuweisen"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asignar caballos"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asignar caballos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assigner des chevaux"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assegna cavalli"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paarden toewijzen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atribuir cavalos"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tilldela hästar"
           }
         }
       }
@@ -10481,108 +10587,108 @@
         }
       }
     },
-    "BarnHub doesn't keep your data on its own or any third-party servers. It lives on your devices and in your own iCloud account, so this deletes it from your iCloud and from every device signed in to it, not just this one.\n\nYou can also delete all horse and client documents and photos, or keep them. Keeping them also keeps the horses and clients they belong to." : {
+    "BarnHub doesn't keep your data on its own or any third-party servers. It lives on your devices and in your own iCloud account, so this deletes it from your iCloud and from every device signed in to it, not just this one.\n\nYou can also delete all saved horse and client documents (PDFs and document photos), or keep them. Keeping them also keeps the horses and clients they belong to. Horses without saved documents (including their profile photos) and feed photos are still deleted." : {
       "comment" : "Delete All Data first alert message: where data lives and the documents choice",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub speichert deine Daten weder auf eigenen noch auf fremden Servern. Sie liegen auf deinen Geräten und in deinem eigenen iCloud-Account. Deshalb werden sie aus deiner iCloud und von jedem damit angemeldeten Gerät gelöscht, nicht nur von diesem.\n\nDu kannst auch alle Pferde- und Kundendokumente und -fotos löschen oder sie behalten. Wenn du sie behältst, bleiben auch die zugehörigen Pferde und Kunden erhalten."
+            "value" : "BarnHub speichert deine Daten weder auf eigenen noch auf fremden Servern. Sie liegen auf deinen Geräten und in deinem eigenen iCloud-Account. Deshalb werden sie aus deiner iCloud und von jedem damit angemeldeten Gerät gelöscht, nicht nur von diesem.\n\nDu kannst auch alle gespeicherten Pferde- und Kundendokumente (PDFs und Dokumentfotos) löschen oder sie behalten. Wenn du sie behältst, bleiben auch die zugehörigen Pferde und Kunden erhalten. Pferde ohne gespeicherte Dokumente (samt ihrer Profilfotos) und Futterfotos werden trotzdem gelöscht."
           }
         },
         "es-ES" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este.\n\nTambién puedes eliminar todos los documentos y fotos de caballos y clientes, o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen."
+            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este.\n\nTambién puedes eliminar todos los documentos guardados de caballos y clientes (PDF y fotos de documentos), o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen. Los caballos sin documentos guardados (incluidas sus fotos de perfil) y las fotos de piensos se eliminan igualmente."
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este.\n\nTambién puedes eliminar todos los documentos y fotos de caballos y clientes, o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen."
+            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este.\n\nTambién puedes eliminar todos los documentos guardados de caballos y clientes (PDF y fotos de documentos), o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen. Los caballos sin documentos guardados (incluidas sus fotos de perfil) y las fotos de alimentos se eliminan de todos modos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub ne conserve vos données sur aucun serveur, ni le sien ni celui d'un tiers. Elles se trouvent sur vos appareils et dans votre propre compte iCloud : cette action les supprime donc de votre iCloud et de tous les appareils connectés à ce compte, pas seulement de celui-ci.\n\nVous pouvez aussi supprimer tous les documents et photos des chevaux et des clients, ou les conserver. Les conserver garde aussi les chevaux et clients auxquels ils appartiennent."
+            "value" : "BarnHub ne conserve vos données sur aucun serveur, ni le sien ni celui d'un tiers. Elles se trouvent sur vos appareils et dans votre propre compte iCloud : cette action les supprime donc de votre iCloud et de tous les appareils connectés à ce compte, pas seulement de celui-ci.\n\nVous pouvez aussi supprimer tous les documents enregistrés des chevaux et des clients (PDF et photos de documents), ou les conserver. Les conserver garde aussi les chevaux et clients auxquels ils appartiennent. Les chevaux sans document enregistré (y compris leurs photos de profil) et les photos d'aliments sont quand même supprimés."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub non conserva i tuoi dati su server propri o di terzi. Si trovano sui tuoi dispositivi e nel tuo account iCloud, quindi questa azione li elimina dal tuo iCloud e da tutti i dispositivi collegati, non solo da questo.\n\nPuoi anche eliminare tutti i documenti e le foto di cavalli e clienti, oppure conservarli. Conservandoli, restano anche i cavalli e i clienti a cui appartengono."
+            "value" : "BarnHub non conserva i tuoi dati su server propri o di terzi. Si trovano sui tuoi dispositivi e nel tuo account iCloud, quindi questa azione li elimina dal tuo iCloud e da tutti i dispositivi collegati, non solo da questo.\n\nPuoi anche eliminare tutti i documenti salvati di cavalli e clienti (PDF e foto di documenti), oppure conservarli. Conservandoli, restano anche i cavalli e i clienti a cui appartengono. I cavalli senza documenti salvati (comprese le loro foto del profilo) e le foto dei mangimi vengono comunque eliminati."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub bewaart je gegevens niet op eigen servers of die van derden. Ze staan op je apparaten en in je eigen iCloud-account, dus dit verwijdert ze uit je iCloud en van elk apparaat dat daarmee is ingelogd, niet alleen van dit apparaat.\n\nJe kunt ook alle documenten en foto's van paarden en klanten verwijderen, of ze bewaren. Als je ze bewaart, blijven ook de paarden en klanten waar ze bij horen bewaard."
+            "value" : "BarnHub bewaart je gegevens niet op eigen servers of die van derden. Ze staan op je apparaten en in je eigen iCloud-account, dus dit verwijdert ze uit je iCloud en van elk apparaat dat daarmee is ingelogd, niet alleen van dit apparaat.\n\nJe kunt ook alle opgeslagen documenten van paarden en klanten (pdf's en documentfoto's) verwijderen, of ze bewaren. Als je ze bewaart, blijven ook de paarden en klanten waar ze bij horen bewaard. Paarden zonder opgeslagen documenten (inclusief hun profielfoto's) en voerfoto's worden toch verwijderd."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O BarnHub não guarda seus dados em servidores próprios nem de terceiros. Eles ficam nos seus dispositivos e na sua própria conta do iCloud, então isso os exclui do seu iCloud e de todos os dispositivos conectados a ela, não só deste.\n\nVocê também pode excluir todos os documentos e fotos de cavalos e clientes, ou mantê-los. Ao mantê-los, os cavalos e clientes a que pertencem também são mantidos."
+            "value" : "O BarnHub não guarda seus dados em servidores próprios nem de terceiros. Eles ficam nos seus dispositivos e na sua própria conta do iCloud, então isso os exclui do seu iCloud e de todos os dispositivos conectados a ela, não só deste.\n\nVocê também pode excluir todos os documentos salvos de cavalos e clientes (PDFs e fotos de documentos), ou mantê-los. Ao mantê-los, os cavalos e clientes a que pertencem também são mantidos. Os cavalos sem documentos salvos (incluindo as fotos de perfil) e as fotos de rações são excluídos mesmo assim."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub sparar inte dina data på egna eller andras servrar. De finns på dina enheter och i ditt eget iCloud-konto, så detta raderar dem från din iCloud och från alla enheter som är inloggade på det, inte bara den här.\n\nDu kan också radera alla dokument och foton för hästar och kunder, eller behålla dem. Om du behåller dem behålls även hästarna och kunderna de hör till."
+            "value" : "BarnHub sparar inte dina data på egna eller andras servrar. De finns på dina enheter och i ditt eget iCloud-konto, så detta raderar dem från din iCloud och från alla enheter som är inloggade på det, inte bara den här.\n\nDu kan också radera alla sparade häst- och kunddokument (PDF:er och dokumentfoton), eller behålla dem. Om du behåller dem behålls även hästarna och kunderna de hör till. Hästar utan sparade dokument (inklusive deras profilbilder) och foderfoton raderas ändå."
           }
         }
       }
     },
-    "BarnHub doesn't keep your data on its own or any third-party servers. It lives on your devices and in your own iCloud account, so this deletes it from your iCloud and from every device signed in to it, not just this one. Then the folder is restored.\n\nYou can also delete all horse and client documents and photos, or keep them. Keeping them also keeps the horses and clients they belong to, and the restore skips the ones that are also in the folder." : {
+    "BarnHub doesn't keep your data on its own or any third-party servers. It lives on your devices and in your own iCloud account, so this deletes it from your iCloud and from every device signed in to it, not just this one. Then the folder is restored.\n\nYou can also delete all saved horse and client documents (PDFs and document photos), or keep them. Keeping them also keeps the horses and clients they belong to, and the restore skips the ones that are also in the folder. Horses without saved documents (including their profile photos) and feed photos are still deleted." : {
       "comment" : "Delete All Data, Then Restore first dialog: where data lives and the documents choice",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub speichert deine Daten weder auf eigenen noch auf fremden Servern. Sie liegen auf deinen Geräten und in deinem eigenen iCloud-Account. Deshalb werden sie aus deiner iCloud und von jedem damit angemeldeten Gerät gelöscht, nicht nur von diesem. Danach wird der Ordner wiederhergestellt.\n\nDu kannst auch alle Pferde- und Kundendokumente und -fotos löschen oder sie behalten. Wenn du sie behältst, bleiben auch die zugehörigen Pferde und Kunden erhalten, und die Wiederherstellung überspringt die, die auch im Ordner sind."
+            "value" : "BarnHub speichert deine Daten weder auf eigenen noch auf fremden Servern. Sie liegen auf deinen Geräten und in deinem eigenen iCloud-Account. Deshalb werden sie aus deiner iCloud und von jedem damit angemeldeten Gerät gelöscht, nicht nur von diesem. Danach wird der Ordner wiederhergestellt.\n\nDu kannst auch alle gespeicherten Pferde- und Kundendokumente (PDFs und Dokumentfotos) löschen oder sie behalten. Wenn du sie behältst, bleiben auch die zugehörigen Pferde und Kunden erhalten, und die Wiederherstellung überspringt die, die auch im Ordner sind. Pferde ohne gespeicherte Dokumente (samt ihrer Profilfotos) und Futterfotos werden trotzdem gelöscht."
           }
         },
         "es-ES" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este. Después se restaura la carpeta.\n\nTambién puedes eliminar todos los documentos y fotos de caballos y clientes, o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen, y la restauración omite los que también están en la carpeta."
+            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este. Después se restaura la carpeta.\n\nTambién puedes eliminar todos los documentos guardados de caballos y clientes (PDF y fotos de documentos), o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen, y la restauración omite los que también están en la carpeta. Los caballos sin documentos guardados (incluidas sus fotos de perfil) y las fotos de piensos se eliminan igualmente."
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este. Después se restaura la carpeta.\n\nTambién puedes eliminar todos los documentos y fotos de caballos y clientes, o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen, y la restauración omite los que también están en la carpeta."
+            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este. Después se restaura la carpeta.\n\nTambién puedes eliminar todos los documentos guardados de caballos y clientes (PDF y fotos de documentos), o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen, y la restauración omite los que también están en la carpeta. Los caballos sin documentos guardados (incluidas sus fotos de perfil) y las fotos de alimentos se eliminan de todos modos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub ne conserve vos données sur aucun serveur, ni le sien ni celui d'un tiers. Elles se trouvent sur vos appareils et dans votre propre compte iCloud : cette action les supprime donc de votre iCloud et de tous les appareils connectés à ce compte, pas seulement de celui-ci. Le dossier est ensuite restauré.\n\nVous pouvez aussi supprimer tous les documents et photos des chevaux et des clients, ou les conserver. Les conserver garde aussi les chevaux et clients auxquels ils appartiennent, et la restauration ignore ceux qui sont aussi dans le dossier."
+            "value" : "BarnHub ne conserve vos données sur aucun serveur, ni le sien ni celui d'un tiers. Elles se trouvent sur vos appareils et dans votre propre compte iCloud : cette action les supprime donc de votre iCloud et de tous les appareils connectés à ce compte, pas seulement de celui-ci. Le dossier est ensuite restauré.\n\nVous pouvez aussi supprimer tous les documents enregistrés des chevaux et des clients (PDF et photos de documents), ou les conserver. Les conserver garde aussi les chevaux et clients auxquels ils appartiennent, et la restauration ignore ceux qui sont aussi dans le dossier. Les chevaux sans document enregistré (y compris leurs photos de profil) et les photos d'aliments sont quand même supprimés."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub non conserva i tuoi dati su server propri o di terzi. Si trovano sui tuoi dispositivi e nel tuo account iCloud, quindi questa azione li elimina dal tuo iCloud e da tutti i dispositivi collegati, non solo da questo. Poi la cartella viene ripristinata.\n\nPuoi anche eliminare tutti i documenti e le foto di cavalli e clienti, oppure conservarli. Conservandoli, restano anche i cavalli e i clienti a cui appartengono, e il ripristino salta quelli presenti anche nella cartella."
+            "value" : "BarnHub non conserva i tuoi dati su server propri o di terzi. Si trovano sui tuoi dispositivi e nel tuo account iCloud, quindi questa azione li elimina dal tuo iCloud e da tutti i dispositivi collegati, non solo da questo. Poi la cartella viene ripristinata.\n\nPuoi anche eliminare tutti i documenti salvati di cavalli e clienti (PDF e foto di documenti), oppure conservarli. Conservandoli, restano anche i cavalli e i clienti a cui appartengono, e il ripristino salta quelli presenti anche nella cartella. I cavalli senza documenti salvati (comprese le loro foto del profilo) e le foto dei mangimi vengono comunque eliminati."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub bewaart je gegevens niet op eigen servers of die van derden. Ze staan op je apparaten en in je eigen iCloud-account, dus dit verwijdert ze uit je iCloud en van elk apparaat dat daarmee is ingelogd, niet alleen van dit apparaat. Daarna wordt de map hersteld.\n\nJe kunt ook alle documenten en foto's van paarden en klanten verwijderen, of ze bewaren. Als je ze bewaart, blijven ook de paarden en klanten waar ze bij horen bewaard, en slaat het herstel de exemplaren over die ook in de map staan."
+            "value" : "BarnHub bewaart je gegevens niet op eigen servers of die van derden. Ze staan op je apparaten en in je eigen iCloud-account, dus dit verwijdert ze uit je iCloud en van elk apparaat dat daarmee is ingelogd, niet alleen van dit apparaat. Daarna wordt de map hersteld.\n\nJe kunt ook alle opgeslagen documenten van paarden en klanten (pdf's en documentfoto's) verwijderen, of ze bewaren. Als je ze bewaart, blijven ook de paarden en klanten waar ze bij horen bewaard, en slaat het herstel de exemplaren over die ook in de map staan. Paarden zonder opgeslagen documenten (inclusief hun profielfoto's) en voerfoto's worden toch verwijderd."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O BarnHub não guarda seus dados em servidores próprios nem de terceiros. Eles ficam nos seus dispositivos e na sua própria conta do iCloud, então isso os exclui do seu iCloud e de todos os dispositivos conectados a ela, não só deste. Depois, a pasta é restaurada.\n\nVocê também pode excluir todos os documentos e fotos de cavalos e clientes, ou mantê-los. Ao mantê-los, os cavalos e clientes a que pertencem também são mantidos, e a restauração ignora os que também estão na pasta."
+            "value" : "O BarnHub não guarda seus dados em servidores próprios nem de terceiros. Eles ficam nos seus dispositivos e na sua própria conta do iCloud, então isso os exclui do seu iCloud e de todos os dispositivos conectados a ela, não só deste. Depois, a pasta é restaurada.\n\nVocê também pode excluir todos os documentos salvos de cavalos e clientes (PDFs e fotos de documentos), ou mantê-los. Ao mantê-los, os cavalos e clientes a que pertencem também são mantidos, e a restauração ignora os que também estão na pasta. Os cavalos sem documentos salvos (incluindo as fotos de perfil) e as fotos de rações são excluídos mesmo assim."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub sparar inte dina data på egna eller andras servrar. De finns på dina enheter och i ditt eget iCloud-konto, så detta raderar dem från din iCloud och från alla enheter som är inloggade på det, inte bara den här. Sedan återställs mappen.\n\nDu kan också radera alla dokument och foton för hästar och kunder, eller behålla dem. Om du behåller dem behålls även hästarna och kunderna de hör till, och återställningen hoppar över de som också finns i mappen."
+            "value" : "BarnHub sparar inte dina data på egna eller andras servrar. De finns på dina enheter och i ditt eget iCloud-konto, så detta raderar dem från din iCloud och från alla enheter som är inloggade på det, inte bara den här. Sedan återställs mappen.\n\nDu kan också radera alla sparade häst- och kunddokument (PDF:er och dokumentfoton), eller behålla dem. Om du behåller dem behålls även hästarna och kunderna de hör till, och återställningen hoppar över de som också finns i mappen. Hästar utan sparade dokument (inklusive deras profilbilder) och foderfoton raderas ändå."
           }
         }
       }
@@ -10900,6 +11006,110 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ta bort tandläkarbesök"
+          }
+        }
+      }
+    },
+    "Delete Invoice" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnung löschen"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar factura"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar factura"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la facture"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina fattura"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Factuur verwijderen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excluir fatura"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radera faktura"
+          }
+        }
+      }
+    },
+    "Are you sure you want to delete this invoice?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Möchtest du diese Rechnung wirklich löschen?"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Seguro que quieres eliminar esta factura?"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Seguro que quieres eliminar esta factura?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voulez-vous vraiment supprimer cette facture ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuoi davvero eliminare questa fattura?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weet je zeker dat je deze factuur wilt verwijderen?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tem certeza de que deseja excluir esta fatura?"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vill du verkligen radera den här fakturan?"
           }
         }
       }
@@ -12385,6 +12595,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dokument tillagt"
+          }
+        }
+      }
+    },
+    "Invoice deleted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnung gelöscht"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Factura eliminada"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Factura eliminada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Facture supprimée"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fattura eliminata"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Factuur verwijderd"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fatura excluída"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fakturan raderades"
           }
         }
       }
@@ -14528,6 +14790,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Steg %1$lld av %2$lld: %3$@"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld" : {
+      "comment" : "Welcome screens progress",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritt %1$lld von %2$lld"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paso %1$lld de %2$lld"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paso %1$lld de %2$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étape %1$lld sur %2$lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passaggio %1$lld di %2$lld"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stap %1$lld van %2$lld"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Etapa %1$lld de %2$lld"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steg %1$lld av %2$lld"
           }
         }
       }
@@ -17309,54 +17624,54 @@
         }
       }
     },
-    "Generate an invoice from the client detail page." : {
+    "Tap + to generate an invoice." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erstelle eine Rechnung über die Kunden-Detailseite."
+            "value" : "Tippe auf +, um eine Rechnung zu erstellen."
           }
         },
         "es-ES" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Genera una factura desde la página de detalles del cliente."
+            "value" : "Toca + para generar una factura."
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Genera una factura desde la página de detalles del cliente."
+            "value" : "Toca + para generar una factura."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Générez une facture depuis la page détail du client."
+            "value" : "Touchez + pour générer une facture."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Genera una fattura dalla pagina dettaglio del cliente."
+            "value" : "Tocca + per generare una fattura."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Genereer een factuur via de klantdetailpagina."
+            "value" : "Tik op + om een factuur te maken."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gere uma fatura na página de detalhes do cliente."
+            "value" : "Toque em + para gerar uma fatura."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Generera en faktura från klientdetaljsidan."
+            "value" : "Tryck på + för att skapa en faktura."
           }
         }
       }
@@ -18428,6 +18743,59 @@
         }
       }
     },
+    "Showing all clients" : {
+      "comment" : "Toast after turning on Show Inactive on the Clients list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Kunden werden angezeigt"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrando todos los clientes"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrando todos los clientes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affichage de tous les clients"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i clienti visualizzati"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle klanten worden getoond"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrando todos os clientes"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visar alla kunder"
+          }
+        }
+      }
+    },
     "Showing all horses" : {
       "comment" : "Toast after turning on Show Inactive on the Horses list",
       "localizations" : {
@@ -18477,6 +18845,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visar alla hästar"
+          }
+        }
+      }
+    },
+    "Showing only active clients" : {
+      "comment" : "Toast after turning off Show Inactive on the Clients list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur aktive Kunden werden angezeigt"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrando solo clientes activos"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrando solo clientes activos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affichage des clients actifs uniquement"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo clienti attivi visualizzati"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alleen actieve klanten worden getoond"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrando apenas clientes ativos"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visar endast aktiva kunder"
           }
         }
       }
@@ -24070,6 +24491,59 @@
         }
       }
     },
+    "Manage" : {
+      "comment" : "Action on a client's Horses section header",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwalten"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestionar"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Administrar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gérer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestisci"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beheren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerenciar"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hantera"
+          }
+        }
+      }
+    },
     "Manage Horses" : {
       "comment" : "The title of a view that allows a user to manage horses for a specific client.",
       "isCommentAutoGenerated" : true,
@@ -27426,6 +27900,268 @@
         }
       }
     },
+    "All of your clients are marked inactive." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Ihre Kunden sind als inaktiv markiert."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos tus clientes están marcados como inactivos."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos tus clientes están marcados como inactivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous vos clients sont marqués comme inactifs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i tuoi clienti sono contrassegnati come inattivi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al je klanten zijn als inactief gemarkeerd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos os seus clientes estão marcados como inativos."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alla dina kunder är markerade som inaktiva."
+          }
+        }
+      }
+    },
+    "All of your horses are marked inactive." : {
+      "comment" : "Empty state description on the Horses list when every horse is inactive and hidden",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle deine Pferde sind als inaktiv markiert."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos tus caballos están marcados como inactivos."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos tus caballos están marcados como inactivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous vos chevaux sont marqués comme inactifs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i tuoi cavalli sono segnati come inattivi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al je paarden zijn als inactief gemarkeerd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos os seus cavalos estão marcados como inativos."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alla dina hästar är markerade som inaktiva."
+          }
+        }
+      }
+    },
+    "No Active Clients" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine aktiven Kunden"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay clientes activos"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay clientes activos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun client actif"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun cliente attivo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen actieve klanten"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum cliente ativo"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga aktiva kunder"
+          }
+        }
+      }
+    },
+    "No Active Horses" : {
+      "comment" : "Empty state title on the Horses list when every horse is inactive and hidden",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine aktiven Pferde"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin caballos activos"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin caballos activos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun cheval actif"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun cavallo attivo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen actieve paarden"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum cavalo ativo"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga aktiva hästar"
+          }
+        }
+      }
+    },
+    "Add a horse in the Horses tab first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fügen Sie zuerst im Tab „Pferde“ ein Pferd hinzu."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primero añade un caballo en la pestaña Caballos."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primero agrega un caballo en la pestaña Caballos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez d’abord un cheval dans l’onglet Chevaux."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi prima un cavallo nella scheda Cavalli."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg eerst een paard toe op het tabblad Paarden."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primeiro adicione um cavalo na aba Cavalos."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg först till en häst på fliken Hästar."
+          }
+        }
+      }
+    },
     "No Horses" : {
       "localizations" : {
         "de" : {
@@ -29180,6 +29916,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Engångsköp"
+          }
+        }
+      }
+    },
+    "One-time purchase that unlocks Pro features permanently. Nothing renews." : {
+      "comment" : "Disclosure for the Lifetime plan",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einmaliger Kauf, der die Pro-Funktionen dauerhaft freischaltet. Nichts verlängert sich."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra única que desbloquea las funciones Pro para siempre. Nada se renueva."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra única que desbloquea las funciones Pro para siempre. Nada se renueva."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achat unique qui débloque définitivement les fonctions Pro. Rien n’est renouvelé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acquisto una tantum che sblocca per sempre le funzioni Pro. Nulla si rinnova."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eenmalige aankoop die de Pro-functies permanent ontgrendelt. Niets wordt verlengd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra única que libera os recursos Pro permanentemente. Nada é renovado."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Engångsköp som låser upp Pro-funktionerna permanent. Ingenting förnyas."
           }
         }
       }
@@ -31178,6 +31967,59 @@
         }
       }
     },
+    "Your purchase is waiting for approval." : {
+      "comment" : "Purchase pending, e.g. Ask to Buy",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Kauf wartet auf Genehmigung."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu compra está pendiente de aprobación."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu compra está pendiente de aprobación."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre achat est en attente d’approbation."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo acquisto è in attesa di approvazione."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je aankoop wacht op goedkeuring."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua compra está aguardando aprovação."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ditt köp väntar på godkännande."
+          }
+        }
+      }
+    },
     "Purchase Price" : {
       "localizations" : {
         "de" : {
@@ -32139,56 +32981,55 @@
         }
       }
     },
-    "Reminders are scheduled by iOS itself. Nothing leaves your device." : {
-      "comment" : "Privacy bullet description for the \"Stays on your device\" section of the first launch sheet.",
-      "isCommentAutoGenerated" : true,
+    "Reminders are scheduled directly on your device. Nothing leaves it." : {
+      "comment" : "Privacy bullet on the welcome notification screen.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erinnerungen werden von iOS selbst geplant. Nichts verlässt Ihr Gerät."
+            "value" : "Erinnerungen werden direkt auf Ihrem Gerät geplant. Nichts verlässt es."
           }
         },
         "es-ES" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los recordatorios son programados por iOS. Nada sale de tu dispositivo."
+            "value" : "Los recordatorios se programan directamente en tu dispositivo. Nada sale de él."
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los recordatorios son programados por iOS. Nada sale de tu dispositivo."
+            "value" : "Los recordatorios se programan directamente en tu dispositivo. Nada sale de él."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les rappels sont programmés par iOS lui-même. Rien ne quitte votre appareil."
+            "value" : "Les rappels sont programmés directement sur votre appareil. Rien ne le quitte."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I promemoria sono programmati da iOS stesso. Nulla lascia il tuo dispositivo."
+            "value" : "I promemoria sono programmati direttamente sul tuo dispositivo. Nulla lo lascia."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Herinneringen worden gepland door iOS zelf. Niets verlaat je apparaat."
+            "value" : "Herinneringen worden rechtstreeks op je apparaat gepland. Niets verlaat het."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Os lembretes são agendados pelo próprio iOS. Nada sai do seu dispositivo."
+            "value" : "Os lembretes são agendados diretamente no seu dispositivo. Nada sai dele."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Påminnelser schemaläggs av iOS själv. Inget lämnar din enhet."
+            "value" : "Påminnelser schemaläggs direkt på din enhet. Ingenting lämnar den."
           }
         }
       }
@@ -34174,6 +35015,111 @@
         }
       }
     },
+    "Preview" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschau"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista previa"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista previa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aperçu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteprima"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voorbeeld"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visualizar"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Förhandsvisa"
+          }
+        }
+      }
+    },
+    "Share Again" : {
+      "comment" : "Invoice generator button: shares the invoice that was already saved",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut teilen"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir de nuevo"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir de nuevo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager à nouveau"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi di nuovo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opnieuw delen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhar novamente"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dela igen"
+          }
+        }
+      }
+    },
     "Share" : {
       "comment" : "A button that triggers the sharing sheet.",
       "isCommentAutoGenerated" : true,
@@ -35135,60 +36081,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lagra kunddokument och foton"
-          }
-        }
-      }
-    },
-    "Subscribe" : {
-      "comment" : "Label for a button that subscribes the user to a product.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abonnieren"
-          }
-        },
-        "es-ES" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suscribirse"
-          }
-        },
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suscribirse"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "S'abonner"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abbonati"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abonneren"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assinar"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prenumerera"
           }
         }
       }
@@ -39128,6 +40020,214 @@
         }
       }
     },
+    "You have BarnHub Pro" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hast BarnHub Pro"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienes BarnHub Pro"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienes BarnHub Pro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous avez BarnHub Pro"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hai BarnHub Pro"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je hebt BarnHub Pro"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você tem o BarnHub Pro"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du har BarnHub Pro"
+          }
+        }
+      }
+    },
+    "All Pro features are unlocked." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Pro-Funktionen sind freigeschaltet."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas las funciones Pro están desbloqueadas."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas las funciones Pro están desbloqueadas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les fonctionnalités Pro sont débloquées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutte le funzioni Pro sono sbloccate."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Pro-functies zijn ontgrendeld."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos os recursos Pro estão desbloqueados."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alla Pro-funktioner är upplåsta."
+          }
+        }
+      }
+    },
+    "Create and manage client invoices with BarnHub Pro." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erstellen und verwalten Sie Kundenrechnungen mit BarnHub Pro."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea y gestiona facturas de clientes con BarnHub Pro."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cree y administre facturas de clientes con BarnHub Pro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créez et gérez les factures de vos clients avec BarnHub Pro."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea e gestisci le fatture dei clienti con BarnHub Pro."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maak en beheer klantfacturen met BarnHub Pro."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crie e gerencie faturas de clientes com o BarnHub Pro."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skapa och hantera kundfakturor med BarnHub Pro."
+          }
+        }
+      }
+    },
+    "Keep contracts, documents, and photos on file with BarnHub Pro." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewahren Sie Verträge, Dokumente und Fotos mit BarnHub Pro auf."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarda contratos, documentos y fotos con BarnHub Pro."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarde contratos, documentos y fotos con BarnHub Pro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservez contrats, documents et photos avec BarnHub Pro."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserva contratti, documenti e foto con BarnHub Pro."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewaar contracten, documenten en foto’s met BarnHub Pro."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarde contratos, documentos e fotos com o BarnHub Pro."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spara avtal, dokument och foton med BarnHub Pro."
+          }
+        }
+      }
+    },
     "Upgrade to BarnHub Pro" : {
       "comment" : "A button label that encourages users to upgrade to BarnHub Pro.",
       "isCommentAutoGenerated" : true,
@@ -40205,6 +41305,59 @@
         }
       }
     },
+    "View Payment History" : {
+      "comment" : "Link from a client to their payment history",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlungsverlauf anzeigen"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver historial de pagos"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver historial de pagos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir l’historique des paiements"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra cronologia pagamenti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betalingsgeschiedenis bekijken"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver histórico de pagamentos"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa betalningshistorik"
+          }
+        }
+      }
+    },
     "View All Transactions" : {
       "comment" : "A button label that links to a view of all a client's transactions.",
       "isCommentAutoGenerated" : true,
@@ -40784,6 +41937,19 @@
             "value" : "Vikt (lbs)"
           }
         }
+      }
+    },
+    "Enter a valid weight greater than zero." : {
+      "comment" : "Validation error when logging a horse weight",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Gib ein gültiges Gewicht größer als null ein." } },
+        "es-ES" : { "stringUnit" : { "state" : "translated", "value" : "Introduce un peso válido mayor que cero." } },
+        "es-MX" : { "stringUnit" : { "state" : "translated", "value" : "Ingresa un peso válido mayor que cero." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Saisissez un poids valide supérieur à zéro." } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Inserisci un peso valido maggiore di zero." } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Voer een geldig gewicht groter dan nul in." } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Digite um peso válido maior que zero." } },
+        "sv" : { "stringUnit" : { "state" : "translated", "value" : "Ange en giltig vikt större än noll." } }
       }
     },
     "Weight logged: %lld lbs" : {

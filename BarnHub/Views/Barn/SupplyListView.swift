@@ -86,8 +86,11 @@ struct SupplyListView: View {
                     itemToDelete = nil
                     return
                 }
-                modelContext.deleteWithLogging(item)
-                toast.show(appLocalized("Supply deleted"))
+                if modelContext.deleteWithLogging(item) {
+                    toast.show(appLocalized("Supply deleted"))
+                } else {
+                    toast.show(appLocalized("Failed to delete data"), isError: true)
+                }
                 itemToDelete = nil
             }
         }

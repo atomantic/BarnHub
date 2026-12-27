@@ -539,6 +539,56 @@ final class DataImportServiceTests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Transaction>()), 2)
     }
 
+    // MARK: - Read failures
+
+    private enum ReadFailure: Error { case interrupted }
+
+    private func interruptedReader(_ csv: String) throws -> CSVReader {
+        let bytes = Data(csv.utf8)
+        var firstChunk: Data? = bytes
+        return try CSVReader(totalBytes: Int64(bytes.count)) { _ in
+            guard let bytes = firstChunk else { throw ReadFailure.interrupted }
+            firstChunk = nil
+            return bytes
+        }
+    }
+
+    func test_reader_throwsIfFirstReadFails() {
+        XCTAssertThrowsError(try CSVReader(totalBytes: 50) { _ in throw ReadFailure.interrupted }) { error in
+            XCTAssertEqual(error as? ReadFailure, .interrupted)
+        }
+    }
+
+    func test_importHorses_throwsOnReadFailureAndRollsBackPendingRows() throws {
+        let reader = try interruptedReader("Name\nStorm\nSunny\nWren\n")
+        var options = losAngeles
+        options.batchSize = 2
+        XCTAssertThrowsError(try DataImportService.importHorses(reader: reader, context: context, options: options)) { error in
+            XCTAssertEqual(error as? ReadFailure, .interrupted)
+        }
+        XCTAssertFalse(context.hasChanges)
+        let horses = try ModelContext(container).fetch(FetchDescriptor<Horse>())
+        XCTAssertEqual(Set(horses.map(\.name)), ["Storm", "Sunny"])
+    }
+
+    func test_importClients_throwsOnReadFailureAndRollsBackPendingRows() throws {
+        let reader = try interruptedReader("First Name,Last Name\nSam,Lee\n")
+        XCTAssertThrowsError(try DataImportService.importClients(reader: reader, context: context)) { error in
+            XCTAssertEqual(error as? ReadFailure, .interrupted)
+        }
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Client>()), 0)
+    }
+
+    func test_importTransactions_throwsOnReadFailureAndRollsBackPendingRows() throws {
+        let reader = try interruptedReader("Date,Type,Category,Amount\n2026-01-15,income,boarding,250.0\n")
+        XCTAssertThrowsError(try DataImportService.importTransactions(reader: reader, context: context, options: losAngeles)) { error in
+            XCTAssertEqual(error as? ReadFailure, .interrupted)
+        }
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Transaction>()), 0)
+    }
+
     // MARK: - Background actor
 
     func test_actor_importsFromFileAndExportsToFile() async throws {

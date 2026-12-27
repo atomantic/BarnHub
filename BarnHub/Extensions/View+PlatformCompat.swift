@@ -56,16 +56,6 @@ extension View {
         }
     }
 
-    /// `.manageSubscriptionsSheet` on iOS; no-op on macOS.
-    @ViewBuilder
-    func barnManageSubscriptionsSheet(isPresented: Binding<Bool>) -> some View {
-#if os(iOS)
-        self.manageSubscriptionsSheet(isPresented: isPresented)
-#else
-        self
-#endif
-    }
-
 }
 
 // MARK: - Toolbar placement wrappers

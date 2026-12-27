@@ -244,7 +244,7 @@ final class CSVReader {
     private static let cr = UInt8(ascii: "\r")
     private static let lf = UInt8(ascii: "\n")
 
-    private let handle: FileHandle?
+    private let readChunk: ((Int) throws -> Data?)?
     private var buffer: [UInt8]
     private var index = 0
     private var consumed: Int64 = 0
@@ -252,27 +252,27 @@ final class CSVReader {
     let totalBytes: Int64
     /// True when the row just returned ended inside an unterminated quoted field.
     private(set) var lastRowUnterminated = false
-    private(set) var readError: Error?
 
-    init(url: URL) throws {
-        handle = try FileHandle(forReadingFrom: url)
+    convenience init(url: URL) throws {
+        let handle = try FileHandle(forReadingFrom: url)
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
-        totalBytes = size ?? 0
+        try self.init(totalBytes: size ?? 0, readChunk: handle.read(upToCount:))
+    }
+
+    init(totalBytes: Int64, readChunk: @escaping (Int) throws -> Data?) throws {
+        self.readChunk = readChunk
+        self.totalBytes = totalBytes
         buffer = []
         reachedEnd = false
-        skipBOM()
+        try skipBOM()
     }
 
     init(string: String) {
-        handle = nil
+        readChunk = nil
         buffer = Array(string.utf8)
         totalBytes = Int64(buffer.count)
         reachedEnd = true
-        skipBOM()
-    }
-
-    deinit {
-        try? handle?.close()
+        skipBufferedBOM()
     }
 
     var fractionRead: Double {
@@ -280,36 +280,32 @@ final class CSVReader {
         return min(1, Double(consumed + Int64(index)) / Double(totalBytes))
     }
 
-    private func skipBOM() {
-        if peek() == 0xEF, buffer.count >= index + 3, buffer[index + 1] == 0xBB, buffer[index + 2] == 0xBF {
-            index += 3
-        }
+    private func skipBOM() throws {
+        _ = try refill()
+        skipBufferedBOM()
     }
 
-    private func refill() -> Bool {
-        guard !reachedEnd, let handle else { return false }
+    private func skipBufferedBOM() {
+        if buffer.starts(with: [0xEF, 0xBB, 0xBF]) { index += 3 }
+    }
+
+    private func refill() throws -> Bool {
+        guard !reachedEnd, let readChunk else { return false }
+        let data = try readChunk(Self.chunkSize)
         consumed += Int64(buffer.count)
         index = 0
-        do {
-            if let data = try handle.read(upToCount: Self.chunkSize), !data.isEmpty {
-                buffer = Array(data)
-                return true
-            }
-        } catch {
-            readError = error
-        }
-        buffer = []
-        reachedEnd = true
-        return false
+        buffer = data.map { Array($0) } ?? []
+        reachedEnd = buffer.isEmpty
+        return !reachedEnd
     }
 
-    private func peek() -> UInt8? {
-        if index >= buffer.count, !refill() { return nil }
+    private func peek() throws -> UInt8? {
+        if index >= buffer.count, try !refill() { return nil }
         return buffer[index]
     }
 
-    private func next() -> UInt8? {
-        guard let byte = peek() else { return nil }
+    private func next() throws -> UInt8? {
+        guard let byte = try peek() else { return nil }
         index += 1
         return byte
     }
@@ -321,24 +317,24 @@ final class CSVReader {
             ?? String(decoding: bytes, as: UTF8.self)
     }
 
-    /// The next non-blank row, or nil at end of file.
-    func nextRow() -> [String]? {
+    /// The next non-blank row, or nil at end of file. Throws on a read failure.
+    func nextRow() throws -> [String]? {
         while true {
-            guard peek() != nil else { return nil }
+            guard try peek() != nil else { return nil }
             var row: [String] = []
             var field: [UInt8] = []
             var inQuotes = false
             lastRowUnterminated = false
 
             rowLoop: while true {
-                guard let byte = next() else {
+                guard let byte = try next() else {
                     lastRowUnterminated = inQuotes
                     row.append(Self.decode(field))
                     break rowLoop
                 }
                 if inQuotes {
                     if byte == Self.quote {
-                        if peek() == Self.quote {
+                        if try peek() == Self.quote {
                             field.append(Self.quote)
                             index += 1
                         } else {
@@ -353,7 +349,7 @@ final class CSVReader {
                     row.append(Self.decode(field))
                     field.removeAll(keepingCapacity: true)
                 } else if byte == Self.lf || byte == Self.cr {
-                    if byte == Self.cr, peek() == Self.lf { index += 1 }
+                    if byte == Self.cr, try peek() == Self.lf { index += 1 }
                     row.append(Self.decode(field))
                     break rowLoop
                 } else {
@@ -464,7 +460,8 @@ struct DataImportService {
     // MARK: Engine
 
     /// Reads the header, then hands each row to `process`, saving every
-    /// `options.batchSize` inserts and stopping early when the task is cancelled.
+    /// `options.batchSize` inserts. A cancellation or read failure discards
+    /// pending inserts and leaves already saved batches in place.
     private static func run(
         reader: CSVReader,
         context: ModelContext,
@@ -472,7 +469,7 @@ struct DataImportService {
         progress: CSVProgressHandler?,
         prepare: ([String: Int]) throws -> (Row) -> RowOutcome
     ) throws -> ImportResult {
-        guard let header = reader.nextRow() else {
+        guard let header = try reader.nextRow() else {
             return ImportResult(errors: [appLocalized("Empty file", comment: "Import error")])
         }
         let columns = columnIndex(header)
@@ -489,38 +486,43 @@ struct DataImportService {
         var rowNumber = 0
         let batchSize = max(1, options.batchSize)
 
-        while let fields = reader.nextRow() {
-            if Task.isCancelled {
-                context.rollback()
-                result.cancelled = true
-                break
-            }
-            rowNumber += 1
-
-            let outcome: RowOutcome = isMalformed(fields, header: header, reader: reader)
-                ? .skipped(.malformedRow)
-                : process(Row(fields: fields, columns: columns))
-
-            switch outcome {
-            case .inserted:
-                pending += 1
-                if pending >= batchSize {
-                    try context.save()
-                    result.imported += pending
-                    pending = 0
+        do {
+            while let fields = try reader.nextRow() {
+                if Task.isCancelled {
+                    context.rollback()
+                    result.cancelled = true
+                    break
                 }
-            case .duplicate:
-                result.duplicates += 1
-            case .skipped(let reason):
-                result.skipReasons[reason, default: 0] += 1
+                rowNumber += 1
+
+                let outcome: RowOutcome = isMalformed(fields, header: header, reader: reader)
+                    ? .skipped(.malformedRow)
+                    : process(Row(fields: fields, columns: columns))
+
+                switch outcome {
+                case .inserted:
+                    pending += 1
+                    if pending >= batchSize {
+                        try context.save()
+                        result.imported += pending
+                        pending = 0
+                    }
+                case .duplicate:
+                    result.duplicates += 1
+                case .skipped(let reason):
+                    result.skipReasons[reason, default: 0] += 1
+                }
+
+                if rowNumber % 100 == 0 { progress?(reader.fractionRead) }
             }
 
-            if rowNumber % 100 == 0 { progress?(reader.fractionRead) }
-        }
-
-        if !result.cancelled, pending > 0 {
-            try context.save()
-            result.imported += pending
+            if !result.cancelled, pending > 0 {
+                try context.save()
+                result.imported += pending
+            }
+        } catch {
+            context.rollback()
+            throw error
         }
         progress?(1)
         return result
@@ -850,14 +852,16 @@ struct DataImportService {
 @ModelActor
 actor CSVDataActor {
     func importCSV(_ type: ImportDataType, from url: URL, options: CSVOptions, progress: CSVProgressHandler?) throws -> DataImportService.ImportResult {
-        let reader = try CSVReader(url: url)
-        switch type {
-        case .horses:
-            return try DataImportService.importHorses(reader: reader, context: modelContext, options: options, progress: progress)
-        case .clients:
-            return try DataImportService.importClients(reader: reader, context: modelContext, options: options, progress: progress)
-        case .transactions:
-            return try DataImportService.importTransactions(reader: reader, context: modelContext, options: options, progress: progress)
+        try FileCoordination.read(url) { resolved in
+            let reader = try CSVReader(url: resolved)
+            switch type {
+            case .horses:
+                return try DataImportService.importHorses(reader: reader, context: modelContext, options: options, progress: progress)
+            case .clients:
+                return try DataImportService.importClients(reader: reader, context: modelContext, options: options, progress: progress)
+            case .transactions:
+                return try DataImportService.importTransactions(reader: reader, context: modelContext, options: options, progress: progress)
+            }
         }
     }
 

@@ -55,13 +55,38 @@ final class SyncMonitor {
     private var failures: Set<EventType> = []
     private var lastEnd: [EventType: Date] = [:]
     private var identityChangedAt = Date.distantPast
+    /// Recently completed events, oldest first, so a start delivered after its
+    /// completion can't leave the status on "Syncing…".
+    private var finished: [UUID] = []
+    typealias IdentityToken = () -> NSObjectProtocol?
+    private let identityToken: IdentityToken?
+    private var lastToken: NSObjectProtocol?
     private let hasAccount: () -> Bool
     private let notificationCenter: NotificationCenter
 
-    init(
+    convenience init(
         notificationCenter: NotificationCenter = .default,
-        hasAccount: @escaping () -> Bool = { FileManager.default.ubiquityIdentityToken != nil }
+        identityToken: @escaping IdentityToken = { FileManager.default.ubiquityIdentityToken }
     ) {
+        self.init(
+            notificationCenter: notificationCenter,
+            identityToken: identityToken,
+            hasAccount: { identityToken() != nil }
+        )
+    }
+
+    /// Without a token, every ubiquity identity notification counts as a change.
+    convenience init(notificationCenter: NotificationCenter, hasAccount: @escaping () -> Bool) {
+        self.init(notificationCenter: notificationCenter, identityToken: nil, hasAccount: hasAccount)
+    }
+
+    private init(
+        notificationCenter: NotificationCenter,
+        identityToken: IdentityToken?,
+        hasAccount: @escaping () -> Bool
+    ) {
+        self.identityToken = identityToken
+        self.lastToken = identityToken?()
         self.hasAccount = hasAccount
         self.notificationCenter = notificationCenter
         notificationCenter.addObserver(
@@ -82,21 +107,28 @@ final class SyncMonitor {
 
     @objc nonisolated private func handleIdentityChange(_ notification: Notification) {
         let changedAt = Date()
-        Task { @MainActor in
-            self.resetIdentity(at: changedAt)
+        let isUbiquityChange = notification.name == .NSUbiquityIdentityDidChange
+        // Unlike unstructured tasks, the main queue keeps arrival order.
+        DispatchQueue.main.async {
+            self.refreshIdentity(at: changedAt, forced: isUbiquityChange && self.identityToken == nil)
         }
     }
 
     func updateAccountAvailability() {
-        if hasAccount() == (status == .notAvailable) {
-            resetIdentity(at: Date())
-        }
+        refreshIdentity(at: Date())
     }
 
-    private func resetIdentity(at date: Date) {
-        guard date >= identityChangedAt else { return }
+    /// Resets only for a real change: CloudKit also reports account changes for
+    /// the same account, and both notifications fire when accounts switch.
+    private func refreshIdentity(at date: Date, forced: Bool = false) {
+        let token = identityToken?()
+        let tokenChanged = token.map { !$0.isEqual(lastToken) } ?? (lastToken != nil)
+        let availabilityChanged = hasAccount() == (status == .notAvailable)
+        guard forced || tokenChanged || availabilityChanged, date >= identityChangedAt else { return }
+        lastToken = token
         identityChangedAt = date
         active.removeAll()
+        finished.removeAll()
         failures.removeAll()
         lastEnd.removeAll()
         lastSuccessfulSync = nil
@@ -114,7 +146,7 @@ final class SyncMonitor {
         let succeeded = event.succeeded
         let error = event.error.map { $0 as NSError }
 
-        Task { @MainActor in
+        DispatchQueue.main.async {
             self.record(type, id: id, start: startDate, end: endDate, succeeded: succeeded, error: error)
         }
     }
@@ -137,6 +169,8 @@ final class SyncMonitor {
 
         if let end {
             active.remove(id)
+            finished.append(id)
+            if finished.count > 256 { finished.removeFirst() }
             if type == .import { importVersion &+= 1 }
             if end >= (lastEnd[type] ?? .distantPast) {
                 lastEnd[type] = end
@@ -153,6 +187,7 @@ final class SyncMonitor {
                 }
             }
         } else {
+            guard !finished.contains(id) else { return }
             BarnHubLogger.info("CloudKit \(operation) started")
             active.insert(id)
         }

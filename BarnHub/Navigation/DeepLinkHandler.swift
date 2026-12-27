@@ -9,24 +9,19 @@ struct DeepLinkHandler {
 
         switch host {
         case "home":
-            router.popToRoot(tab: .home)
-            router.switchTab(.home)
+            show(.home, router: router)
 
         case "horses":
-            router.popToRoot(tab: .horses)
-            router.switchTab(.horses)
+            show(.horses, router: router)
 
         case "clients":
-            router.popToRoot(tab: .clients)
-            router.switchTab(.clients)
+            show(.clients, router: router)
 
         case "accounting":
-            router.popToRoot(tab: .accounting)
-            router.switchTab(.accounting)
+            show(.accounting, router: router)
 
         case "barn", "schedule":
-            router.popToRoot(tab: .schedule)
-            router.switchTab(.schedule)
+            show(.schedule, router: router)
 
             if let first = pathComponents.first {
                 switch first {
@@ -50,24 +45,29 @@ struct DeepLinkHandler {
             }
 
         case "supplies":
-            router.popToRoot(tab: .home)
-            router.switchTab(.home)
+            show(.home, router: router)
             router.navigate(to: HomeRoute.supplies, tab: .home)
 
         case "reports":
-            router.popToRoot(tab: .home)
-            router.switchTab(.home)
+            show(.home, router: router)
             router.navigate(to: HomeRoute.reports, tab: .home)
 
         case "subscription":
             if pathComponents.first == "paywall" || pathComponents.isEmpty {
-                router.popToRoot(tab: .home)
-                router.switchTab(.home)
+                show(.home, router: router)
                 router.navigate(to: SubscriptionRoute.paywall, tab: .home)
             }
 
         default:
             BarnHubLogger.warning("Unhandled deep link host=\(host)")
         }
+    }
+
+    /// Goes to a tab's root for a recognized link. Closes any form sheet first,
+    /// so the destination isn't hidden behind it.
+    private static func show(_ tab: Router.AppTab, router: Router) {
+        router.dismissForm()
+        router.popToRoot(tab: tab)
+        router.switchTab(tab)
     }
 }

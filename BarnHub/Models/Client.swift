@@ -16,7 +16,9 @@ final class Client {
     @Relationship(deleteRule: .nullify)
     var horses: [Horse]?
 
-    @Relationship(deleteRule: .cascade)
+    // Nullify, not cascade: a delete synced from another device must not take
+    // accounting history it never knew about (#172).
+    @Relationship(deleteRule: .nullify)
     var transactions: [Transaction]? = nil
 
     @Relationship(deleteRule: .cascade)
@@ -25,7 +27,7 @@ final class Client {
     @Relationship(deleteRule: .cascade)
     var documents: [ClientDocument]? = nil
 
-    @Relationship(deleteRule: .cascade)
+    @Relationship(deleteRule: .nullify)
     var lessons: [Lesson]? = nil
 
     var fullName: String {

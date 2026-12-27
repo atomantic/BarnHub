@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 
 // Fetch descriptors and the derived values built from them for Home, Schedule
@@ -104,17 +105,89 @@ struct TransactionTotals: Equatable {
     }
 }
 
-/// The all-time balance, recomputed only when the data has changed since the
-/// last read (`version` is bumped on every save and CloudKit import). A class so
-/// a view's body can fill it on demand without invalidating its own state.
-final class AllTimeBalanceCache {
-    private var cached: (version: Int, balance: Double)?
+// MARK: - Cache invalidation
 
-    func balance(version: Int, context: ModelContext) -> Double {
-        if let cached, cached.version == version { return cached.balance }
-        let balance = TransactionTotals.allTime(in: context).balance
-        cached = (version, balance)
-        return balance
+/// Counters that tell Home which of its cached values are stale.
+struct DataRevisions: Equatable {
+    private(set) var horses = 0
+    private(set) var clients = 0
+    private(set) var transactions = 0
+
+    /// Anything may have changed, e.g. after a CloudKit import.
+    mutating func invalidateAll() {
+        horses &+= 1
+        clients &+= 1
+        transactions &+= 1
+    }
+
+    /// Records a `ModelContext.didSave` from any context. A notification that
+    /// doesn't say what changed invalidates everything.
+    mutating func recordSave(_ userInfo: [AnyHashable: Any]?) {
+        typealias Key = ModelContext.NotificationKey
+        var changed: Set<String> = []
+        var understood = false
+        for key in [Key.insertedIdentifiers, .updatedIdentifiers, .deletedIdentifiers] {
+            guard let value = userInfo?[key.rawValue] else { continue }
+            guard let ids = value as? [PersistentIdentifier] else { return invalidateAll() }
+            understood = true
+            changed.formUnion(ids.map(\.entityName))
+        }
+        guard understood, userInfo?[Key.invalidatedAllIdentifiers.rawValue] == nil else { return invalidateAll() }
+        if changed.contains(String(describing: Horse.self)) { horses &+= 1 }
+        if changed.contains(String(describing: Client.self)) { clients &+= 1 }
+        if changed.contains(String(describing: Transaction.self)) { transactions &+= 1 }
+    }
+}
+
+/// A value rebuilt only when `version` differs from the last read. A class so
+/// a view's body can fill it on demand without invalidating its own state.
+final class VersionedCache<Value> {
+    private var cached: (version: Int, value: Value)?
+
+    func value(version: Int, make: () -> Value) -> Value {
+        if let cached, cached.version == version { return cached.value }
+        let value = make()
+        cached = (version, value)
+        return value
+    }
+}
+
+/// The all-time balance. It reads every transaction, so it is computed off the
+/// main actor, and a burst of saves (a CSV import or a restore) is coalesced.
+@MainActor
+@Observable
+final class AllTimeBalanceCache {
+    /// Nil until the first scan finishes; the previous value while a newer one is computed.
+    private(set) var balance: Double?
+    @ObservationIgnored private var loadedRevision: Int?
+    @ObservationIgnored private var hasScanned = false
+    @ObservationIgnored private let debounce: Duration
+    @ObservationIgnored private let scan: @Sendable (ModelContainer) -> Double
+
+    init(
+        debounce: Duration = .milliseconds(500),
+        scan: @escaping @Sendable (ModelContainer) -> Double = { TransactionTotals.allTime(in: ModelContext($0)).balance }
+    ) {
+        self.debounce = debounce
+        self.scan = scan
+    }
+
+    /// Brings `balance` up to `revision`. Cancel the task running this when a
+    /// newer revision arrives (as `.task(id:)` does): that restarts the wait,
+    /// and drops the result of a scan already under way.
+    func refresh(revision: Int, container: ModelContainer) async {
+        guard revision != loadedRevision else { return }
+        // Only the first scan starts at once.
+        if hasScanned {
+            try? await Task.sleep(for: debounce)
+        }
+        guard !Task.isCancelled else { return }
+        hasScanned = true
+        let scan = scan
+        let result = await Task.detached(priority: .userInitiated) { scan(container) }.value
+        guard !Task.isCancelled else { return }
+        balance = result
+        loadedRevision = revision
     }
 }
 
@@ -144,6 +217,39 @@ struct SupersedeKey: Comparable {
     static func < (lhs: SupersedeKey, rhs: SupersedeKey) -> Bool { (lhs.date, lhs.due) < (rhs.date, rhs.due) }
 }
 
+/// The kinds of care record that can supersede each other's due dates.
+enum CareKind: CaseIterable, Sendable {
+    case vet, farrier, dentist
+
+    /// `PersistentIdentifier.entityName` (`Schema.entityName(for:)` needs iOS 18).
+    var entityName: String {
+        switch self {
+        case .vet: "VetRecord"
+        case .farrier: "FarrierVisit"
+        case .dentist: "DentistVisit"
+        }
+    }
+
+    /// The kinds whose newest records a `ModelContext.didSave` may have changed;
+    /// all of them when the notification doesn't say what was saved.
+    ///
+    /// A horse counts only when deleted: saving anything linked to a horse (a
+    /// lesson, a reminder) reports the horse as updated too, and moving a care
+    /// record between horses reports the record itself.
+    static func changed(in userInfo: [AnyHashable: Any]?) -> Set<CareKind> {
+        typealias Key = ModelContext.NotificationKey
+        func entities(_ key: Key) -> Set<String>? {
+            (userInfo?[key.rawValue] as? [PersistentIdentifier]).map { Set($0.map(\.entityName)) }
+        }
+        let deleted = entities(.deletedIdentifiers)
+        let changes = [entities(.insertedIdentifiers), entities(.updatedIdentifiers), deleted].compactMap { $0 }
+        guard !changes.isEmpty, userInfo?[Key.invalidatedAllIdentifiers.rawValue] == nil,
+              deleted?.contains("Horse") != true
+        else { return Set(allCases) }
+        return Set(allCases.filter { kind in changes.contains { $0.contains(kind.entityName) } })
+    }
+}
+
 /// Each horse's newest vet, farrier and dentist record key. Built from one
 /// fetch per kind, which is far cheaper than walking every horse's to-many
 /// relationships (and, measured, cheaper than a partial fetch with prefetching).
@@ -152,45 +258,156 @@ struct NewestCareRecords {
     var farrier: [PersistentIdentifier: SupersedeKey] = [:]
     var dentist: [PersistentIdentifier: SupersedeKey] = [:]
 
+    /// One kind's newest keys, and its current records with a next due date.
+    struct Scan: Equatable, Sendable {
+        var newest: [PersistentIdentifier: SupersedeKey] = [:]
+        /// Soonest due first.
+        var scheduled: [PersistentIdentifier] = []
+    }
+
+    /// Reads the whole table for every kind, for tests and measurement. Views use
+    /// `NewestCareRecordsStore`.
     static func fetch(in context: ModelContext) -> NewestCareRecords {
-        func newest<R: HorseCareRecord>(_ type: R.Type, _ descriptor: FetchDescriptor<R>) -> [PersistentIdentifier: SupersedeKey] {
-            var result: [PersistentIdentifier: SupersedeKey] = [:]
-            for record in (try? context.fetch(descriptor)) ?? [] {
+        func newest(_ kind: CareKind) -> [PersistentIdentifier: SupersedeKey] {
+            (try? scan(kind, in: context))?.newest ?? [:]
+        }
+        return NewestCareRecords(vet: newest(.vet), farrier: newest(.farrier), dentist: newest(.dentist))
+    }
+
+    /// Reads one kind's whole table.
+    static func scan(_ kind: CareKind, in context: ModelContext) throws -> Scan {
+        func scan<R: HorseCareRecord>(_ descriptor: FetchDescriptor<R>) throws -> Scan {
+            let records = try context.fetch(descriptor)
+            var result = Scan()
+            for record in records {
                 guard let horseID = record.horse?.persistentModelID else { continue }
                 let key = record.supersedeKey
-                if let current = result[horseID], current >= key { continue }
-                result[horseID] = key
+                if let current = result.newest[horseID], current >= key { continue }
+                result.newest[horseID] = key
             }
+            result.scheduled = current(records.filter { $0.nextDueDate != nil }, newest: result.newest)
+                .map(\.persistentModelID)
             return result
         }
-        return NewestCareRecords(
-            vet: newest(VetRecord.self, FetchDescriptor()),
-            farrier: newest(FarrierVisit.self, FetchDescriptor()),
-            dentist: newest(DentistVisit.self, FetchDescriptor())
-        )
+        switch kind {
+        case .vet: return try scan(FetchDescriptor<VetRecord>(sortBy: [SortDescriptor(\.nextDueDate)]))
+        case .farrier: return try scan(FetchDescriptor<FarrierVisit>(sortBy: [SortDescriptor(\.nextDueDate)]))
+        case .dentist: return try scan(FetchDescriptor<DentistVisit>(sortBy: [SortDescriptor(\.nextDueDate)]))
+        }
+    }
+
+    /// Scans `kinds` off the main actor, in a new context so no registered model
+    /// from before a CloudKit import is reused (as `NotificationCandidates.scan`).
+    static func scan(_ kinds: Set<CareKind>, in container: ModelContainer) async throws -> [CareKind: Scan] {
+        try await Task.detached(priority: .userInitiated) {
+            let context = ModelContext(container)
+            context.autosaveEnabled = false
+            var scans: [CareKind: Scan] = [:]
+            for kind in kinds { scans[kind] = try scan(kind, in: context) }
+            return scans
+        }.value
     }
 
     /// `records` without the superseded ones, in the same order. A record whose
     /// horse isn't in `newest` (not saved yet) or that has no horse is current.
-    static func current<R: HorseCareRecord>(_ records: [R], newest: [PersistentIdentifier: SupersedeKey]) -> [R] {
-        records.filter { record in
+    /// Empty while `newest` is nil (not read yet), rather than showing due dates
+    /// that may turn out to be superseded.
+    static func current<R: HorseCareRecord>(_ records: [R], newest: [PersistentIdentifier: SupersedeKey]?) -> [R] {
+        guard let newest else { return [] }
+        return records.filter { record in
             guard let horseID = record.horse?.persistentModelID, let latest = newest[horseID] else { return true }
             return record.supersedeKey >= latest
         }
     }
 }
 
-/// `NewestCareRecords`, rebuilt only when the data has changed since the last
-/// read (`version` is bumped on every save and CloudKit import). A class so a
-/// view's body can fill it on demand without invalidating its own state.
-final class NewestCareRecordsCache {
-    private var cached: (version: Int, value: NewestCareRecords)?
+/// The app's one copy of the newest care records, shared by Home, the calendar
+/// and the schedule lists (#183). A save rescans only the kinds it changed, off
+/// the main actor, once a burst of saves (an import, a restore) settles.
+@MainActor
+@Observable
+final class NewestCareRecordsStore {
+    typealias Scanner = @MainActor (Set<CareKind>, ModelContainer) async throws -> [CareKind: NewestCareRecords.Scan]
 
-    func value(version: Int, context: ModelContext) -> NewestCareRecords {
-        if let cached, cached.version == version { return cached.value }
-        let value = NewestCareRecords.fetch(in: context)
-        cached = (version, value)
-        return value
+    private var scans: [CareKind: NewestCareRecords.Scan] = [:]
+
+    @ObservationIgnored private let container: ModelContainer
+    @ObservationIgnored private let debounce: Duration
+    @ObservationIgnored private let scanner: Scanner
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// Kinds changed since their last scan started.
+    @ObservationIgnored private var stale: Set<CareKind> = []
+    @ObservationIgnored private var revision = 0
+    @ObservationIgnored private(set) var refreshTask: Task<Void, Never>?
+
+    /// Nothing is read until the first `invalidate`.
+    init(container: ModelContainer, debounce: Duration = .milliseconds(150),
+         scanner: @escaping Scanner = { try await NewestCareRecords.scan($0, in: $1) }) {
+        self.container = container
+        self.debounce = debounce
+        self.scanner = scanner
+        var names = [ModelContext.didSave]
+        // SwiftData on iOS 17 and macOS 14 doesn't reliably post didSave, so
+        // follow the app's own save notification there. It rescans every kind.
+        if #unavailable(iOS 18, macOS 15) { names.append(.barnHubModelContextDidSave) }
+        observers = names.map { name in
+            // Parsed on the saving thread, where its context may be used.
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+                guard (note.object as? ModelContext)?.container === container else { return }
+                let kinds = CareKind.changed(in: note.userInfo)
+                guard !kinds.isEmpty else { return }
+                DispatchQueue.main.async { self?.invalidate(kinds) }
+            }
+        }
+    }
+
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    /// Nil until every kind has been read once.
+    var newest: NewestCareRecords? {
+        guard let vet = scans[.vet], let farrier = scans[.farrier], let dentist = scans[.dentist] else { return nil }
+        return NewestCareRecords(vet: vet.newest, farrier: farrier.newest, dentist: dentist.newest)
+    }
+
+    /// The records of `kind` with a next due date that no newer record has
+    /// superseded, soonest first. Nil until the kind has been read once.
+    func scheduledIDs(_ kind: CareKind) -> [PersistentIdentifier]? { scans[kind]?.scheduled }
+
+    /// Rescans `kinds` once no further change arrives for `debounce`.
+    func invalidate(_ kinds: Set<CareKind> = Set(CareKind.allCases)) {
+        stale.formUnion(kinds)
+        revision &+= 1
+        guard refreshTask == nil else { return }
+        refreshTask = Task { [weak self] in
+            await self?.refresh()
+        }
+    }
+
+    private func refresh() async {
+        defer { refreshTask = nil }
+        while !stale.isEmpty {
+            // The first read has nothing to show meanwhile, so it doesn't wait.
+            var settled = scans.isEmpty ? revision : nil
+            while settled != revision {
+                settled = revision
+                try? await Task.sleep(for: debounce)
+            }
+            let kinds = stale
+            stale = []
+            do {
+                let result = try await scanner(kinds, container)
+                // A kind saved during the scan is out of date: the next pass reads it again.
+                for (kind, scan) in result where !stale.contains(kind) && scans[kind] != scan {
+                    scans[kind] = scan
+                }
+            } catch {
+                BarnHubLogger.error("Care record scan failed: \(error.localizedDescription)")
+                stale.formUnion(kinds)  // retried with the next change
+                return
+            }
+        }
     }
 }
 
@@ -223,19 +440,30 @@ enum DashboardQueries {
         )
     }
 
-    // Every record with a next due date, soonest first: the Vet, Farrier and
-    // Dentist Schedule lists, before superseded records are dropped (#50).
+    // The Vet, Farrier and Dentist Schedule lists: the current records from
+    // `NewestCareRecordsStore.scheduledIDs`, soonest first. Fetching them by ID
+    // leaves the superseded history unread, and as a `@Query` still follows
+    // edits and deletes at once.
 
-    static var vetScheduled: FetchDescriptor<VetRecord> {
-        FetchDescriptor(predicate: #Predicate<VetRecord> { $0.nextDueDate != nil }, sortBy: [SortDescriptor(\.nextDueDate)])
+    static func vetScheduled(_ ids: [PersistentIdentifier]) -> FetchDescriptor<VetRecord> {
+        FetchDescriptor(
+            predicate: #Predicate<VetRecord> { ids.contains($0.persistentModelID) && $0.nextDueDate != nil },
+            sortBy: [SortDescriptor(\.nextDueDate)]
+        )
     }
 
-    static var farrierScheduled: FetchDescriptor<FarrierVisit> {
-        FetchDescriptor(predicate: #Predicate<FarrierVisit> { $0.nextDueDate != nil }, sortBy: [SortDescriptor(\.nextDueDate)])
+    static func farrierScheduled(_ ids: [PersistentIdentifier]) -> FetchDescriptor<FarrierVisit> {
+        FetchDescriptor(
+            predicate: #Predicate<FarrierVisit> { ids.contains($0.persistentModelID) && $0.nextDueDate != nil },
+            sortBy: [SortDescriptor(\.nextDueDate)]
+        )
     }
 
-    static var dentistScheduled: FetchDescriptor<DentistVisit> {
-        FetchDescriptor(predicate: #Predicate<DentistVisit> { $0.nextDueDate != nil }, sortBy: [SortDescriptor(\.nextDueDate)])
+    static func dentistScheduled(_ ids: [PersistentIdentifier]) -> FetchDescriptor<DentistVisit> {
+        FetchDescriptor(
+            predicate: #Predicate<DentistVisit> { ids.contains($0.persistentModelID) && $0.nextDueDate != nil },
+            sortBy: [SortDescriptor(\.nextDueDate)]
+        )
     }
 
     /// Incomplete reminders due in `[start, end]`.
@@ -313,9 +541,9 @@ enum DashboardQueries {
 /// Everything Home shows that is derived from records, computed once per render
 /// from the bounded fetches Home runs (see `HomeSummary.Window`).
 struct HomeSummary {
-    /// The fetch bounds as of `anchor`. Home rebuilds its queries when it appears,
-    /// returns to the foreground or the date changes; the exact "now" cut-offs
-    /// are applied when the summary is computed, so a later render stays correct.
+    /// The fetch bounds as of `anchor`. Home rebuilds its queries when the date
+    /// changes; the exact "now" cut-offs are applied when the summary is computed,
+    /// so a later render stays correct.
     struct Window: Equatable {
         let anchor: Date
         let today: Date
@@ -354,7 +582,8 @@ struct HomeSummary {
         var farrierVisits: [FarrierVisit] = []
         var dentistVisits: [DentistVisit] = []
         var lowStock: [SupplyItem] = []
-        var newest = NewestCareRecords()
+        /// Nil until the newest records are read; care due dates are left out.
+        var newest: NewestCareRecords? = NewestCareRecords()
     }
 
     static let unpaidLimit = 4
@@ -374,9 +603,9 @@ struct HomeSummary {
         lowStock = inputs.lowStock
         unpaidLessons = inputs.unpaidLessons.filter { $0.date <= now }
 
-        let vet = NewestCareRecords.current(inputs.vetRecords, newest: inputs.newest.vet)
-        let farrier = NewestCareRecords.current(inputs.farrierVisits, newest: inputs.newest.farrier)
-        let dentist = NewestCareRecords.current(inputs.dentistVisits, newest: inputs.newest.dentist)
+        let vet = NewestCareRecords.current(inputs.vetRecords, newest: inputs.newest?.vet)
+        let farrier = NewestCareRecords.current(inputs.farrierVisits, newest: inputs.newest?.farrier)
+        let dentist = NewestCareRecords.current(inputs.dentistVisits, newest: inputs.newest?.dentist)
 
         let startOfToday = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
@@ -511,7 +740,8 @@ struct ScheduleEventIndex {
         var farrierVisits: [FarrierVisit] = []
         var dentistVisits: [DentistVisit] = []
         var lessons: [Lesson] = []
-        var newest = NewestCareRecords()
+        /// Nil until the newest records are read; care due dates are left out.
+        var newest: NewestCareRecords? = NewestCareRecords()
     }
 
     /// The fetch window for the calendar showing `date`: its month plus a week
@@ -543,7 +773,7 @@ struct ScheduleEventIndex {
         let unknownHorse = appLocalized("Unknown Horse", comment: "Fallback horse name")
         let noClient = appLocalized("No Client", comment: "Calendar lesson title when the lesson has no client")
         func appendCare<R: HorseCareRecord>(
-            _ records: [R], newest: [PersistentIdentifier: SupersedeKey], type: ScheduleEventType,
+            _ records: [R], newest: [PersistentIdentifier: SupersedeKey]?, type: ScheduleEventType,
             title: (String) -> String, provider: (R) -> String
         ) {
             for record in NewestCareRecords.current(records, newest: newest) {
@@ -559,11 +789,11 @@ struct ScheduleEventIndex {
                 ))
             }
         }
-        appendCare(inputs.vetRecords, newest: inputs.newest.vet, type: .vet,
+        appendCare(inputs.vetRecords, newest: inputs.newest?.vet, type: .vet,
                    title: { appLocalized("Vet: \($0)", comment: "Calendar event title for a vet visit coming due: the horse's name") }) { $0.vetName }
-        appendCare(inputs.farrierVisits, newest: inputs.newest.farrier, type: .farrier,
+        appendCare(inputs.farrierVisits, newest: inputs.newest?.farrier, type: .farrier,
                    title: { appLocalized("Farrier: \($0)", comment: "Calendar event title for a farrier visit coming due: the horse's name") }) { $0.farrierName }
-        appendCare(inputs.dentistVisits, newest: inputs.newest.dentist, type: .dentist,
+        appendCare(inputs.dentistVisits, newest: inputs.newest?.dentist, type: .dentist,
                    title: { appLocalized("Dentist: \($0)", comment: "Calendar event title for a dentist visit coming due: the horse's name") }) { $0.dentistName }
 
         for lesson in inputs.lessons {
@@ -606,5 +836,71 @@ struct ScheduleEventIndex {
             lessons: try context.fetch(DashboardQueries.calendarLessons(from: window.start, through: window.end)),
             newest: newest ?? NewestCareRecords.fetch(in: context)
         )
+    }
+}
+
+// MARK: - Barn and Schedule lists
+
+extension DashboardQueries {
+    /// The Reminders list. Completed rows pile up with every finished recurring
+    /// reminder, so they are only fetched while they are shown (#186).
+    static func reminderList(includeCompleted: Bool) -> FetchDescriptor<Reminder> {
+        var predicate: Predicate<Reminder>?
+        if !includeCompleted {
+            predicate = #Predicate<Reminder> { !$0.isCompleted }
+        }
+        return FetchDescriptor(predicate: predicate, sortBy: [SortDescriptor(\.dueDate)])
+    }
+
+    /// The Lessons list, newest first. Upcoming skips one-off lessons without a
+    /// next date, which `Lesson.scheduledDate` never lists; as in
+    /// `Lesson.frequency`, unknown raw values count as one-off.
+    static func lessonList(upcomingOnly: Bool) -> FetchDescriptor<Lesson> {
+        let recurringRaws = ReminderFrequency.allCases.filter { $0 != .once }.map(\.rawValue)
+        var predicate: Predicate<Lesson>?
+        if upcomingOnly {
+            predicate = #Predicate<Lesson> { recurringRaws.contains($0.frequencyRaw) || $0.nextDate != nil }
+        }
+        return FetchDescriptor(predicate: predicate, sortBy: [SortDescriptor(\.date, order: .reverse)])
+    }
+
+    /// Barn notes, newest first, optionally of one category. As in
+    /// `BarnNote.category`, unknown raw values count as General.
+    static func barnNotes(category: BarnNoteCategory?) -> FetchDescriptor<BarnNote> {
+        var predicate: Predicate<BarnNote>?
+        if category == .general {
+            let otherRaws = BarnNoteCategory.allCases.filter { $0 != .general }.map(\.rawValue)
+            predicate = #Predicate<BarnNote> { !otherRaws.contains($0.categoryRaw) }
+        } else if let raw = category?.rawValue {
+            predicate = #Predicate<BarnNote> { $0.categoryRaw == raw }
+        }
+        return FetchDescriptor(predicate: predicate, sortBy: [SortDescriptor(\.date, order: .reverse)])
+    }
+}
+
+/// One day's section of the Barn Notes list.
+struct BarnNoteDay: Identifiable {
+    /// The start of the day.
+    let id: Date
+    var notes: [BarnNote]
+
+    /// Splits notes already sorted newest first into days, in one pass.
+    static func group(_ notes: [BarnNote], calendar: Calendar = .current) -> [BarnNoteDay] {
+        var days: [BarnNoteDay] = []
+        for note in notes {
+            // Newest first, so anything not before the last day's start is in it.
+            if let start = days.last?.id, note.date >= start {
+                days[days.count - 1].notes.append(note)
+            } else {
+                days.append(BarnNoteDay(id: calendar.startOfDay(for: note.date), notes: [note]))
+            }
+        }
+        return days
+    }
+
+    func title(today: Date, yesterday: Date) -> String {
+        if id == today { return appLocalized("Today", comment: "Barn notes section for today") }
+        if id == yesterday { return appLocalized("Yesterday", comment: "Barn notes section for yesterday") }
+        return id.formatted(.dateTime.month(.wide).day().year().locale(.app))
     }
 }

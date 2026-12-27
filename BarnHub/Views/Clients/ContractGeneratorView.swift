@@ -3,6 +3,8 @@ import SwiftData
 
 struct ContractGeneratorView: View {
     let clientID: PersistentIdentifier
+    /// Closes this sheet and opens the client's Manage Horses screen.
+    let onAssignHorses: () -> Void
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
@@ -43,9 +45,12 @@ struct ContractGeneratorView: View {
                     if assignedHorses.isEmpty {
                         Text("No horses assigned to this client")
                             .foregroundStyle(.secondary)
+                        if contractType.requiresHorse {
+                            Button("Assign Horses", action: onAssignHorses)
+                        }
                     } else {
                         Picker("Select Horse", selection: $selectedHorseID) {
-                            Text("Select a horse").tag(nil as PersistentIdentifier?)
+                            Text(contractType.requiresHorse ? LocalizedStringKey("Select a horse") : "None").tag(nil as PersistentIdentifier?)
                             ForEach(assignedHorses, id: \.persistentModelID) { horse in
                                 Text(horse.name).tag(horse.persistentModelID as PersistentIdentifier?)
                             }
@@ -75,7 +80,7 @@ struct ContractGeneratorView: View {
                             Spacer()
                         }
                     }
-                    .disabled(selectedHorseID == nil || isGenerating)
+                    .disabled((contractType.requiresHorse && selectedHorse == nil) || isGenerating)
                 }
             }
             .navigationTitle("Generate Contract")
@@ -93,11 +98,13 @@ struct ContractGeneratorView: View {
                 }
             }
         }
+        .macFormSheetStyle()
     }
 
     private func generateAndShare() {
-        guard let client, let horse = selectedHorse, !isGenerating else { return }
         let type = contractType
+        let horse = selectedHorse
+        guard let client, horse != nil || !type.requiresHorse, !isGenerating else { return }
         let document = ContractPDFService.document(
             type: type,
             clientName: client.fullName,
@@ -105,9 +112,9 @@ struct ContractGeneratorView: View {
             clientEmail: client.email,
             emergencyContact: client.emergencyContact,
             emergencyPhone: client.emergencyPhone,
-            horseName: horse.name,
-            horseBreed: horse.breed,
-            stallNumber: horse.stallNumber,
+            horseName: horse?.name,
+            horseBreed: horse?.breed ?? "",
+            stallNumber: horse?.stallNumber ?? "",
             startDate: startDate,
             monthlyRate: monthlyRate
         )

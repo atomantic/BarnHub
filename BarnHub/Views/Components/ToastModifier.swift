@@ -7,6 +7,12 @@ final class ToastState {
     private(set) var isClosing = false
     var message = ""
     var isError = false
+    /// Bumped by every `show`, so each toast gets its own auto-hide timer.
+    private(set) var presentationID = 0
+
+    @ObservationIgnored private var closeTask: Task<Void, Never>?
+    /// Set from `closeAfterToast` until the close has run.
+    @ObservationIgnored private var pendingFallback: (@MainActor () -> Void)?
 
     /// Closes the form sheet this toast lives in, when it lives in one. Set by
     /// `.toast(_:)` from the environment (see `FormSheet`).
@@ -16,6 +22,20 @@ final class ToastState {
         self.message = message
         self.isError = isError
         self.isPresented = true
+        presentationID += 1
+    }
+
+    /// Hides the toast after `duration`, unless cancelled first: a newer toast
+    /// cancels the previous one's timer and must stay up.
+    @MainActor
+    func autoHide(after duration: Duration = .seconds(2)) async {
+        guard isPresented else { return }
+        do {
+            try await Task.sleep(for: duration)
+        } catch {
+            return
+        }
+        isPresented = false
     }
 
     @MainActor
@@ -31,43 +51,38 @@ final class ToastState {
     func closeAfterToast(fallback: @escaping @MainActor () -> Void) {
         guard !isClosing else { return }
         isClosing = true
-        Task {
+        pendingFallback = fallback
+        resumePendingClose()
+    }
+
+    /// Stops a close that hasn't run yet because the form left the screen, so it
+    /// can't act on whatever is shown next.
+    @MainActor
+    func cancelPendingClose() {
+        closeTask?.cancel()
+        closeTask = nil
+    }
+
+    /// Restarts a cancelled close if the same form comes back (a tab switch, say),
+    /// which would otherwise stay disabled.
+    @MainActor
+    func resumePendingClose() {
+        guard closeTask == nil, let fallback = pendingFallback else { return }
+        closeTask = Task {
             do {
                 try await Task.sleep(for: .seconds(0.5))
             } catch {
                 return
             }
+            guard !Task.isCancelled else { return }
+            closeTask = nil
+            pendingFallback = nil
             if let closeFormSheet {
                 closeFormSheet()
             } else {
                 fallback()
             }
         }
-    }
-}
-
-struct ToastModifier: ViewModifier {
-    @Binding var isPresented: Bool
-    let message: String
-    var isError: Bool = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .top) {
-                if isPresented {
-                    ToastView(message: message, isError: isError)
-                        .padding(.top, 8)
-                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                        .zIndex(1)
-                }
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isPresented)
-            .task(id: isPresented) {
-                guard isPresented else { return }
-                try? await Task.sleep(for: .seconds(2))
-                if isPresented { isPresented = false }
-            }
     }
 }
 
@@ -79,7 +94,11 @@ struct ToastStateModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .disabled(state.isClosing)
-            .onAppear { state.closeFormSheet = closeFormSheet }
+            .onAppear {
+                state.closeFormSheet = closeFormSheet
+                state.resumePendingClose()
+            }
+            .onDisappear { state.cancelPendingClose() }
             .overlay(alignment: .top) {
                 if state.isPresented {
                     ToastView(message: state.message, isError: state.isError)
@@ -89,11 +108,7 @@ struct ToastStateModifier: ViewModifier {
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: state.isPresented)
-            .task(id: state.isPresented) {
-                guard state.isPresented else { return }
-                try? await Task.sleep(for: .seconds(2))
-                if state.isPresented { state.isPresented = false }
-            }
+            .task(id: state.presentationID) { await state.autoHide() }
     }
 }
 

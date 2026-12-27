@@ -150,6 +150,14 @@ final class SyncMonitorEventTests: XCTestCase {
         XCTAssertEqual(monitor.status, .idle)
         XCTAssertNil(monitor.lastSuccessfulSync)
     }
+
+    func test_startDeliveredAfterCompletionDoesNotStaySyncing() {
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let id = UUID(), now = Date()
+        monitor.record(.export, id: id, start: now, end: now, succeeded: false)
+        monitor.record(.export, id: id, start: now, end: nil, succeeded: false)
+        XCTAssertEqual(monitor.status, .failed)
+    }
 }
 
 // MARK: - iCloud account changes
@@ -201,6 +209,71 @@ final class SyncMonitorAccountTests: XCTestCase {
 
         monitor.record(.import, id: UUID(), start: afterSwitch, end: afterSwitch, succeeded: true)
         XCTAssertEqual(monitor.status, .succeeded(afterSwitch))
+    }
+
+    func test_accountNotificationsForSameTokenKeepSyncState() async {
+        let center = NotificationCenter()
+        let monitor = SyncMonitor(notificationCenter: center, identityToken: { "A" as NSString })
+        let start = Date(), importID = UUID()
+        monitor.record(.export, id: UUID(), start: start, end: start, succeeded: false)
+        monitor.record(.import, id: UUID(), start: start, end: start, succeeded: true)
+        monitor.record(.import, id: importID, start: start, end: nil, succeeded: false)
+
+        await post([.CKAccountChanged, .NSUbiquityIdentityDidChange], on: center)
+        monitor.updateAccountAvailability()
+        XCTAssertEqual(monitor.status, .syncing)
+        XCTAssertEqual(monitor.lastSuccessfulSync, start)
+        XCTAssertEqual(monitor.importVersion, 1)
+
+        monitor.record(.import, id: importID, start: start, end: start, succeeded: true)
+        XCTAssertEqual(monitor.status, .failed)
+        XCTAssertEqual(monitor.importVersion, 2)
+    }
+
+    func test_switchingTokensResetsOnceForBothNotifications() async {
+        let center = NotificationCenter()
+        var token = "A" as NSString
+        let monitor = SyncMonitor(notificationCenter: center, identityToken: { token })
+        let start = Date()
+        monitor.record(.import, id: UUID(), start: start, end: start, succeeded: true)
+
+        token = "B"
+        await post([.NSUbiquityIdentityDidChange], on: center)
+        XCTAssertEqual(monitor.status, .idle)
+        XCTAssertNil(monitor.lastSuccessfulSync)
+        XCTAssertEqual(monitor.importVersion, 2)
+
+        let importID = UUID(), afterSwitch = Date().addingTimeInterval(1)
+        monitor.record(.import, id: importID, start: afterSwitch, end: nil, succeeded: false)
+        await post([.CKAccountChanged], on: center)
+        XCTAssertEqual(monitor.status, .syncing)
+        XCTAssertEqual(monitor.importVersion, 2)
+        monitor.record(.import, id: importID, start: afterSwitch, end: afterSwitch, succeeded: true)
+        XCTAssertEqual(monitor.status, .succeeded(afterSwitch))
+    }
+
+    func test_switchingTokensIsDetectedOnResume() {
+        var token = "A" as NSString
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), identityToken: { token })
+        let start = Date()
+        monitor.record(.import, id: UUID(), start: start, end: start, succeeded: true)
+
+        token = "B"
+        monitor.updateAccountAvailability()
+        monitor.updateAccountAvailability()
+        XCTAssertEqual(monitor.status, .idle)
+        XCTAssertNil(monitor.lastSuccessfulSync)
+        XCTAssertEqual(monitor.importVersion, 2)
+    }
+
+    /// Posts, then waits for the monitor's main-queue work, which is FIFO.
+    private func post(_ names: [Notification.Name], on center: NotificationCenter) async {
+        for name in names {
+            center.post(name: name, object: nil)
+        }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
     }
 
     private func changeIdentity(of monitor: SyncMonitor, on center: NotificationCenter) async {

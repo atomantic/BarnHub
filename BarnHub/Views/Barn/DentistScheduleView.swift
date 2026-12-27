@@ -1,16 +1,10 @@
 import SwiftUI
-import SwiftData
 
 struct DentistScheduleView: View {
-    // Only records with a next due date, sorted by it in the store (#32);
-    // ScheduleListView drops the superseded ones (#50).
-    @Query(DashboardQueries.dentistScheduled)
-    private var scheduledVisits: [DentistVisit]
-
     var body: some View {
-        ScheduleListView(
-            records: scheduledVisits,
-            newest: \.dentist,
+        ScheduleListView<DentistVisit>(
+            kind: .dentist,
+            descriptor: DashboardQueries.dentistScheduled,
             editRoute: HorseRoute.editDentistVisit,
             providerName: { $0.dentistName },
             description: { $0.serviceDescription },

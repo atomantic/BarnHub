@@ -14,9 +14,15 @@ final class Router {
     /// (`ListDetailSplit`), kept here so the sidebar and deep links can drive it.
     var selectedHorseID: PersistentIdentifier?
     var selectedClientID: PersistentIdentifier?
-    /// Whether the Horses / Clients tab is currently showing its list beside the detail.
-    var horsesShowSplit = false
-    var clientsShowSplit = false
+    /// Whether the Horses and Clients tabs show their list beside the detail.
+    /// Set by the root view, which measures whichever tab is showing, so it's
+    /// current even for a tab that isn't mounted (#160).
+    var showsSplit = false
+
+    /// Whether the list column's selection is what's on screen, so the sidebar
+    /// should highlight it: not when a detail is pushed over the list.
+    var showsHorseSelection: Bool { selectedTab == .horses && showsSplit && horsesPath.isEmpty }
+    var showsClientSelection: Bool { selectedTab == .clients && showsSplit && clientsPath.isEmpty }
 
     /// Add/edit forms open as sheets instead of pushing (Mac, and iPad-sized
     /// windows). Set by the root view from the platform and size class.
@@ -30,6 +36,58 @@ final class Router {
     struct PresentedForm: Identifiable {
         let id = UUID()
         let route: AnyHashable
+    }
+
+    /// Closes the form sheet only if it still shows the form `id`: a late close
+    /// from an earlier form must leave a newer one open.
+    func closeForm(id: PresentedForm.ID) {
+        if presentedForm?.id == id { presentedForm = nil }
+    }
+
+    /// A root sheet that must be finished before anything else opens.
+    enum BlockingSheet {
+        case firstLaunch
+    }
+
+    /// What the root view's one sheet shows. Separate `.sheet` modifiers on the
+    /// same view drop all but one presentation and leave its state set (#162).
+    enum RootSheet: Identifiable {
+        case blocking(BlockingSheet)
+        case form(PresentedForm)
+
+        var id: AnyHashable {
+            switch self {
+            case .blocking(let sheet): sheet
+            case .form(let form): form.id
+            }
+        }
+    }
+
+    var blockingSheet: BlockingSheet?
+    /// The welcome pages replayed from Settings, which presents them itself.
+    var isReplayingWelcome = false
+
+    var rootSheet: RootSheet? {
+        get { blockingSheet.map(RootSheet.blocking) ?? presentedForm.map(RootSheet.form) }
+        set {
+            // SwiftUI only writes nil, to dismiss the sheet being shown.
+            guard newValue == nil else { return }
+            if blockingSheet != nil {
+                blockingSheet = nil
+            } else {
+                presentedForm = nil
+            }
+        }
+    }
+
+    /// Whether onboarding or the storage bug report is up, so no form may open.
+    var blocksForms: Bool {
+        blockingSheet != nil || isReplayingWelcome
+    }
+
+    func dismissForm() {
+        presentedForm = nil
+        formPath = NavigationPath()
     }
 
     enum AppTab: String, CaseIterable {
@@ -73,6 +131,7 @@ final class Router {
     static let repeatPushInterval: TimeInterval = 0.5
 
     func navigate(to route: any Hashable, tab: AppTab? = nil, now: Date = .now) {
+        if blocksForms, Self.isForm(route) { return }
         let key = AnyHashable(route)
         if key == AnyHashable(SubscriptionRoute.paywall), let lastPush, lastPush.route == key,
            now.timeIntervalSince(lastPush.at) < Self.repeatPushInterval {
@@ -105,7 +164,7 @@ final class Router {
     /// otherwise pushes it onto the Horses stack.
     func showHorse(_ id: PersistentIdentifier) {
         selectedTab = .horses
-        if horsesShowSplit {
+        if showsSplit {
             popToRoot(tab: .horses)
             selectedHorseID = id
         } else {
@@ -117,7 +176,7 @@ final class Router {
     /// otherwise pushes it onto the Clients stack.
     func showClient(_ id: PersistentIdentifier) {
         selectedTab = .clients
-        if clientsShowSplit {
+        if showsSplit {
             popToRoot(tab: .clients)
             selectedClientID = id
         } else {

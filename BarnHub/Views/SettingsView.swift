@@ -14,7 +14,9 @@ struct SettingsView: View {
     #if os(iOS)
     @State private var showRedeemCodeSheet = false
     #endif
+    #if os(iOS)
     @State private var showManageSubscription = false
+    #endif
     @State private var showWelcomeSheet = false
     @State private var showBugReport = false
     #if os(macOS)
@@ -97,8 +99,8 @@ struct SettingsView: View {
         settingsContent
             .navigationTitle("Settings")
             .inlineNavTitle()
-            .barnManageSubscriptionsSheet(isPresented: $showManageSubscription)
             #if os(iOS)
+            .manageSubscriptionsSheet(isPresented: $showManageSubscription)
             .offerCodeRedemption(isPresented: $showRedeemCodeSheet) { result in
                 switch result {
                 case .success:
@@ -121,7 +123,12 @@ struct SettingsView: View {
             }
             #endif
             .sheet(isPresented: $showWelcomeSheet) {
-                FirstLaunchSheet()
+                FirstLaunchSheet(isReplay: true)
+                    #if os(iOS)
+                    // Keeps a keyboard's New shortcuts from opening a form under it.
+                    .onAppear { router.isReplayingWelcome = true }
+                    .onDisappear { router.isReplayingWelcome = false }
+                    #endif
             }
             .sheet(isPresented: $showBugReport) {
                 BugReportView()
@@ -300,10 +307,12 @@ struct SettingsView: View {
                     }
                 }
                 if storeService.needsSubscriptionManagement {
-                    Button {
-                        showManageSubscription = true
-                    } label: {
-                        settingsRow("Manage Subscription", icon: "creditcard")
+                    if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
+                        Button {
+                            openURL(url)
+                        } label: {
+                            settingsRow("Manage Subscription", icon: "creditcard")
+                        }
                     }
                 }
             } else {

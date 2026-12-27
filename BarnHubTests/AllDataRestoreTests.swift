@@ -1,4 +1,5 @@
 import XCTest
+import CryptoKit
 import SwiftData
 import CoreGraphics
 import os
@@ -111,12 +112,14 @@ final class AllDataRestoreTests: XCTestCase {
         context.insert(general)
 
         let lesson = Lesson(date: date(2026, 5, 2, hour: 16, minute: 15), duration: 45, lessonType: .group, notes: "Bring helmet",
-                            cost: 70, isPaid: true, frequency: .weekly, nextDate: date(2026, 5, 9))
+                            cost: 70, isPaid: true, frequency: .weekly, nextDate: date(2026, 5, 9, hour: 17, minute: 45))
         context.insert(lesson)
         lesson.client = janeB
         lesson.horse = stormA
 
-        context.insert(BarnNote(content: "Fence fixed, north side", date: date(2026, 5, 3), category: .general, horse: stormA))
+        context.insert(BarnNote(content: "Fence fixed, north side", date: date(2026, 5, 3, hour: 7, minute: 45), category: .general, horse: stormA))
+        // The same note again that evening is a note of its own.
+        context.insert(BarnNote(content: "Fence fixed, north side", date: date(2026, 5, 3, hour: 18, minute: 5), category: .general, horse: stormA))
         context.insert(BarnNote(content: "Barn-wide note", date: date(2026, 5, 4)))
         context.insert(SupplyItem(name: "Shavings", categoryRaw: "Bedding", quantity: 12, unit: "bags", reorderThreshold: 4,
                                   lastOrderedDate: date(2026, 4, 1)))
@@ -185,10 +188,10 @@ final class AllDataRestoreTests: XCTestCase {
         try add("plan", FeedPlanEntry.self) { ["\($0.amount)", $0.unitRaw, $0.feedTimeRaw, $0.assignedPerson, $0.notes, horse($0.horse), product($0.product)] }
         try add("reminders", Reminder.self) { [t($0.dueDate), $0.title, $0.notes, "\($0.isCompleted)", $0.frequencyRaw, horse($0.horse)] }
         try add("lessons", Lesson.self) {
-            [t($0.date), "\($0.duration)", $0.lessonTypeRaw, $0.notes, "\($0.cost)", "\($0.isPaid)", $0.frequencyRaw, d($0.nextDate),
+            [t($0.date), "\($0.duration)", $0.lessonTypeRaw, $0.notes, "\($0.cost)", "\($0.isPaid)", $0.frequencyRaw, $0.nextDate.map(t) ?? "-",
              client($0.client), horse($0.horse)]
         }
-        try add("notes", BarnNote.self) { [d($0.date), $0.categoryRaw, $0.content, horse($0.horse)] }
+        try add("notes", BarnNote.self) { [t($0.date), $0.categoryRaw, $0.content, horse($0.horse)] }
         try add("supplies", SupplyItem.self) { [$0.name, $0.categoryRaw, "\($0.quantity)", $0.unit, "\($0.reorderThreshold)", d($0.lastOrderedDate)] }
         try add("invoices", Invoice.self) { [d($0.startDate), d($0.endDate), "\($0.totalAmount)", d($0.createdAt), bytes($0.pdfData), client($0.client)] }
         try add("horseDocs", HorseDocument.self) { [$0.title, $0.typeRaw, d($0.createdAt), bytes($0.fileData), horse($0.horse)] }
@@ -433,7 +436,7 @@ final class AllDataRestoreTests: XCTestCase {
         let reader = try CSVReader(url: url)
         let header = try XCTUnwrap(reader.nextRow())
         var rows: [[String]] = []
-        while let row = reader.nextRow() { rows.append(row) }
+        while let row = try reader.nextRow() { rows.append(row) }
         let writer = try CSVWriter(url: url)
         try writer.writeRow(header)
         for row in rows.reversed() { try writer.writeRow(row) }
@@ -534,6 +537,19 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    func test_negativeEntry_storedAsMagnitude_keepsTypeAndAddsNothingOnRestore() async throws {
+        context.insert(Transaction(amount: (-50.0).storedMagnitude, memo: "Hay", type: .expense))
+        try context.save()
+        let folder = try await exportAllData()
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(result.imported, 0)
+        let stored = try ModelContext(container).fetch(FetchDescriptor<Transaction>())
+        XCTAssertEqual(stored.map(\.amount), [50])
+        XCTAssertEqual(stored.map(\.type), [.expense])
+    }
+
     func test_restoringIntoAnEditedStore_addsOnlyWhatIsMissing() async throws {
         try seed()
         let folder = try await exportAllData()
@@ -604,6 +620,197 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertTrue(try snapshot().values.allSatisfy(\.isEmpty))
     }
 
+    func test_midStreamReadFailure_rollsBackSavedRestoreBatches() async throws {
+        enum ReadFailure: Error { case interrupted }
+        try seed()
+        let folder = try await exportAllData()
+        try wipe()
+
+        let container = try XCTUnwrap(container)
+        let existing = Horse(name: "Existing horse")
+        let existingContext = ModelContext(container)
+        existingContext.insert(existing)
+        try existingContext.save()
+        let before = try snapshot()
+
+        var options = self.options
+        options.batchSize = 1
+        let firstChunk = Data("Date,Type,Category,Amount\n2026-01-15,income,boarding,250.0\n".utf8)
+        var savedBeforeFailure = 0
+        let restorer = DataRestoreService.Restorer(root: folder, container: container, options: options, makeReader: { url in
+            guard url.lastPathComponent == "transactions.csv" else { return try CSVReader(url: url) }
+            var chunk: Data? = firstChunk
+            return try CSVReader(totalBytes: Int64(firstChunk.count)) { _ in
+                guard let bytes = chunk else {
+                    savedBeforeFailure = try ModelContext(container).fetchCount(FetchDescriptor<Transaction>())
+                    throw ReadFailure.interrupted
+                }
+                chunk = nil
+                return bytes
+            }
+        })
+
+        XCTAssertThrowsError(try restorer.run(progress: nil, step: nil)) { error in
+            XCTAssertEqual(error as? ReadFailure, .interrupted)
+        }
+        XCTAssertEqual(savedBeforeFailure, 1, "the transaction was saved before the read failed")
+        XCTAssertEqual(try snapshot(), before, "undo also removes rows saved by earlier files")
+    }
+
+    // MARK: Same-day documents and invoices (#174)
+
+    /// A horse and a client, so photos and invoices have owners.
+    private func seedOwners() throws -> (Horse, Client) {
+        let horse = Horse(name: "Juniper")
+        let client = Client(firstName: "Test", lastName: "Rider")
+        context.insert(horse)
+        context.insert(client)
+        try context.save()
+        return (horse, client)
+    }
+
+    @discardableResult
+    private func addPhoto(_ bytes: UInt8, to horse: Horse, hour: Int) throws -> HorseDocument {
+        let doc = HorseDocument(title: "Photo", documentType: .photo, fileData: Data([bytes]))
+        doc.createdAt = date(2026, 2, 1, hour: hour)
+        context.insert(doc)
+        doc.horse = horse
+        try context.save()
+        return doc
+    }
+
+    @discardableResult
+    private func addPhoto(_ bytes: UInt8, to client: Client, hour: Int) throws -> ClientDocument {
+        let doc = ClientDocument(title: "Photo", documentType: .photo, fileData: Data([bytes]))
+        doc.createdAt = date(2026, 2, 1, hour: hour)
+        context.insert(doc)
+        doc.client = client
+        try context.save()
+        return doc
+    }
+
+    @discardableResult
+    private func addInvoice(total: Double, pdf: String, to client: Client, hour: Int) throws -> Invoice {
+        let invoice = Invoice(startDate: date(2026, 4, 1), endDate: date(2026, 4, 30), totalAmount: total,
+                              createdAt: date(2026, 5, 1, hour: hour), pdfData: Data(pdf.utf8))
+        context.insert(invoice)
+        invoice.client = client
+        try context.save()
+        return invoice
+    }
+
+    private func documentBytes<T: PersistentModel>(_: T.Type, _ data: (T) -> Data?) throws -> [[UInt8]] {
+        try ModelContext(container).fetch(FetchDescriptor<T>()).map { [UInt8](data($0) ?? Data()) }
+            .sorted { $0.lexicographicallyPrecedes($1) }
+    }
+
+    /// Exports list the newest first, so the deleted photo's row used to claim
+    /// the surviving one, which was then restored a second time.
+    func test_restore_recoversTheDeletedSameDayHorsePhoto_withoutDuplicatingTheOther() async throws {
+        let (horse, _) = try seedOwners()
+        try addPhoto(1, to: horse, hour: 9)
+        let second = try addPhoto(2, to: horse, hour: 10)
+        let folder = try await exportAllData()
+        context.delete(second)
+        try context.save()
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(try documentBytes(HorseDocument.self) { $0.fileData }, [[1], [2]])
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(result.filesRestored, 1)
+        let again = try await restore(folder)
+        XCTAssertEqual(again.imported, 0)
+        XCTAssertEqual(again.duplicates, result.imported + result.duplicates)
+    }
+
+    func test_restore_recoversTheDeletedSameDayClientPhoto_withoutDuplicatingTheOther() async throws {
+        let (_, client) = try seedOwners()
+        try addPhoto(1, to: client, hour: 9)
+        let second = try addPhoto(2, to: client, hour: 10)
+        let folder = try await exportAllData()
+        context.delete(second)
+        try context.save()
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(try documentBytes(ClientDocument.self) { $0.fileData }, [[1], [2]])
+        XCTAssertEqual(result.imported, 1)
+        let again = try await restore(folder)
+        XCTAssertEqual(again.imported, 0)
+        XCTAssertEqual(again.duplicates, result.imported + result.duplicates)
+    }
+
+    func test_keepDocumentsThenRestore_keepsBothTheExportedAndTheLaterSameDayPhoto() async throws {
+        let (horse, client) = try seedOwners()
+        let horsePhoto = try addPhoto(1, to: horse, hour: 9)
+        let clientPhoto = try addPhoto(3, to: client, hour: 9)
+        let folder = try await exportAllData()
+        context.delete(horsePhoto)
+        context.delete(clientPhoto)
+        try addPhoto(2, to: horse, hour: 10)
+        try addPhoto(4, to: client, hour: 10)
+
+        try RecordRemoval.deleteAllData(in: container, keepDocuments: true)
+        _ = try await restore(folder)
+
+        XCTAssertEqual(try documentBytes(HorseDocument.self) { $0.fileData }, [[1], [2]])
+        XCTAssertEqual(try documentBytes(ClientDocument.self) { $0.fileData }, [[3], [4]])
+    }
+
+    func test_restore_recoversARegeneratedSameDayInvoice_byTotalOrPDF() async throws {
+        // A different total, and the same total with a different PDF.
+        for (total, pdf) in [(650.0, "B"), (700.0, "B")] {
+            try RecordRemoval.deleteAllData(in: container, keepDocuments: false)
+            let (_, client) = try seedOwners()
+            try addInvoice(total: 700, pdf: "A", to: client, hour: 9)
+            let regenerated = try addInvoice(total: total, pdf: pdf, to: client, hour: 10)
+            let folder = try await exportAllData()
+            context.delete(regenerated)
+            try context.save()
+
+            let result = try await restore(folder)
+
+            XCTAssertEqual(try documentBytes(Invoice.self) { $0.pdfData }, [Array("A".utf8), Array("B".utf8)], "total=\(total)")
+            XCTAssertEqual(result.imported, 1)
+            let again = try await restore(folder)
+            XCTAssertEqual(again.imported, 0)
+            XCTAssertEqual(again.duplicates, result.imported + result.duplicates)
+        }
+    }
+
+    /// A listed file that's gone can't prove the row is the stored document.
+    func test_restore_missingFile_doesNotMatchADocumentWithContent() async throws {
+        let (horse, _) = try seedOwners()
+        try addPhoto(1, to: horse, hour: 9)
+        let folder = try await exportAllData()
+        try makeLegacy(folder)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("Documents"))
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(result.filesMissing, 1)
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(try documentBytes(HorseDocument.self) { $0.fileData }, [[], [1]])
+    }
+
+    /// Documents without a file still match each other, once each.
+    func test_restore_documentsWithoutFiles_matchOnMetadata() async throws {
+        let (horse, _) = try seedOwners()
+        for _ in 0..<2 {
+            let doc = HorseDocument(title: "Empty", documentType: .pdf, fileData: nil)
+            context.insert(doc)
+            doc.horse = horse
+        }
+        try context.save()
+        let folder = try await exportAllData()
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(result.imported, 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<HorseDocument>()), 2)
+    }
+
     func test_missingFile_isCountedAndTheRecordStillRestores() async throws {
         try seed()
         let folder = try await exportAllData()
@@ -612,7 +819,7 @@ final class AllDataRestoreTests: XCTestCase {
         let reader = try CSVReader(url: folder.appendingPathComponent("horse_documents.csv"))
         let header = try XCTUnwrap(reader.nextRow())
         var papersPath: String?
-        while let row = reader.nextRow() {
+        while let row = try reader.nextRow() {
             let record = Dictionary(uniqueKeysWithValues: zip(header, row))
             if record["Title"] == "Papers" { papersPath = record["File"] }
         }
@@ -653,6 +860,40 @@ final class AllDataRestoreTests: XCTestCase {
         try wipe()
         let result = try await restore(folder.deletingLastPathComponent())
         XCTAssertGreaterThan(result.imported, 0)
+    }
+
+    func test_backupWithoutNextTime_restoresTheLessonDateAtNoon() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        let csv = folder.appendingPathComponent("lessons.csv")
+        let text = try String(contentsOf: csv, encoding: .utf8)
+        XCTAssertTrue(text.contains(",Next Time") && text.contains(",17:45"))
+        try text.replacingOccurrences(of: ",Next Time", with: "").replacingOccurrences(of: ",17:45", with: "")
+            .write(to: csv, atomically: true, encoding: .utf8)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(AllDataManifest.fileName))
+        try AllDataManifest.write(in: folder, options: options)
+        try wipe()
+
+        _ = try await restore(folder)
+
+        let lesson = try XCTUnwrap(ModelContext(container).fetch(FetchDescriptor<Lesson>()).first)
+        XCTAssertEqual(lesson.nextDate, date(2026, 5, 9))
+    }
+
+    func test_barnNotesWithoutTime_restoreAtNoonAndStillMatchExistingNotes() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        try dropColumns(["Time"], from: .barnNotes, in: folder)
+
+        let intoExisting = try await restore(folder)
+        XCTAssertEqual(intoExisting.imported, 0)
+        XCTAssertEqual(intoExisting.skipped, 0)
+
+        try wipe()
+        let intoEmpty = try await restore(folder)
+        XCTAssertEqual(intoEmpty.skipped, 0)
+        let notes = try ModelContext(container).fetch(FetchDescriptor<BarnNote>())
+        XCTAssertEqual(notes.map(\.date).sorted(), [date(2026, 5, 3), date(2026, 5, 3), date(2026, 5, 4)])
     }
 
     func test_folderWithoutAnExport_isRejected() async throws {
@@ -819,6 +1060,187 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
         let additive = try await restore(folder)
         XCTAssertEqual(additive.imported, 0)
+    }
+
+    func test_validation_countsAttachmentsLikeARestoreWithoutReadingThem() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        let trial = try ModelContainer(for: BarnHubSchema.schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let restorer = DataRestoreService.Restorer(root: folder, container: trial, options: options,
+                                                   replacement: true, validateOnly: true)
+        let result = try restorer.run(progress: nil, step: nil)
+
+        XCTAssertEqual(result.filesRestored, seededFiles)
+        XCTAssertEqual(result.filesMissing, 0)
+        XCTAssertEqual(result.imported, try recordCount(snapshot()))
+        let check = ModelContext(trial)
+        XCTAssertTrue(try check.fetch(FetchDescriptor<Horse>()).allSatisfy { $0.photoData == nil && $0.thumbnailData == nil })
+        XCTAssertTrue(try check.fetch(FetchDescriptor<FeedProduct>()).allSatisfy { $0.photoData == nil && $0.thumbnailData == nil })
+        XCTAssertTrue(try check.fetch(FetchDescriptor<Invoice>()).allSatisfy { $0.pdfData == nil })
+        XCTAssertTrue(try check.fetch(FetchDescriptor<HorseDocument>()).allSatisfy { $0.fileData == nil })
+        XCTAssertTrue(try check.fetch(FetchDescriptor<ClientDocument>()).allSatisfy { $0.fileData == nil })
+        XCTAssertNoThrow(try DataRestoreService.validateReplacement(in: folder, options: options))
+    }
+
+    func test_validation_rejectsSkippedRowsAndMissingOrUnsafeAttachments() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        let manager = FileManager.default
+        func assertRejected(_ label: String) {
+            XCTAssertThrowsError(try DataRestoreService.validateReplacement(in: folder, options: options), label) {
+                XCTAssertEqual($0 as? DataRestoreService.RestoreError, .incompleteExport, label)
+            }
+        }
+        func edit(_ name: String, _ change: (String) -> String, then check: () -> Void) throws {
+            let url = folder.appendingPathComponent(name)
+            let original = try String(contentsOf: url, encoding: .utf8)
+            let changed = change(original)
+            XCTAssertNotEqual(changed, original, name)
+            try changed.write(to: url, atomically: true, encoding: .utf8)
+            check()
+            try original.write(to: url, atomically: true, encoding: .utf8)
+        }
+        let photo = "Photos/Feed/Senior_Feed.jpg"
+        try edit("weight_entries.csv", { $0 + "bad,row\n" }) { assertRejected("malformed row") }
+        try edit("feed_products.csv", { $0.replacingOccurrences(of: photo, with: "../../outside.jpg") }) {
+            assertRejected("path outside the folder")
+        }
+
+        let url = folder.appendingPathComponent(photo)
+        let aside = folder.appendingPathComponent("aside.jpg")
+        try manager.moveItem(at: url, to: aside)
+        assertRejected("missing file")
+        try manager.createSymbolicLink(at: url, withDestinationURL: aside)
+        assertRejected("symbolic link")
+        try manager.removeItem(at: url)
+        try manager.createDirectory(at: url, withIntermediateDirectories: false)
+        assertRejected("directory")
+        try manager.removeItem(at: url)
+        try manager.moveItem(at: aside, to: url)
+
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        XCTAssertThrowsError(try DataRestoreService.validateReplacement(in: folder, options: options), "unreadable file")
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        XCTAssertNoThrow(try DataRestoreService.validateReplacement(in: folder, options: options))
+    }
+
+    func test_replacement_stopsBeforeDeletionWithoutRoomForTheRestore() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        try seed()
+        let before = try snapshot()
+        let folder = try await exportAllData()
+        var recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        recovery.availableCapacity = { _ in 1 }
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)) {
+            XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteOutOfSpace)
+        }
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    /// Rewrites one CSV of an export and lists its new bytes in the manifest,
+    /// so only the checks on its contents can object.
+    private func rewrite(_ kind: CSVExportKind, in folder: URL, _ change: (inout [[String]]) -> Void) throws {
+        let name = "\(kind.rawValue).csv"
+        let url = folder.appendingPathComponent(name)
+        let reader = try CSVReader(url: url)
+        var table: [[String]] = []
+        while let row = try reader.nextRow() { table.append(row) }
+        change(&table)
+        let writer = try CSVWriter(url: url)
+        for row in table { try writer.writeRow(row) }
+        try writer.finish()
+
+        let data = try Data(contentsOf: url)
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        try relist(name, in: folder) {
+            AllDataManifest.Entry(bytes: Int64(data.count), sha256: digest, rows: $0?.rows)
+        }
+    }
+
+    private func relist(_ name: String, in folder: URL,
+                        _ entry: (AllDataManifest.Entry?) -> AllDataManifest.Entry?) throws {
+        let (manifest, _) = try XCTUnwrap(AllDataManifest.load(in: folder, required: true))
+        var files = manifest.files
+        files[name] = entry(files[name])
+        let updated = AllDataManifest(version: manifest.version, timeZone: manifest.timeZone,
+                                      locale: manifest.locale, files: files)
+        try JSONEncoder().encode(updated).write(to: folder.appendingPathComponent(AllDataManifest.fileName))
+    }
+
+    private func dropColumns(_ names: [String], from kind: CSVExportKind, in folder: URL) throws {
+        try rewrite(kind, in: folder) { table in
+            let dropped = names.compactMap { table[0].firstIndex(of: $0) }.sorted(by: >)
+            XCTAssertEqual(dropped.count, names.count)
+            for row in table.indices {
+                for column in dropped { table[row].remove(at: column) }
+            }
+        }
+    }
+
+    func test_v1Columns_stillExistInTheCurrentExport() {
+        for (kind, columns) in AllDataManifest.v1Columns {
+            XCTAssertTrue(Set(columns).isSubset(of: DataExportService.bundleHeader(for: kind)), kind.rawValue)
+        }
+    }
+
+    func test_v1BackupWithoutOptionalColumns_verifiesAndRestoresBothWays() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        try seed()
+        let expected = try recordCount(try snapshot())
+        let folder = try await exportAllData()
+        try dropColumns(["Gender"], from: .horses, in: folder)
+        try dropColumns(["Repeats"], from: .vetRecords, in: folder)
+        try dropColumns(["Notification Key", "Recurrence"], from: .reminders, in: folder)
+        let (manifest, _) = try XCTUnwrap(AllDataManifest.load(in: folder, required: true))
+        XCTAssertNoThrow(try manifest.verify(in: folder))
+
+        try wipe()
+        let additive = try await restore(folder)
+        XCTAssertEqual(additive.imported, expected)
+        XCTAssertEqual(additive.skipped, 0)
+
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        let replaced = try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)
+        XCTAssertEqual(replaced.imported, expected)
+        XCTAssertEqual(replaced.skipped, 0)
+        XCTAssertFalse(recovery.hasPending)
+        let horses = try ModelContext(container).fetch(FetchDescriptor<Horse>())
+        XCTAssertEqual(horses.count, 3)
+        XCTAssertTrue(horses.allSatisfy { $0.genderRaw == Horse(name: "New").genderRaw })
+    }
+
+    func test_v1Backup_rejectsBadHeadersAndRowsDespiteMatchingChecksums() async throws {
+        try seed()
+        let changes: [(String, (inout [[String]]) -> Void)] = [
+            ("no ID", { table in table = table.map { Array($0.dropFirst()) } }),
+            ("ID not first", { table in table = table.map { Array($0.dropFirst()) + [$0[0]] } }),
+            ("unknown column", { table in table = table.enumerated().map { $1 + [$0 == 0 ? "Future" : ""] } }),
+            ("repeated column", { table in table = table.enumerated().map { $1 + [$0 == 0 ? "cost" : ""] } }),
+            ("blank column", { table in table = table.enumerated().map { $1 + [""] } }),
+            ("required column missing", { table in
+                let cost = table[0].firstIndex(of: "Cost")!
+                for row in table.indices { table[row].remove(at: cost) }
+            }),
+            ("short row", { table in table[1].removeLast() }),
+            ("missing row", { table in table.removeLast() }),
+        ]
+        for (label, change) in changes {
+            let folder = try await exportAllData()
+            try rewrite(.vetRecords, in: folder, change)
+            let (manifest, _) = try XCTUnwrap(AllDataManifest.load(in: folder, required: true))
+            XCTAssertThrowsError(try manifest.verify(in: folder), label) {
+                XCTAssertEqual($0 as? ReplacementRestore.Error, .invalidBundle, label)
+            }
+        }
+
+        let folder = try await exportAllData()
+        try relist("vet_records.csv", in: folder) { _ in nil }
+        XCTAssertThrowsError(try AllDataManifest.load(in: folder, required: true)) {
+            XCTAssertEqual($0 as? ReplacementRestore.Error, .invalidBundle)
+        }
     }
 
     func test_danglingManifestIsRejectedInsteadOfRestoredAsLegacy() async throws {

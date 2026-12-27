@@ -334,4 +334,44 @@ final class SchemaVersioningTests: XCTestCase {
         let changed = Set(hashesBefore.keys).union(hashesAfter.keys).filter { hashesBefore[$0] != hashesAfter[$0] }
         XCTAssertEqual(changed, ["Reminder"])
     }
+
+    /// #172: a store written with the old cascade rules opens with the current
+    /// schema, and deleting an owner then keeps its accounting history.
+    func test_storeWithCascadeRules_usesNullifyAfterOpening() throws {
+        do {
+            let legacy = try ModelContainer(
+                for: Schema(versionedSchema: BarnHubSchemaV1.self),
+                configurations: ModelConfiguration(url: storeURL, cloudKitDatabase: .none)
+            )
+            let context = ModelContext(legacy)
+            let horse = BarnHubSchemaV1.Horse()
+            let client = BarnHubSchemaV1.Client()
+            let transaction = BarnHubSchemaV1.Transaction()
+            let lesson = BarnHubSchemaV1.Lesson()
+            context.insert(horse)
+            context.insert(client)
+            context.insert(transaction)
+            context.insert(lesson)
+            transaction.client = client
+            lesson.client = client
+            lesson.horse = horse
+            try context.save()
+        }
+
+        let current = try ModelContainer(
+            for: BarnHubSchema.schema,
+            migrationPlan: BarnHubMigrationPlan.self,
+            configurations: ModelConfiguration(url: storeURL, cloudKitDatabase: .none)
+        )
+        let context = ModelContext(current)
+        context.delete(try XCTUnwrap(context.fetch(FetchDescriptor<Client>()).first))
+        context.delete(try XCTUnwrap(context.fetch(FetchDescriptor<Horse>()).first))
+        try context.save()
+
+        let fresh = ModelContext(current)
+        XCTAssertEqual(try fresh.fetchCount(FetchDescriptor<Client>()), 0)
+        XCTAssertEqual(try fresh.fetchCount(FetchDescriptor<Horse>()), 0)
+        XCTAssertEqual(try fresh.fetchCount(FetchDescriptor<Transaction>()), 1)
+        XCTAssertEqual(try fresh.fetchCount(FetchDescriptor<Lesson>()), 1)
+    }
 }

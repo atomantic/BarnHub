@@ -129,7 +129,7 @@ struct LessonEditView: View {
         lesson.duration = duration
         lesson.lessonType = lessonType
         lesson.notes = notes.trimmingCharacters(in: .whitespaces)
-        lesson.cost = cost
+        lesson.cost = cost.storedMagnitude
         lesson.isPaid = isPaid
         lesson.frequency = frequency
         lesson.nextDate = hasNextDate ? (nextDate ?? date) : nil

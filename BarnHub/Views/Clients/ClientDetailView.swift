@@ -62,12 +62,27 @@ struct ClientDetailView: View {
     private func contactSection(_ client: Client) -> some View {
         Section("Contact Info") {
             if !client.email.isEmpty {
-                LabeledContent("Email", value: client.email)
+                contactRow("Email", value: client.email, link: .email(client.email))
             }
             if !client.phone.isEmpty {
-                LabeledContent("Phone", value: client.phone)
+                contactRow("Phone", value: client.phone, link: .phone(client.phone))
             }
-            LabeledContent("Status", value: client.isActive ? "Active" : "Inactive")
+            LabeledContent("Status") { Text(client.isActive ? "Active" : "Inactive") }
+        }
+    }
+
+    /// A phone number or email that opens `link` when tapped, or plain text
+    /// when there's nothing to dial or address. Selectable either way.
+    private func contactRow(_ title: LocalizedStringKey, value: String, link: URL?) -> some View {
+        LabeledContent(title) {
+            Group {
+                if let link {
+                    Link(value, destination: link)
+                } else {
+                    Text(value)
+                }
+            }
+            .textSelection(.enabled)
         }
     }
 
@@ -81,7 +96,7 @@ struct ClientDetailView: View {
                     LabeledContent("Name", value: client.emergencyContact)
                 }
                 if !client.emergencyPhone.isEmpty {
-                    LabeledContent("Phone", value: client.emergencyPhone)
+                    contactRow("Phone", value: client.emergencyPhone, link: .phone(client.emergencyPhone))
                 }
             }
         }
@@ -102,6 +117,9 @@ struct ClientDetailView: View {
             if horses.isEmpty {
                 Text("No assigned horses")
                     .foregroundStyle(.secondary)
+                Button("Manage Horses") {
+                    router.navigate(to: ClientRoute.manageHorses(clientID))
+                }
             } else {
                 ForEach(horses, id: \.persistentModelID) { horse in
                     NavigationLink(value: HorseRoute.detail(horse.persistentModelID)) {
@@ -116,8 +134,14 @@ struct ClientDetailView: View {
                 Button {
                     router.navigate(to: ClientRoute.manageHorses(clientID))
                 } label: {
-                    Image(systemName: "pencil.circle")
+                    Label("Manage", systemImage: "pencil.circle")
+                        .labelStyle(.titleAndIcon)
+                        .padding(.vertical, 8)
+                        .padding(.leading, 16)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Manage Horses")
             }
         }
     }
@@ -139,38 +163,43 @@ struct ClientDetailView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(recentTransactions, id: \.persistentModelID) { transaction in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(transaction.category.displayName)
-                                .font(.subheadline)
-                            Text(transaction.date.shortFormatted)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(transaction.signedAmount.asCurrency)
-                                .font(.subheadline)
-                                .foregroundStyle(transaction.type == .income ? .green : .primary)
-                            if transaction.isPaid {
-                                Text("Paid")
-                                    .font(.caption2)
-                                    .foregroundStyle(.green)
-                            } else {
-                                Text("Unpaid")
-                                    .font(.caption2)
-                                    .foregroundStyle(.red)
+                    Button {
+                        router.navigate(to: AccountingRoute.edit(transaction.persistentModelID))
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(transaction.category.displayName)
+                                    .font(.subheadline)
+                                Text(transaction.date.shortFormatted)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(transaction.signedAmount.asCurrency)
+                                    .font(.subheadline)
+                                    .foregroundStyle(transaction.type == .income ? .green : .primary)
+                                if transaction.isPaid {
+                                    Text("Paid")
+                                        .font(.caption2)
+                                        .foregroundStyle(.green)
+                                } else {
+                                    Text("Unpaid")
+                                        .font(.caption2)
+                                        .foregroundStyle(.red)
+                                }
                             }
                         }
                     }
+                    // Not .buttonStyle(.plain): in a Mac list a plain button's click
+                    // only selects the row.
+                    .foregroundStyle(.primary)
                 }
 
-                if allTransactionsCount > 5 {
-                    NavigationLink(value: ClientRoute.paymentHistory(clientID)) {
-                        Text("View All Transactions")
-                            .font(.subheadline)
-                            .foregroundStyle(.barnGreen)
-                    }
+                NavigationLink(value: ClientRoute.paymentHistory(clientID)) {
+                    Text(allTransactionsCount > 5 ? "View All Transactions" : "View Payment History")
+                        .font(.subheadline)
+                        .foregroundStyle(.barnGreen)
                 }
             }
         } header: {
@@ -294,7 +323,7 @@ struct ClientDetailView: View {
             }
         }
         .detailNavigationTitle(client.fullName, isEmbedded: isEmbedded)
-        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator)
+        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator, assignHorses: assignHorses)
         .toolbar { if !isEmbedded { clientToolbar } }
     }
     #endif
@@ -313,7 +342,7 @@ struct ClientDetailView: View {
             proSections()
         }
         .formStyle(.grouped)
-        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator)
+        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator, assignHorses: assignHorses)
     }
 
     private func macOSClientLayout(_ client: Client) -> some View {
@@ -344,22 +373,33 @@ struct ClientDetailView: View {
             .padding()
         }
         .detailNavigationTitle(client.fullName, isEmbedded: isEmbedded)
-        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator)
+        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator, assignHorses: assignHorses)
         .toolbar { clientToolbar }
     }
     #endif
 
+    private func assignHorses() {
+        showContractGenerator = false
+        router.navigate(to: ClientRoute.manageHorses(clientID))
+    }
+
     private func deactivateClient() {
         guard let client else { return }
         BarnHubLogger.info("Deactivating client")
-        RecordRemoval.deactivate(client, in: modelContext)
+        guard RecordRemoval.deactivate(client, in: modelContext) else {
+            toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
+            return
+        }
         toast.show(appLocalized("Client deactivated", comment: "Toast after deactivating a client"))
     }
 
     private func deleteClient() {
         guard let client else { return }
         BarnHubLogger.info("Deleting client")
-        RecordRemoval.delete(client, in: modelContext)
+        guard RecordRemoval.delete(client, in: modelContext) else {
+            toast.show(appLocalized("Failed to delete data"), isError: true)
+            return
+        }
         if let onDelete {
             onDelete()
         } else {
@@ -370,13 +410,13 @@ struct ClientDetailView: View {
 
 private extension View {
     /// The invoice and contract generators, attached to whichever layout is showing.
-    func generatorSheets(clientID: PersistentIdentifier, showInvoice: Binding<Bool>, showContract: Binding<Bool>) -> some View {
+    func generatorSheets(clientID: PersistentIdentifier, showInvoice: Binding<Bool>, showContract: Binding<Bool>, assignHorses: @escaping () -> Void) -> some View {
         self
             .sheet(isPresented: showInvoice) {
                 InvoiceGeneratorView(clientID: clientID)
             }
             .sheet(isPresented: showContract) {
-                ContractGeneratorView(clientID: clientID)
+                ContractGeneratorView(clientID: clientID, onAssignHorses: assignHorses)
             }
     }
 }

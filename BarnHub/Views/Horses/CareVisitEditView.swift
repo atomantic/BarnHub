@@ -126,7 +126,7 @@ struct CareVisitEditView<Visit: CareVisit>: View {
         visit.date = date
         visit.providerName = trimmedName
         visit.serviceDescription = serviceDescription
-        visit.cost = cost
+        visit.cost = cost.storedMagnitude
         visit.nextDueDate = hasNextDue ? nextDueDate : nil
 
         guard modelContext.saveEdit(reportingTo: toast) else { return }
