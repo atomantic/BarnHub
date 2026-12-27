@@ -10,8 +10,9 @@
 #             macOS. No window, and safe beside an open BarnHub: the test host
 #             gets its own bundle ID, so its data and settings are separate.
 #   iphone  ScreenWalkTests on iPhone: opens every screen with sample data and
-#           fails if one crashes or doesn't show its content
-#   ipad    ScreenWalkTests on iPad
+#           fails if one crashes or doesn't show its content; plus
+#           DataResetUITests and BarnHubUITests
+#   ipad    ScreenWalkTests and DataResetUITests on iPad
 #   mac     ScreenWalkTests on the native Mac app (BarnHubMacUITests). Opt-in:
 #           it drives real windows on this Mac and, sharing the app's bundle ID,
 #           would quit a BarnHub you have open, so it never runs by default.
@@ -23,7 +24,8 @@
 #   ./scripts/test.sh --unit               # pick steps (flags combine)
 #   ./scripts/test.sh --mac-unit           # just the native macOS unit tests
 #   ./scripts/test.sh --iphone --ipad --mac   # just the UI screen walk
-#   ./scripts/test.sh --iphone --only testHorseScreens   # one UI test method
+#   ./scripts/test.sh --iphone --only testHorseScreens   # one screen walk method
+#   ./scripts/test.sh --iphone --only DataResetUITests/testDeleteAllData_cancelAtEitherStepKeepsData
 #
 # Simulators: the newest installed iOS runtime's "iPhone 17" and
 # "iPad Pro 13-inch (M5)" (or the closest match). Override the names with
@@ -55,7 +57,7 @@ while [[ $# -gt 0 ]]; do
         --ui)     STEPS+=(iphone ipad); shift ;;
         --all)    STEPS+=(unit mac-unit iphone ipad mac); shift ;;
         --only)   ONLY="${2:?--only needs a test method name}"; shift 2 ;;
-        -h|--help) sed -n '3,35p' "$0"; exit 0 ;;
+        -h|--help) sed -n '3,38p' "$0"; exit 0 ;;
         *) echo "Unknown option: $1 (see --help)"; exit 2 ;;
     esac
 done
@@ -74,16 +76,19 @@ RESULTS=()
 FAILED=0
 
 run() {
-    local step="$1" filter="$2"; shift 2
+    local step="$1" filters="$2" filter; shift 2
+    local only=()
+    # Test identifiers have no spaces, so a space-separated list is safe.
+    for filter in $filters; do only+=(-only-testing:"$filter"); done
     local result="$OUT_DIR/$step.xcresult" log="$OUT_DIR/$step.log"
     rm -rf "$result"
-    echo "▶︎ $step: $filter"
+    echo "▶︎ $step: $filters"
     local start=$SECONDS
     xcodebuild test \
         -project "$PROJECT" \
         -derivedDataPath "$DERIVED_DATA" \
         -resultBundlePath "$result" \
-        -only-testing:"$filter" \
+        "${only[@]}" \
         -parallel-testing-enabled NO \
         -destination-timeout 120 \
         "$@" > "$log" 2>&1
@@ -120,7 +125,16 @@ missing_mac_tests() {
     done
 }
 
-ui_filter() { echo "$1/ScreenWalkTests${ONLY:+/$ONLY}"; }
+# The UI tests to run in target $1: ScreenWalkTests and any further classes
+# given, or just --only (a ScreenWalkTests method, or Class/method).
+ui_filter() {
+    local target="$1" class; shift
+    case "$ONLY" in
+        "")  for class in ScreenWalkTests "$@"; do printf '%s ' "$target/$class"; done ;;
+        */*) echo "$target/$ONLY" ;;
+        *)   echo "$target/ScreenWalkTests/$ONLY" ;;
+    esac
+}
 
 for step in "${STEPS[@]}"; do
     case "$step" in
@@ -139,12 +153,12 @@ for step in "${STEPS[@]}"; do
         iphone)
             [[ -z "$IPHONE" ]] && { FAILED=1; RESULTS+=("❌ iphone: no iPhone simulator"); continue; }
             boot "$(udid "$IPHONE")"
-            run iphone "$(ui_filter BarnHubUITests)" -scheme BarnHub \
+            run iphone "$(ui_filter BarnHubUITests DataResetUITests BarnHubUITests)" -scheme BarnHub \
                 -destination "platform=iOS Simulator,id=$(udid "$IPHONE")" CODE_SIGNING_ALLOWED=NO ;;
         ipad)
             [[ -z "$IPAD" ]] && { FAILED=1; RESULTS+=("❌ ipad: no iPad simulator"); continue; }
             boot "$(udid "$IPAD")"
-            run ipad "$(ui_filter BarnHubUITests)" -scheme BarnHub \
+            run ipad "$(ui_filter BarnHubUITests DataResetUITests)" -scheme BarnHub \
                 -destination "platform=iOS Simulator,id=$(udid "$IPAD")" CODE_SIGNING_ALLOWED=NO ;;
         mac)
             # Only the Mac app: simulator copies of BarnHub don't count.

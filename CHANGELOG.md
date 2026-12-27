@@ -33,6 +33,7 @@
 - If BarnHub can't open its data store, a full-screen warning now replaces the app. Before, tapping Retry on iPhone or iPad could dismiss the warning and let you enter records that would be lost (#166).
 - Reminders and notifications are no longer updated while an import, restore or Delete All Data is still running, and Delete All Data can't be left with old notification history (#169).
 - Restoring a backup no longer mistakes different photos or scans saved on the same day, or an invoice generated again, for one you already have, which could leave one out and copy another (#174).
+- Tests: `scripts/test.sh` UI runs now include the Delete All Data and amount entry regression tests, which run on sample data and no longer touch the simulator's saved data (#182).
 - Clients: the search bar no longer appears on the free upgrade screen, search matches phone numbers, and empty results and all-inactive lists say so. Show Inactive appears only when there are inactive clients. Manage Horses explains an empty list, hides inactive horses unless already assigned, and labels them (#198).
 - Adding a feed item for a horse that was deleted meanwhile, such as on another device, no longer saves a hidden orphaned entry, and a deleted feed product can no longer be saved to a feed plan. Edit forms now also notice a record deleted elsewhere after they had already loaded it (#157).
 - Deleting a client or horse on one device no longer deletes transactions or lessons that another device added to it before syncing; they are kept without the client or horse (#172).
