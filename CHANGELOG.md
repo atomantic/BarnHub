@@ -16,6 +16,7 @@
 - Tapping Home or Accounting in the sidebar now returns to that tab's root page (#159).
 - All Data backups stay restorable when later versions add CSV files or columns: the integrity check no longer requires a backup to match the current layout exactly (#150).
 - On iPad and Mac, tapping a reminder notification or opening a BarnHub link now closes an open form so you see the destination. Menu shortcuts are turned off during the welcome screens, so they can no longer leave navigation stuck (#162).
+- Onboarding's notification step stays put while the permission prompt is open: Turn on reminders can't be tapped twice, and answering the macOS prompt after moving on no longer sends you back to the first-horse step (#164).
 - Payment History can be opened for clients with five or fewer transactions, and a client's Active/Inactive status is translated (#196).
 - The Horses list no longer says you have no horses when a search finds nothing or every horse is inactive; it shows "no results", or a Show Inactive button. Horse Detail's Active/Inactive status is now translated (#202).
 - The Upgrade to Pro screens scroll on small screens and with large text, and no longer stretch across wide windows. The plan comparison fits longer translations, the free trial is offered only when you can still use it, Pro owners see that they already have Pro, and locked Invoices and Documents screens have titles (#201).

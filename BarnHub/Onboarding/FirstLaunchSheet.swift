@@ -23,6 +23,7 @@ struct FirstLaunchSheet: View {
     @State private var horseName = ""
     @State private var horseBreed = ""
     @State private var selectedProduct: Product?
+    @State private var isRequestingNotifications = false
     @State private var toast = ToastState()
 
     var body: some View {
@@ -318,11 +319,17 @@ struct FirstLaunchSheet: View {
             case .notification:
                 VStack(spacing: 8) {
                     primaryButton(appLocalized("Turn on reminders")) {
+                        guard !isRequestingNotifications else { return }
+                        isRequestingNotifications = true
                         Task {
+                            defer { isRequestingNotifications = false }
                             await notificationService.requestAuthorization()
+                            // The macOS prompt is non-modal, so the user may have moved on.
+                            guard page == .notification else { return }
                             withAnimation(.easeInOut(duration: 0.25)) { page = .firstHorse }
                         }
                     }
+                    .disabled(isRequestingNotifications)
                     Button(appLocalized("Not now")) {
                         withAnimation(.easeInOut(duration: 0.25)) { page = .firstHorse }
                     }
