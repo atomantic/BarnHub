@@ -14,6 +14,7 @@
 
 ### Bug Fixes
 
+- TestFlight builds for iPhone and iPad are now signed from the app's entitlements file, so a newly added capability can't be left out of a release, and the signature is checked before upload (#190).
 - On Mac and iPad, clicking a horse or client in the sidebar now opens it correctly right after launch and after resizing the window on another tab, and the sidebar keeps that record highlighted (#160).
 - Closing a form right after saving no longer closes the next form you open, and a message that follows another now stays up for its full time (#163).
 - Buying and restoring BarnHub Pro can no longer start twice from repeated taps. Cancelling the payment sheet during onboarding no longer shows an error, failed and awaiting-approval purchases now say so, Try Again selects a plan on the welcome screens, and closing right after a purchase no longer dismisses twice (#165).
