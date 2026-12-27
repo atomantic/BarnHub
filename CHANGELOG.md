@@ -4,6 +4,7 @@
 
 ### Improvements
 
+- The Mac app download is about half the size: sample-data photos and the StoreKit test configuration no longer ship in release builds (#192).
 - The Privacy Policy and Terms of Use now cover Delete All Data and iCloud deletion, optional feedback and bug report emails, BarnHub Pro subscriptions and Lifetime purchases, and the MIT-licensed source code (#204).
 
 ### Bug Fixes
