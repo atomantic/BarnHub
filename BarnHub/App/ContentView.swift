@@ -4,6 +4,7 @@ import SwiftData
 struct ContentView: View {
     @Environment(Router.self) private var router
     @Environment(SyncMonitor.self) private var syncMonitor
+    @Environment(NewestCareRecordsStore.self) private var careRecords
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -63,6 +64,8 @@ struct ContentView: View {
                 notificationService.requestSync()
             }
         }
+        // Initially too: the first read, and imports missed while no window was open.
+        .onChange(of: syncMonitor.importVersion, initial: true) { careRecords.invalidate() }
         .onChange(of: notificationDelegate.pendingDeepLink) { routeNotificationTap() }
         .onOpenURL { url in
             handleIncomingURL(url)
@@ -123,7 +126,8 @@ struct ContentView: View {
             storeService: storeService,
             appearanceManager: appearanceManager,
             notificationService: notificationService,
-            syncMonitor: syncMonitor
+            syncMonitor: syncMonitor,
+            careRecords: careRecords
         )
     }
 

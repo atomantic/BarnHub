@@ -67,6 +67,7 @@ struct AppEnvironmentObjects {
     let appearanceManager: AppearanceManager
     let notificationService: NotificationService
     let syncMonitor: SyncMonitor
+    let careRecords: NewestCareRecordsStore
 }
 
 extension View {
@@ -80,5 +81,6 @@ extension View {
             .environment(objects.appearanceManager)
             .environment(objects.notificationService)
             .environment(objects.syncMonitor)
+            .environment(objects.careRecords)
     }
 }

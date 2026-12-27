@@ -1,16 +1,10 @@
 import SwiftUI
-import SwiftData
 
 struct FarrierScheduleView: View {
-    // Only records with a next due date, sorted by it in the store (#32);
-    // ScheduleListView drops the superseded ones (#50).
-    @Query(DashboardQueries.farrierScheduled)
-    private var scheduledVisits: [FarrierVisit]
-
     var body: some View {
-        ScheduleListView(
-            records: scheduledVisits,
-            newest: \.farrier,
+        ScheduleListView<FarrierVisit>(
+            kind: .farrier,
+            descriptor: DashboardQueries.farrierScheduled,
             providerName: { $0.farrierName },
             description: { $0.serviceDescription },
             navigationTitle: "Farrier Schedule",
