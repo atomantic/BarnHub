@@ -18,7 +18,7 @@ final class BugReportServiceTests: XCTestCase {
             currency: "USD (default)",
             appearance: "system",
             subscription: "Pro (subscription)",
-            iCloudAccountAvailable: true,
+            iCloudAccountState: .available,
             syncStatus: SyncStatus.failed.diagnosticDescription,
             lastSuccessfulSync: nil,
             storageMode: StorageMode.cloudKit.rawValue,
@@ -27,6 +27,14 @@ final class BugReportServiceTests: XCTestCase {
             recordCounts: [.init(name: "Horses", count: 7), .init(name: "Vet records", count: 21)],
             recentLogs: logs
         )
+    }
+
+    func test_accountStatusDistinguishesUnknownFromSignedOut() {
+        var diagnostics = makeDiagnostics()
+        diagnostics.iCloudAccountState = .unknown
+        XCTAssertTrue(diagnostics.formatted.contains("iCloud account: unknown (CloudKit status unavailable)"))
+        diagnostics.iCloudAccountState = .unavailable
+        XCTAssertTrue(diagnostics.formatted.contains("iCloud account: NOT available"))
     }
 
     // MARK: - Redaction
@@ -115,7 +123,7 @@ final class BugReportServiceTests: XCTestCase {
         XCTAssertTrue(text.contains("Version: 1.4.0 (36)"))
         XCTAssertTrue(text.contains("Model: iPhone16,2"))
         XCTAssertTrue(text.contains("Subscription: Pro (subscription)"))
-        XCTAssertTrue(text.contains("Status: FAILED"))
+        XCTAssertTrue(text.contains("Status: paused"))
         XCTAssertTrue(text.contains("Last successful sync: never this session"))
         XCTAssertTrue(text.contains("Vet records: 21"))
         XCTAssertTrue(text.contains("none this session"))

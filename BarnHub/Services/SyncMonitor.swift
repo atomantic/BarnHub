@@ -41,6 +41,20 @@ enum SyncStatus: Equatable {
     }
 }
 
+/// CloudKit account state, independent from iCloud Drive document storage.
+enum CloudAccountState: Equatable, Sendable {
+    case checking, available, unavailable, unknown
+
+    var diagnosticDescription: String {
+        switch self {
+        case .checking: "checking"
+        case .available: "available"
+        case .unavailable: "NOT available"
+        case .unknown: "unknown (CloudKit status unavailable)"
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class SyncMonitor {
@@ -58,46 +72,46 @@ final class SyncMonitor {
     /// Recently completed events, oldest first, so a start delivered after its
     /// completion can't leave the status on "Syncing…".
     private var finished: [UUID] = []
-    typealias IdentityToken = () -> NSObjectProtocol?
-    private let identityToken: IdentityToken?
-    private var lastToken: NSObjectProtocol?
-    private let hasAccount: () -> Bool
+    private(set) var accountState: CloudAccountState = .checking
+    private var lastConfirmedAccount: CloudAccountState?
+    typealias AccountCheck = (@escaping @MainActor @Sendable (CloudAccountState) -> Void) -> Void
+    private let checkAccount: AccountCheck
+    private let accountCheckTimeout: Duration
+    private var accountGeneration = 0
+    private var timeoutTask: Task<Void, Never>?
     private let notificationCenter: NotificationCenter
 
-    convenience init(
+    init(
         notificationCenter: NotificationCenter = .default,
-        identityToken: @escaping IdentityToken = { FileManager.default.ubiquityIdentityToken }
+        accountCheckTimeout: Duration = .seconds(10),
+        checkAccount: @escaping AccountCheck = { completion in
+            // The SwiftData store uses this entitlement, not iCloud Drive.
+            CKContainer(identifier: "iCloud.net.shadowpuppet.BarnBook").accountStatus { status, error in
+                let state: CloudAccountState
+                if error != nil {
+                    state = .unknown
+                } else {
+                    switch status {
+                    case .available: state = .available
+                    case .noAccount, .restricted: state = .unavailable
+                    case .couldNotDetermine, .temporarilyUnavailable: state = .unknown
+                    @unknown default: state = .unknown
+                    }
+                }
+                DispatchQueue.main.async { completion(state) }
+            }
+        }
     ) {
-        self.init(
-            notificationCenter: notificationCenter,
-            identityToken: identityToken,
-            hasAccount: { identityToken() != nil }
-        )
-    }
-
-    /// Without a token, every ubiquity identity notification counts as a change.
-    convenience init(notificationCenter: NotificationCenter, hasAccount: @escaping () -> Bool) {
-        self.init(notificationCenter: notificationCenter, identityToken: nil, hasAccount: hasAccount)
-    }
-
-    private init(
-        notificationCenter: NotificationCenter,
-        identityToken: IdentityToken?,
-        hasAccount: @escaping () -> Bool
-    ) {
-        self.identityToken = identityToken
-        self.lastToken = identityToken?()
-        self.hasAccount = hasAccount
+        self.checkAccount = checkAccount
+        self.accountCheckTimeout = accountCheckTimeout
         self.notificationCenter = notificationCenter
         notificationCenter.addObserver(
             self, selector: #selector(handleSyncEvent(_:)),
             name: NSPersistentCloudKitContainer.eventChangedNotification, object: nil
         )
-        for name in [Notification.Name.NSUbiquityIdentityDidChange, .CKAccountChanged] {
-            notificationCenter.addObserver(
-                self, selector: #selector(handleIdentityChange(_:)), name: name, object: nil
-            )
-        }
+        notificationCenter.addObserver(
+            self, selector: #selector(handleIdentityChange(_:)), name: .CKAccountChanged, object: nil
+        )
         updateAccountAvailability()
     }
 
@@ -107,25 +121,55 @@ final class SyncMonitor {
 
     @objc nonisolated private func handleIdentityChange(_ notification: Notification) {
         let changedAt = Date()
-        let isUbiquityChange = notification.name == .NSUbiquityIdentityDidChange
-        // Unlike unstructured tasks, the main queue keeps arrival order.
+        // CloudKit doesn't include an identity in the notification. Fence off
+        // old-account events conservatively rather than carrying forward its
+        // sync history based on a documents ubiquity token.
         DispatchQueue.main.async {
-            self.refreshIdentity(at: changedAt, forced: isUbiquityChange && self.identityToken == nil)
+            guard changedAt >= self.identityChangedAt else { return }
+            self.resetHistory(at: changedAt)
+            self.lastConfirmedAccount = nil
+            self.updateAccountAvailability()
         }
     }
 
     func updateAccountAvailability() {
-        refreshIdentity(at: Date())
+        accountGeneration &+= 1
+        let generation = accountGeneration
+        timeoutTask?.cancel()
+        accountState = .checking
+        refreshStatus()
+        let deadline = accountCheckTimeout
+        timeoutTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: deadline)
+            } catch { return }
+            self?.finishAccountCheck(.unknown, generation: generation)
+        }
+        checkAccount { [weak self] state in
+            self?.finishAccountCheck(state, generation: generation)
+        }
     }
 
-    /// Resets only for a real change: CloudKit also reports account changes for
-    /// the same account, and both notifications fire when accounts switch.
-    private func refreshIdentity(at date: Date, forced: Bool = false) {
-        let token = identityToken?()
-        let tokenChanged = token.map { !$0.isEqual(lastToken) } ?? (lastToken != nil)
-        let availabilityChanged = hasAccount() == (status == .notAvailable)
-        guard forced || tokenChanged || availabilityChanged, date >= identityChangedAt else { return }
-        lastToken = token
+    private func finishAccountCheck(_ state: CloudAccountState, generation: Int) {
+        // A delayed callback from an earlier account check (including one that
+        // timed out) must not overwrite the current account state.
+        guard generation == accountGeneration else { return }
+        accountGeneration &+= 1
+        timeoutTask?.cancel()
+        timeoutTask = nil
+        if state == .unavailable && lastConfirmedAccount != .unavailable {
+            resetHistory(at: Date())
+        } else if state == .available && lastConfirmedAccount == .unavailable {
+            resetHistory(at: Date())
+        }
+        if state == .available || state == .unavailable {
+            lastConfirmedAccount = state
+        }
+        accountState = state
+        refreshStatus()
+    }
+
+    private func resetHistory(at date: Date) {
         identityChangedAt = date
         active.removeAll()
         finished.removeAll()
@@ -133,7 +177,25 @@ final class SyncMonitor {
         lastEnd.removeAll()
         lastSuccessfulSync = nil
         importVersion &+= 1
-        status = hasAccount() ? .idle : .notAvailable
+    }
+
+    private func refreshStatus() {
+        switch accountState {
+        case .unavailable:
+            status = .notAvailable
+        case .checking:
+            status = .idle
+        case .unknown:
+            status = .failed
+        case .available:
+            if !active.isEmpty {
+                status = .syncing
+            } else if !failures.isEmpty {
+                status = .failed
+            } else {
+                status = lastSuccessfulSync.map(SyncStatus.succeeded) ?? .idle
+            }
+        }
     }
 
     @objc nonisolated private func handleSyncEvent(_ notification: Notification) {
@@ -154,11 +216,11 @@ final class SyncMonitor {
     /// Keep the three CloudKit operations independent. A successful download
     /// cannot clear a failed upload, even on the first sync after launch.
     func record(_ type: EventType, id: UUID, start: Date, end: Date?, succeeded: Bool, error: NSError? = nil) {
-        guard hasAccount() else {
-            updateAccountAvailability()
-            return
-        }
-        guard start >= identityChangedAt else { return }
+        // Imports can change the local store even while account status is
+        // being checked. Invalidate caches for every completed import,
+        // including partial failures, without claiming account availability.
+        if type == .import, end != nil { importVersion &+= 1 }
+        guard start >= identityChangedAt, lastConfirmedAccount != .unavailable else { return }
         let operation: String
         switch type {
         case .setup: operation = "setup"
@@ -171,7 +233,6 @@ final class SyncMonitor {
             active.remove(id)
             finished.append(id)
             if finished.count > 256 { finished.removeFirst() }
-            if type == .import { importVersion &+= 1 }
             if end >= (lastEnd[type] ?? .distantPast) {
                 lastEnd[type] = end
                 if succeeded {
@@ -192,12 +253,6 @@ final class SyncMonitor {
             active.insert(id)
         }
 
-        if !active.isEmpty {
-            status = .syncing
-        } else if !failures.isEmpty {
-            status = .failed
-        } else {
-            status = lastSuccessfulSync.map(SyncStatus.succeeded) ?? .idle
-        }
+        refreshStatus()
     }
 }

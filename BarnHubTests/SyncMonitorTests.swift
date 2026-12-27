@@ -69,7 +69,7 @@ final class SyncMonitorTests: XCTestCase {
 @MainActor
 final class SyncMonitorEventTests: XCTestCase {
     func test_firstExportFailureSurvivesSuccessfulImportUntilExportRecovers() {
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(.available) })
         let exportID = UUID()
         let first = Date(timeIntervalSinceReferenceDate: 100)
         let second = first.addingTimeInterval(1)
@@ -94,7 +94,7 @@ final class SyncMonitorEventTests: XCTestCase {
     }
 
     func test_overlappingImportsStayBusyUntilBothFinish() {
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(.available) })
         let first = UUID(), second = UUID(), start = Date()
         monitor.record(.import, id: first, start: start, end: nil, succeeded: false)
         monitor.record(.import, id: second, start: start, end: nil, succeeded: false)
@@ -106,7 +106,7 @@ final class SyncMonitorEventTests: XCTestCase {
     }
 
     func test_failedExportSurvivesSuccessfulImportUntilRetried() {
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(.available) })
         let start = Date()
         monitor.record(.export, id: UUID(), start: start, end: start, succeeded: false)
         XCTAssertEqual(monitor.status, .failed)
@@ -125,7 +125,7 @@ final class SyncMonitorEventTests: XCTestCase {
     }
 
     func test_setupFailureAndRecoveryDoNotCountAsDataSync() {
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(.available) })
         let start = Date()
         monitor.record(.setup, id: UUID(), start: start, end: start, succeeded: false)
         XCTAssertEqual(monitor.status, .failed)
@@ -135,7 +135,7 @@ final class SyncMonitorEventTests: XCTestCase {
     }
 
     func test_failedImportSurvivesSuccessfulExport() {
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(.available) })
         let now = Date()
         monitor.record(.export, id: UUID(), start: now, end: now, succeeded: true)
         monitor.record(.import, id: UUID(), start: now, end: now, succeeded: false)
@@ -144,7 +144,7 @@ final class SyncMonitorEventTests: XCTestCase {
     }
 
     func test_setupSuccessDoesNotCountAsATransfer() {
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(.available) })
         let now = Date()
         monitor.record(.setup, id: UUID(), start: now, end: now, succeeded: true)
         XCTAssertEqual(monitor.status, .idle)
@@ -152,7 +152,7 @@ final class SyncMonitorEventTests: XCTestCase {
     }
 
     func test_startDeliveredAfterCompletionDoesNotStaySyncing() {
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { true })
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(.available) })
         let id = UUID(), now = Date()
         monitor.record(.export, id: id, start: now, end: now, succeeded: false)
         monitor.record(.export, id: id, start: now, end: nil, succeeded: false)
@@ -160,130 +160,149 @@ final class SyncMonitorEventTests: XCTestCase {
     }
 }
 
-// MARK: - iCloud account changes
+// MARK: - CloudKit account checks
 
 @MainActor
 final class SyncMonitorAccountTests: XCTestCase {
+    private typealias Completion = @MainActor @Sendable (CloudAccountState) -> Void
 
     func test_signedOutAtLaunch_showsNotAvailable() {
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), hasAccount: { false })
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(.unavailable) })
         XCTAssertEqual(monitor.status, .notAvailable)
+        XCTAssertEqual(monitor.accountState, .unavailable)
     }
 
-    func test_signingInLater_recoversFromNotAvailable() async {
-        let center = NotificationCenter()
-        var signedIn = false
-        let monitor = SyncMonitor(notificationCenter: center, hasAccount: { signedIn })
-        XCTAssertEqual(monitor.status, .notAvailable)
-
-        signedIn = true
-        await changeIdentity(of: monitor, on: center)
-        XCTAssertEqual(monitor.status, .idle)
-    }
-
-    func test_signingOut_showsNotAvailable() async {
-        let center = NotificationCenter()
-        var signedIn = true
-        let monitor = SyncMonitor(notificationCenter: center, hasAccount: { signedIn })
-        XCTAssertEqual(monitor.status, .idle)
-        signedIn = false
-        await changeIdentity(of: monitor, on: center)
-        XCTAssertEqual(monitor.status, .notAvailable)
-    }
-
-    func test_switchingAccountsClearsPreviousTransferAndIgnoresLateCompletion() async {
-        let center = NotificationCenter()
-        let monitor = SyncMonitor(notificationCenter: center, hasAccount: { true })
+    func test_pendingAccountDoesNotDiscardImportOrClaimAvailability() {
+        var reply: Completion?
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { reply = $0 })
         let now = Date()
         monitor.record(.import, id: UUID(), start: now, end: now, succeeded: true)
+        XCTAssertEqual(monitor.accountState, .checking)
+        XCTAssertEqual(monitor.status, .idle)
+        XCTAssertEqual(monitor.importVersion, 1)
+        reply?(.available)
         XCTAssertEqual(monitor.status, .succeeded(now))
-
-        await changeIdentity(of: monitor, on: center)
-        XCTAssertEqual(monitor.status, .idle)
-        XCTAssertNil(monitor.lastSuccessfulSync)
-
-        let afterSwitch = Date().addingTimeInterval(1)
-        monitor.record(.export, id: UUID(), start: now, end: afterSwitch, succeeded: true)
-        XCTAssertEqual(monitor.status, .idle)
-        XCTAssertNil(monitor.lastSuccessfulSync)
-
-        monitor.record(.import, id: UUID(), start: afterSwitch, end: afterSwitch, succeeded: true)
-        XCTAssertEqual(monitor.status, .succeeded(afterSwitch))
+        XCTAssertEqual(monitor.lastSuccessfulSync, now)
     }
 
-    func test_accountNotificationsForSameTokenKeepSyncState() async {
-        let center = NotificationCenter()
-        let monitor = SyncMonitor(notificationCenter: center, identityToken: { "A" as NSString })
-        let start = Date(), importID = UUID()
-        monitor.record(.export, id: UUID(), start: start, end: start, succeeded: false)
-        monitor.record(.import, id: UUID(), start: start, end: start, succeeded: true)
-        monitor.record(.import, id: importID, start: start, end: nil, succeeded: false)
+    func test_failedPartialImportStillInvalidatesCacheWhileChecking() {
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { _ in })
+        let now = Date()
+        monitor.record(.import, id: UUID(), start: now, end: now, succeeded: false)
+        XCTAssertEqual(monitor.importVersion, 1)
+        XCTAssertEqual(monitor.accountState, .checking)
+        XCTAssertNil(monitor.lastSuccessfulSync)
+    }
 
-        await post([.CKAccountChanged, .NSUbiquityIdentityDidChange], on: center)
+    func test_transientUnavailabilityDoesNotEraseHistoryOrAssertSignOut() {
+        var state = CloudAccountState.available
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(state) })
+        let start = Date()
+        monitor.record(.import, id: UUID(), start: start, end: start, succeeded: true)
+        state = .unknown
         monitor.updateAccountAvailability()
-        XCTAssertEqual(monitor.status, .syncing)
+        XCTAssertEqual(monitor.accountState, .unknown)
+        XCTAssertEqual(monitor.status, .failed)
         XCTAssertEqual(monitor.lastSuccessfulSync, start)
         XCTAssertEqual(monitor.importVersion, 1)
-
-        monitor.record(.import, id: importID, start: start, end: start, succeeded: true)
-        XCTAssertEqual(monitor.status, .failed)
-        XCTAssertEqual(monitor.importVersion, 2)
-    }
-
-    func test_switchingTokensResetsOnceForBothNotifications() async {
-        let center = NotificationCenter()
-        var token = "A" as NSString
-        let monitor = SyncMonitor(notificationCenter: center, identityToken: { token })
-        let start = Date()
-        monitor.record(.import, id: UUID(), start: start, end: start, succeeded: true)
-
-        token = "B"
-        await post([.NSUbiquityIdentityDidChange], on: center)
-        XCTAssertEqual(monitor.status, .idle)
-        XCTAssertNil(monitor.lastSuccessfulSync)
-        XCTAssertEqual(monitor.importVersion, 2)
-
-        let importID = UUID(), afterSwitch = Date().addingTimeInterval(1)
-        monitor.record(.import, id: importID, start: afterSwitch, end: nil, succeeded: false)
-        await post([.CKAccountChanged], on: center)
-        XCTAssertEqual(monitor.status, .syncing)
-        XCTAssertEqual(monitor.importVersion, 2)
-        monitor.record(.import, id: importID, start: afterSwitch, end: afterSwitch, succeeded: true)
-        XCTAssertEqual(monitor.status, .succeeded(afterSwitch))
-    }
-
-    func test_switchingTokensIsDetectedOnResume() {
-        var token = "A" as NSString
-        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), identityToken: { token })
-        let start = Date()
-        monitor.record(.import, id: UUID(), start: start, end: start, succeeded: true)
-
-        token = "B"
+        state = .available
         monitor.updateAccountAvailability()
-        monitor.updateAccountAvailability()
-        XCTAssertEqual(monitor.status, .idle)
-        XCTAssertNil(monitor.lastSuccessfulSync)
-        XCTAssertEqual(monitor.importVersion, 2)
+        XCTAssertEqual(monitor.status, .succeeded(start))
     }
 
-    /// Posts, then waits for the monitor's main-queue work, which is FIFO.
-    private func post(_ names: [Notification.Name], on center: NotificationCenter) async {
-        for name in names {
-            center.post(name: name, object: nil)
+    func test_timeoutIgnoresLateCallbackAndRetriesOnResume() async throws {
+        var replies: [Completion] = []
+        let monitor = SyncMonitor(
+            notificationCenter: NotificationCenter(), accountCheckTimeout: .milliseconds(20),
+            checkAccount: { replies.append($0) }
+        )
+        let until = ContinuousClock.now + .seconds(2)
+        while monitor.accountState == .checking && ContinuousClock.now < until {
+            try await Task.sleep(for: .milliseconds(10))
         }
+        XCTAssertEqual(monitor.accountState, .unknown)
+        XCTAssertEqual(monitor.status, .failed)
+        replies[0](.available)
+        XCTAssertEqual(monitor.accountState, .unknown)
+        monitor.updateAccountAvailability()
+        replies[1](.available)
+        XCTAssertEqual(monitor.accountState, .available)
+        XCTAssertEqual(monitor.status, .idle)
+    }
+
+    func test_signOutFencesPreviousHistoryAndLateCallbacks() async {
+        let center = NotificationCenter()
+        var replies: [Completion] = []
+        let monitor = SyncMonitor(notificationCenter: center, checkAccount: { replies.append($0) })
+        replies[0](.available)
+        let start = Date()
+        monitor.record(.import, id: UUID(), start: start, end: start, succeeded: true)
+        monitor.updateAccountAvailability()
+        await post(.CKAccountChanged, on: center)
+        XCTAssertEqual(monitor.accountState, .checking)
+        XCTAssertNil(monitor.lastSuccessfulSync)
+        replies[1](.available)
+        XCTAssertEqual(monitor.accountState, .checking)
+        replies[2](.unavailable)
+        XCTAssertEqual(monitor.accountState, .unavailable)
+        XCTAssertEqual(monitor.status, .notAvailable)
+        let version = monitor.importVersion
+        monitor.record(.import, id: UUID(), start: start, end: Date(), succeeded: true)
+        XCTAssertNil(monitor.lastSuccessfulSync)
+        XCTAssertEqual(monitor.status, .notAvailable)
+        XCTAssertEqual(monitor.importVersion, version + 1)
+    }
+
+    func test_accountChangeFencesOldTransferEvenIfNewAccountIsAvailable() async {
+        let center = NotificationCenter()
+        var replies: [Completion] = []
+        let monitor = SyncMonitor(notificationCenter: center, checkAccount: { replies.append($0) })
+        replies[0](.available)
+        let before = Date(), oldID = UUID()
+        monitor.record(.export, id: oldID, start: before, end: nil, succeeded: false)
+        await post(.CKAccountChanged, on: center)
+        let after = Date()
+        monitor.record(.export, id: oldID, start: before, end: after, succeeded: true)
+        monitor.record(.import, id: UUID(), start: after, end: after, succeeded: true)
+        XCTAssertEqual(monitor.status, .idle)
+        replies[1](.available)
+        XCTAssertEqual(monitor.status, .succeeded(after))
+    }
+
+    func test_ubiquityNotificationIsNotCloudKitAccountChange() async {
+        let center = NotificationCenter()
+        var checkCount = 0
+        let monitor = SyncMonitor(notificationCenter: center, checkAccount: {
+            checkCount += 1
+            $0(.available)
+        })
+        let now = Date()
+        monitor.record(.import, id: UUID(), start: now, end: now, succeeded: true)
+        await post(.NSUbiquityIdentityDidChange, on: center)
+        XCTAssertEqual(checkCount, 1)
+        XCTAssertEqual(monitor.status, .succeeded(now))
+    }
+
+    func test_foregroundDetectsConfirmedAvailabilityTransitions() {
+        var state = CloudAccountState.available
+        let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(state) })
+        let start = Date()
+        monitor.record(.import, id: UUID(), start: start, end: start, succeeded: true)
+        state = .unavailable
+        monitor.updateAccountAvailability()
+        XCTAssertEqual(monitor.status, .notAvailable)
+        XCTAssertNil(monitor.lastSuccessfulSync)
+        state = .available
+        monitor.updateAccountAvailability()
+        XCTAssertEqual(monitor.status, .idle)
+        monitor.record(.export, id: UUID(), start: start, end: Date(), succeeded: true)
+        XCTAssertNil(monitor.lastSuccessfulSync)
+    }
+
+    private func post(_ name: Notification.Name, on center: NotificationCenter) async {
+        center.post(name: name, object: nil)
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
         }
-    }
-
-    private func changeIdentity(of monitor: SyncMonitor, on center: NotificationCenter) async {
-        let statusChanged = expectation(description: "Sync status changed after iCloud identity notification")
-        withObservationTracking {
-            _ = monitor.status
-        } onChange: {
-            statusChanged.fulfill()
-        }
-        center.post(name: .NSUbiquityIdentityDidChange, object: nil)
-        await fulfillment(of: [statusChanged], timeout: 2)
     }
 }
