@@ -19,6 +19,7 @@
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
 - CSV imports and All Data restores report file read errors, including iCloud Drive failures. An additive restore rolls back the records it added if a file cannot be read (#148).
 - Deleting records or marking a horse or client inactive now shows an error if saving fails and restores any records affected by the failed action (#149).
+- On Mac, reopen the main window from the Dock, Window menu, Go menu or File menu, even while Settings is open (#161).
 
 ## 1.7.2
 
