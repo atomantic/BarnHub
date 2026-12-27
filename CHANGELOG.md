@@ -25,6 +25,12 @@
 
 ### Bug Fixes
 
+- Delete reminders from the list or edit form on iPhone, iPad, and Mac. Deleting a reminder also clears its scheduled notification (#134).
+- Schedule announces the calendar view and what each navigation button does in VoiceOver, and the Mac legend uses matching event icons (#131).
+- Home tiles and dashboard rows can grow at accessibility text sizes. VoiceOver can navigate dashboard headings, identify where each See all button leads, and read each finance amount with its label (#129).
+- Accounting and Reports totals have higher contrast, read as one item per card in VoiceOver, and stack at accessibility text sizes (#128).
+- Camera capture is offered only when available, and the app now declares its camera use for document, horse record, and feed product photos (#123).
+- Delete All Data and replacement restores clear temporary exports, cached photos, and recent in-memory diagnostics. On Mac, closing a preview or share sheet removes its temporary files unless you revealed them in Finder (#119).
 - One-off lessons appear on Home, the Schedule calendar, and the Lessons Upcoming list using their scheduled date, even when Next Date is unset (#135).
 - Supply categories appear in the sortable Supplies table and iPhone list, and supply search now matches category text (#139).
 - Delete incorrect weight entries from a horse's Weight Trend history. The chart and current weight update immediately (#144).

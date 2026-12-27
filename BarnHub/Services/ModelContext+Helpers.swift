@@ -384,12 +384,16 @@ extension RecordRemoval {
     /// without a horse.
     @discardableResult
     static func delete(_ horse: Horse, in context: ModelContext) -> Bool {
-        context.withRemovalWriter { writer in
+        let deleted = context.withRemovalWriter { writer in
             guard let horse = try writer.storedModel(matching: horse) else { return }
             for lesson in horse.lessons ?? [] { lesson.horse = nil }
             horse.lessons = []
             writer.delete(horse)
         }
+        if deleted {
+            PhotoDecodeCache.shared.removeAll()
+        }
+        return deleted
     }
 }
 

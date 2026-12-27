@@ -95,6 +95,19 @@ final class BugReportServiceTests: XCTestCase {
         XCTAssertEqual(buffer.snapshot.first?.level, .warning)
     }
 
+    func test_logBuffer_removeAllClearsPreviousEntries() {
+        let buffer = RecentLogBuffer()
+        buffer.append(level: .warning, message: "before reset")
+        buffer.append(level: .error, message: "before reset")
+        XCTAssertEqual(buffer.snapshot.count, 2)
+
+        buffer.removeAll()
+
+        XCTAssertTrue(buffer.snapshot.isEmpty)
+        buffer.append(level: .warning, message: "after reset")
+        XCTAssertEqual(buffer.snapshot.map(\.message), ["after reset"])
+    }
+
     // MARK: - Formatting
 
     func test_formatted_includesKeyFacts() {

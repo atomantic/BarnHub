@@ -3,7 +3,7 @@ import Foundation
 /// Files written so the share sheet has a URL to hand out. Each share gets its
 /// own UUID folder under `tmp/BarnHubShare`, so two documents with the same
 /// title never overwrite each other, and the folder is removed when the sheet
-/// closes. Anything left behind (a crash, a force quit) is purged at launch.
+/// closes unless it was revealed in Finder. Leftovers are purged at launch.
 enum ShareTempFiles {
     static let rootFolderName = "BarnHubShare"
 
@@ -39,7 +39,7 @@ enum ShareTempFiles {
 
     /// Creates an empty `tmp/BarnHubShare/<UUID>/` folder for callers that write
     /// their own files (the CSV export). Share a file or subfolder placed
-    /// directly inside it so `cleanUp(_:)` removes the whole share folder.
+    /// directly inside it so `removeShareFolder(for:)` removes the whole share folder.
     static func makeShareFolder() throws -> URL {
         let folder = rootDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -49,22 +49,17 @@ enum ShareTempFiles {
     /// Deletes a share folder that was never shown in a share sheet (the write
     /// failed or was cancelled), on every platform.
     static func discardShareFolder(_ folder: URL) {
-        guard folder.deletingLastPathComponent().standardizedFileURL == rootDirectory.standardizedFileURL else { return }
+        guard folder.isFileURL else { return }
+        let folder = folder.standardizedFileURL
+        guard UUID(uuidString: folder.lastPathComponent) != nil,
+              folder.deletingLastPathComponent().path == rootDirectory.standardizedFileURL.path else { return }
         try? FileManager.default.removeItem(at: folder)
     }
 
-    /// Removes the share folder that holds `url`. Call when the share sheet is
-    /// dismissed. On native macOS the sheet offers Reveal in Finder, so the file
-    /// is kept until the next launch instead.
-    static func cleanUp(_ url: URL?) {
-        #if os(macOS)
-        return
-        #else
-        guard let url else { return }
-        let folder = url.deletingLastPathComponent()
-        guard folder.deletingLastPathComponent().standardizedFileURL == rootDirectory.standardizedFileURL else { return }
-        try? FileManager.default.removeItem(at: folder)
-        #endif
+    /// Removes the app-owned UUID folder containing the share item.
+    static func removeShareFolder(for url: URL?) {
+        guard let url, url.isFileURL else { return }
+        discardShareFolder(url.standardizedFileURL.deletingLastPathComponent())
     }
 
     /// Deletes leftovers from earlier runs. Safe to call from every window's

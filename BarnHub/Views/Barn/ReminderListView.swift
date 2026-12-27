@@ -6,6 +6,8 @@ struct ReminderListView: View {
     @Environment(Router.self) private var router
 
     @State private var showCompleted = false
+    @State private var showDeleteConfirmation = false
+    @State private var reminderToDelete: PersistentIdentifier?
     @State private var toast = ToastState()
 
     private func categorize(_ reminders: [Reminder]) -> (overdue: [Reminder], upcoming: [Reminder], completed: [Reminder]) {
@@ -77,6 +79,16 @@ struct ReminderListView: View {
                 Toggle("Show Completed", isOn: $showCompleted)
             }
         }
+        .overlay {
+            ConfirmationDialog(
+                isPresented: $showDeleteConfirmation,
+                title: "Delete Reminder",
+                message: "Are you sure you want to delete this reminder?",
+                confirmTitle: "Delete",
+                confirmRole: .destructive,
+                onConfirm: deleteReminder
+            )
+        }
         .toast(toast)
     }
 
@@ -127,6 +139,39 @@ struct ReminderListView: View {
             // in one List row would both fire on a tap anywhere in the row.
             .buttonStyle(.plain)
         }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                confirmDeletion(of: reminder)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+        .contextMenu {
+            Button {
+                router.navigate(to: BarnRoute.reminderEdit(reminder.persistentModelID))
+            } label: {
+                Label("Edit Reminder", systemImage: "pencil")
+            }
+            Button(role: .destructive) {
+                confirmDeletion(of: reminder)
+            } label: {
+                Label("Delete Reminder", systemImage: "trash")
+            }
+        }
+    }
+
+    private func confirmDeletion(of reminder: Reminder) {
+        reminderToDelete = reminder.persistentModelID
+        showDeleteConfirmation = true
+    }
+
+    private func deleteReminder() {
+        defer { reminderToDelete = nil }
+        guard modelContext.prepareForEdit(reportingTo: toast),
+              let reminder: Reminder = modelContext.existingModel(for: reminderToDelete) else { return }
+        modelContext.delete(reminder)
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        toast.show(appLocalized("Reminder deleted", comment: "Toast after deleting a reminder"))
     }
 
     private func toggleCompletion(_ reminder: Reminder) {

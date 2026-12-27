@@ -14,6 +14,22 @@ enum CalendarViewMode: String, CaseIterable {
         case .month: return appLocalized("Month", comment: "Calendar view mode")
         }
     }
+
+    var previousPeriodLabel: String {
+        switch self {
+        case .day: appLocalized("Previous Day", comment: "Schedule button to move to the previous day")
+        case .week: appLocalized("Previous Week", comment: "Schedule button to move to the previous week")
+        case .month: appLocalized("Previous Month", comment: "Schedule button to move to the previous month")
+        }
+    }
+
+    var nextPeriodLabel: String {
+        switch self {
+        case .day: appLocalized("Next Day", comment: "Schedule button to move to the next day")
+        case .week: appLocalized("Next Week", comment: "Schedule button to move to the next week")
+        case .month: appLocalized("Next Month", comment: "Schedule button to move to the next month")
+        }
+    }
 }
 
 // MARK: - Schedule Event Types
@@ -224,6 +240,16 @@ private struct ScheduleCalendar: View {
         }
     }
 
+    private var calendarViewPicker: some View {
+        Picker("Calendar View", selection: $viewMode) {
+            ForEach(CalendarViewMode.allCases, id: \.self) { mode in
+                Text(mode.displayName).tag(mode)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+    }
+
     private func navigate(by step: Int) {
         let cal = Calendar.current
         let component: Calendar.Component
@@ -303,6 +329,7 @@ private struct ScheduleCalendar: View {
                         .frame(width: 44, height: 36)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(viewMode.previousPeriodLabel)
 
                 Spacer()
 
@@ -323,18 +350,12 @@ private struct ScheduleCalendar: View {
                         .frame(width: 44, height: 36)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(viewMode.nextPeriodLabel)
             }
             .padding(.horizontal, 8)
 
-            Picker(selection: $viewMode) {
-                ForEach(CalendarViewMode.allCases, id: \.self) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
-            } label: {
-                EmptyView()
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
+            calendarViewPicker
+                .padding(.horizontal, 16)
         }
         .padding(.vertical, 10)
         .background(Color.systemBackground)
@@ -393,6 +414,8 @@ private struct ScheduleCalendar: View {
                 Image(systemName: "chevron.left").font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(viewMode.previousPeriodLabel)
+            .help(viewMode.previousPeriodLabel)
 
             calendarTitleView
                 .font(.title3.weight(.semibold))
@@ -402,6 +425,8 @@ private struct ScheduleCalendar: View {
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(viewMode.nextPeriodLabel)
+            .help(viewMode.nextPeriodLabel)
 
             Button("Today") { selectedDate = .now }
                 .buttonStyle(.bordered)
@@ -409,24 +434,21 @@ private struct ScheduleCalendar: View {
 
             Spacer()
 
-            Picker(selection: $viewMode) {
-                ForEach(CalendarViewMode.allCases, id: \.self) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
-            } label: {
-                EmptyView()
-            }
-            .pickerStyle(.segmented)
-            // Size to the labels: a fixed width clipped longer translations
-            // ("Settimana") and pushed the picker into the legend.
-            .fixedSize()
+            calendarViewPicker
+                // Size to the labels: a fixed width clipped longer translations
+                // ("Settimana") and pushed the picker into the legend.
+                .fixedSize()
 
             HStack(spacing: 12) {
                 ForEach(ScheduleEventType.allCases, id: \.self) { type in
                     HStack(spacing: 4) {
-                        Circle().fill(type.color).frame(width: 8, height: 8)
+                        Image(systemName: type.icon)
+                            .font(.caption)
+                            .foregroundStyle(type.color)
+                            .accessibilityHidden(true)
                         Text(type.label).font(.caption).foregroundStyle(.secondary)
                     }
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
@@ -498,6 +520,7 @@ private struct ScheduleCalendar: View {
                     Image(systemName: "calendar")
                         .font(.title2)
                         .foregroundStyle(.secondary.opacity(0.4))
+                        .accessibilityHidden(true)
                     Text("No events")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)

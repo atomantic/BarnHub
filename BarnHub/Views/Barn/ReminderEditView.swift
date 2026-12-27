@@ -14,6 +14,7 @@ struct ReminderEditView: View {
     @State private var isCompleted = false
     @State private var selectedHorseID: PersistentIdentifier?
 
+    @State private var showDeleteConfirmation = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { reminderID == nil }
@@ -40,6 +41,15 @@ struct ReminderEditView: View {
             }
 
             HorsePickerSection(selectedHorseID: $selectedHorseID)
+
+            if !isNew {
+                Section {
+                    Button("Delete Reminder", role: .destructive) {
+                        showDeleteConfirmation = true
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
         }
         .navigationTitle(navigationTitleKey)
         .inlineNavTitle()
@@ -57,8 +67,26 @@ struct ReminderEditView: View {
             }
         }
         .task { loadExisting() }
-        .deletedRecordNotice(wasDeletedElsewhere)
+        .overlay {
+            ConfirmationDialog(
+                isPresented: $showDeleteConfirmation,
+                title: "Delete Reminder",
+                message: "Are you sure you want to delete this reminder?",
+                confirmTitle: "Delete",
+                confirmRole: .destructive,
+                onConfirm: deleteReminder
+            )
+        }
+        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
         .toast(toast)
+    }
+
+    private func deleteReminder() {
+        guard modelContext.prepareForEdit(reportingTo: toast),
+              let reminder = existingReminder else { return }
+        modelContext.delete(reminder)
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        toast.showAndDismiss(appLocalized("Reminder deleted", comment: "Toast after deleting a reminder"), dismiss: dismiss)
     }
 
     private func loadExisting() {
