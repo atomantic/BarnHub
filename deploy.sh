@@ -51,7 +51,7 @@ APP_NAME="BarnHub"
 
 # Detect available schemes for platform fan-out.
 AVAILABLE_SCHEMES=$(xcodebuild -project "$PROJECT" -list 2>/dev/null || true)
-has_scheme() { echo "$AVAILABLE_SCHEMES" | grep -qxE "[[:space:]]*$1"; }
+has_scheme() { grep -qxE "[[:space:]]*$1" <<< "$AVAILABLE_SCHEMES"; }
 
 HAS_IOS=false;   has_scheme "$SCHEME_IOS"   && HAS_IOS=true
 HAS_MACOS=false; has_scheme "$SCHEME_MACOS" && HAS_MACOS=true
@@ -159,6 +159,44 @@ inter_upload_delay() {
     fi
 }
 
+# Read-only check of the exported IPA before upload. Containers are read from
+# the project's entitlements file, so it stays the only place they're declared.
+# Every failure returns explicitly: `set -e` is off in a function called with ||.
+verify_ios_ipa() {
+    local ipa="$1" source_entitlements="$2" work="$3"
+    local app="$work/Payload/${APP_NAME}.app" signed="$work/signed.entitlements"
+    local plistbuddy=/usr/libexec/PlistBuddy
+    local containers="com.apple.developer.icloud-container-identifiers"
+    local entitlements aps container actual i j found
+
+    rm -rf "$work" && mkdir -p "$work" || return 1
+    unzip -q "$ipa" -d "$work" || { echo "❌ Could not unpack $ipa"; return 1; }
+    codesign --verify --strict --deep "$app" || { echo "❌ Code signature of the exported app is invalid"; return 1; }
+    # Captured, not piped to grep -q: under pipefail an early exit can SIGPIPE codesign.
+    entitlements=$(codesign -d --entitlements - --xml "$app" 2>/dev/null) \
+        || { echo "❌ Could not read the exported app's entitlements"; return 1; }
+    printf '%s\n' "$entitlements" > "$signed"
+
+    aps=$("$plistbuddy" -c "Print :aps-environment" "$signed" 2>/dev/null) || aps=""
+    if [ "$aps" != "production" ]; then
+        echo "❌ Exported app's aps-environment is '${aps:-missing}', expected 'production'"
+        return 1
+    fi
+
+    i=0
+    while container=$("$plistbuddy" -c "Print :$containers:$i" "$source_entitlements" 2>/dev/null); do
+        found=false
+        j=0
+        while actual=$("$plistbuddy" -c "Print :$containers:$j" "$signed" 2>/dev/null); do
+            [ "$actual" = "$container" ] && found=true
+            j=$((j + 1))
+        done
+        $found || { echo "❌ Exported app is missing the CloudKit container $container"; return 1; }
+        i=$((i + 1))
+    done
+    [ "$i" -gt 0 ] || { echo "❌ No CloudKit containers declared in $source_entitlements"; return 1; }
+}
+
 # --- iOS ---
 if $BUILD_IOS; then
     ARCHIVE_IOS="$BUILD_DIR/${APP_NAME}_iOS.xcarchive"
@@ -171,9 +209,10 @@ if $BUILD_IOS; then
         -configuration Release \
         -destination 'generic/platform=iOS' \
         -archivePath "$ARCHIVE_IOS" \
-        CODE_SIGNING_ALLOWED=NO \
-        CODE_SIGN_IDENTITY="" \
-        CODE_SIGNING_REQUIRED=NO \
+        -allowProvisioningUpdates \
+        -authenticationKeyPath "$KEY_PATH" \
+        -authenticationKeyID "$APPSTORE_API_KEY_ID" \
+        -authenticationKeyIssuerID "$APPSTORE_ISSUER_ID" \
         -quiet
     echo "✅ iOS archive complete"
 
@@ -195,75 +234,9 @@ if $BUILD_IOS; then
         exit 1
     fi
 
-    # Re-sign iOS app with explicit entitlements.
-    # The unsigned-archive + signed-export pattern above produces an IPA whose
-    # binary claims only the four default entitlements (application-identifier,
-    # team-identifier, beta-reports-active, get-task-allow). Capability
-    # entitlements from BarnHub.entitlements (CloudKit, APS) get silently
-    # stripped because -exportArchive has no .xcent to read from the unsigned
-    # archive and won't re-read the project's .entitlements file.
-    # See skill: xcodebuild-unsigned-archive-strips-entitlements.
-    RESIGN_DIR="$BUILD_DIR/resign_ios"
-    rm -rf "$RESIGN_DIR" && mkdir -p "$RESIGN_DIR"
-    unzip -q "$IPA_PATH" -d "$RESIGN_DIR"
-    RESIGN_APP="$RESIGN_DIR/Payload/${APP_NAME}.app"
-    IOS_BUNDLE_ID="net.shadowpuppet.BarnBook"
-    ICLOUD_CONTAINER="iCloud.${IOS_BUNDLE_ID}"
-    cat > "$RESIGN_DIR/signing.entitlements" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>application-identifier</key>
-    <string>${TEAM_ID}.${IOS_BUNDLE_ID}</string>
-    <key>aps-environment</key>
-    <string>production</string>
-    <key>beta-reports-active</key>
-    <true/>
-    <key>com.apple.developer.icloud-container-environment</key>
-    <string>Production</string>
-    <key>com.apple.developer.icloud-container-identifiers</key>
-    <array><string>${ICLOUD_CONTAINER}</string></array>
-    <key>com.apple.developer.icloud-services</key>
-    <array><string>CloudKit</string></array>
-    <key>com.apple.developer.team-identifier</key>
-    <string>${TEAM_ID}</string>
-    <key>com.apple.developer.ubiquity-container-identifiers</key>
-    <array><string>${ICLOUD_CONTAINER}</string></array>
-    <key>get-task-allow</key>
-    <false/>
-    <key>keychain-access-groups</key>
-    <array>
-        <string>${TEAM_ID}.*</string>
-        <string>com.apple.token</string>
-    </array>
-</dict>
-</plist>
-EOF
-
-    SIGN_IDENTITY=$(security find-identity -v -p codesigning | grep -E "Apple Distribution|iPhone Distribution" | grep "$TEAM_ID" | head -1 | sed 's/.*"\(.*\)".*/\1/')
-    if [ -z "$SIGN_IDENTITY" ]; then
-        echo "❌ No distribution signing identity for team $TEAM_ID found in keychain."
-        echo "   Run once via Xcode → Product → Archive to prime the cert, or import the distribution cert manually."
-        exit 1
-    fi
-    echo "🔏 Re-signing iOS app: $SIGN_IDENTITY"
-    codesign --force \
-        --sign "$SIGN_IDENTITY" \
-        --entitlements "$RESIGN_DIR/signing.entitlements" \
-        --preserve-metadata=identifier,flags,runtime \
-        "$RESIGN_APP"
-
-    if ! codesign -d --entitlements :- "$RESIGN_APP" 2>/dev/null \
-        | grep -q "com.apple.developer.icloud-container-identifiers"; then
-        echo "❌ Re-sign did not embed CloudKit entitlements — aborting"
-        codesign -d --entitlements :- "$RESIGN_APP" 2>&1 | head
-        exit 1
-    fi
-    echo "✅ Re-signed iOS app; CloudKit + APS entitlements verified"
-
-    rm -f "$IPA_PATH"
-    (cd "$RESIGN_DIR" && zip -qr "$IPA_PATH" Payload)
+    echo "🔎 Verifying the exported IPA..."
+    verify_ios_ipa "$IPA_PATH" "BarnHub/BarnHub.entitlements" "$BUILD_DIR/verify_ios" || exit 1
+    echo "✅ Signature, CloudKit container and production APS entitlements verified"
 
     inter_upload_delay
     echo "🚀 Uploading iOS to TestFlight..."
