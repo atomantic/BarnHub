@@ -4,8 +4,10 @@
 
 ### Improvements
 
+- On Mac, Horse Detail shows medical notes and feeding in the right column, as on iPad, so the two columns are more even (#154).
 - The Mac app download is about half the size: sample-data photos and the StoreKit test configuration no longer ship in release builds (#192).
 - Tap a client's phone number, emergency number or email to call or write. Tap a transaction on a client to edit it or mark it paid. Payment History now shows the balance first, and an empty Horses section has a Manage Horses button (#196).
+- The feed item form has a single Add or Save button in the toolbar, and the Feed Plan's removal confirmation uses the same toast as the rest of the app. Weight cards and history use the shared card style (#155).
 - The Privacy Policy and Terms of Use now cover Delete All Data and iCloud deletion, optional feedback and bug report emails, BarnHub Pro subscriptions and Lifetime purchases, and the MIT-licensed source code (#204).
 - Invoices and client and horse documents have a right-click (or long-press) menu to Preview, Share or Delete them, so Mac users can do all three. Invoice History gets a + button to generate an invoice, and imports show a progress indicator (#199).
 
@@ -16,6 +18,10 @@
 - Health Timeline accepts decimal weights using comma or period separators and shows a translated error for invalid or nonpositive entries (#156).
 - Manage Subscription in Mac Settings now opens Apple's subscription management page (#158).
 - Tapping Home or Accounting in the sidebar now returns to that tab's root page (#159).
+- All Data backups stay restorable when later versions add CSV files or columns: the integrity check no longer requires a backup to match the current layout exactly (#150).
+- On iPad and Mac, tapping a reminder notification or opening a BarnHub link now closes an open form so you see the destination. Menu shortcuts are turned off during the welcome screens, so they can no longer leave navigation stuck (#162).
+- Onboarding's notification step stays put while the permission prompt is open: Turn on reminders can't be tapped twice, and answering the macOS prompt after moving on no longer sends you back to the first-horse step (#164).
+- The iCloud sync status no longer gets stuck on "Syncing…", and repeated account notifications for the same Apple Account no longer clear the last sync time, hide a failed sync or skip refreshing downloaded changes (#168).
 - Payment History can be opened for clients with five or fewer transactions, and a client's Active/Inactive status is translated (#196).
 - Deleting a stored invoice now asks for confirmation, and invoice and document screens say when the client or horse was deleted (#199).
 - The Horses list no longer says you have no horses when a search finds nothing or every horse is inactive; it shows "no results", or a Show Inactive button. Horse Detail's Active/Inactive status is now translated (#202).

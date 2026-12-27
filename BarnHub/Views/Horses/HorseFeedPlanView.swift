@@ -29,6 +29,7 @@ struct HorseFeedPlanView: View {
         modelContext.existingModel(for: horseID)
     }
 
+    /// Sorted once per render; `entriesByTime` groups this without re-sorting.
     private var entries: [FeedPlanEntry] {
         (horse?.feedPlanEntries ?? []).sorted {
             if $0.feedTime != $1.feedTime { return $0.feedTime < $1.feedTime }
@@ -40,10 +41,6 @@ struct HorseFeedPlanView: View {
         horse?.feedingSchedule ?? ""
     }
 
-    private func entriesFor(_ time: FeedTime) -> [FeedPlanEntry] {
-        entries.filter { $0.feedTime == time }
-    }
-
     private var useWideLayout: Bool {
         #if os(macOS)
         return true
@@ -53,11 +50,12 @@ struct HorseFeedPlanView: View {
     }
 
     var body: some View {
+        let entriesByTime = Dictionary(grouping: entries, by: \.feedTime)
         Group {
             if useWideLayout {
-                wideLayout
+                wideLayout(entriesByTime)
             } else {
-                compactLayout
+                compactLayout(entriesByTime)
             }
         }
         .navigationTitle("Feed Plan")
@@ -111,14 +109,14 @@ struct HorseFeedPlanView: View {
 
     // MARK: - Compact (iPhone) Layout
 
-    private var compactLayout: some View {
+    private func compactLayout(_ entriesByTime: [FeedTime: [FeedPlanEntry]]) -> some View {
         Group {
-            if entries.isEmpty && legacyNotes.isEmpty {
+            if entriesByTime.isEmpty && legacyNotes.isEmpty {
                 emptyState
             } else {
                 List {
                     ForEach(FeedTime.allCases) { time in
-                        timeSection(time)
+                        timeSection(time, entries: entriesByTime[time] ?? [])
                     }
 
                     if !legacyNotes.isEmpty {
@@ -132,39 +130,29 @@ struct HorseFeedPlanView: View {
         }
     }
 
-    private func timeSection(_ time: FeedTime) -> some View {
+    private func timeSection(_ time: FeedTime, entries timeEntries: [FeedPlanEntry]) -> some View {
         Section {
-            let timeEntries = entriesFor(time)
-            if timeEntries.isEmpty {
+            ForEach(timeEntries, id: \.persistentModelID) { entry in
                 Button {
-                    sheetState = .add(time)
+                    sheetState = .edit(entry.persistentModelID)
                 } label: {
-                    Label("Add Feed Item", systemImage: "plus.circle.fill")
-                        .foregroundStyle(.barnGreen)
+                    feedEntryRow(entry)
                 }
-            } else {
-                ForEach(timeEntries, id: \.persistentModelID) { entry in
-                    Button {
-                        sheetState = .edit(entry.persistentModelID)
-                    } label: {
-                        feedEntryRow(entry)
-                    }
-                    .buttonStyle(.plain)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("Delete", role: .destructive) {
-                            entryToDelete = PendingDeletion(id: entry.persistentModelID, name: entry.summary)
-                            showDeleteConfirmation = true
-                        }
+                .buttonStyle(.plain)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button("Delete", role: .destructive) {
+                        entryToDelete = PendingDeletion(id: entry.persistentModelID, name: entry.summary)
+                        showDeleteConfirmation = true
                     }
                 }
+            }
 
-                Button {
-                    sheetState = .add(time)
-                } label: {
-                    Label("Add Feed Item", systemImage: "plus.circle.fill")
-                        .foregroundStyle(.barnGreen)
-                        .font(.subheadline)
-                }
+            Button {
+                sheetState = .add(time)
+            } label: {
+                Label("Add Feed Item", systemImage: "plus.circle.fill")
+                    .foregroundStyle(.barnGreen)
+                    .font(.subheadline)
             }
         } header: {
             Label(time.displayName, systemImage: time.icon)
@@ -173,15 +161,15 @@ struct HorseFeedPlanView: View {
 
     // MARK: - Wide (iPad/macOS) Layout
 
-    private var wideLayout: some View {
+    private func wideLayout(_ entriesByTime: [FeedTime: [FeedPlanEntry]]) -> some View {
         Group {
-            if entries.isEmpty && legacyNotes.isEmpty {
+            if entriesByTime.isEmpty && legacyNotes.isEmpty {
                 emptyState
             } else {
                 ScrollView {
                     HStack(alignment: .top, spacing: 16) {
                         ForEach(FeedTime.allCases) { time in
-                            timeColumn(time)
+                            timeColumn(time, entries: entriesByTime[time] ?? [])
                         }
                     }
                     .padding()
@@ -203,9 +191,8 @@ struct HorseFeedPlanView: View {
         }
     }
 
-    private func timeColumn(_ time: FeedTime) -> some View {
-        let timeEntries = entriesFor(time)
-        return VStack(alignment: .leading, spacing: 12) {
+    private func timeColumn(_ time: FeedTime, entries timeEntries: [FeedPlanEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label(time.displayName, systemImage: time.icon)
                     .font(.headline)
@@ -255,13 +242,25 @@ struct HorseFeedPlanView: View {
     }
 
     private func feedEntryCard(_ entry: FeedPlanEntry) -> some View {
+        feedEntryContent(entry, avatarSize: 44, titleFont: .subheadline.weight(.medium))
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.08)))
+    }
+
+    private func feedEntryRow(_ entry: FeedPlanEntry) -> some View {
+        feedEntryContent(entry, avatarSize: 40, titleFont: .headline)
+    }
+
+    /// Shared product thumbnail, name, brand, assignee and note marker for both layouts.
+    private func feedEntryContent(_ entry: FeedPlanEntry, avatarSize: CGFloat, titleFont: Font) -> some View {
         HStack(spacing: 12) {
             productImage(entry)
-                .frame(width: 44, height: 44)
+                .frame(width: avatarSize, height: avatarSize)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.summary)
-                    .font(.subheadline.weight(.medium))
+                    .font(titleFont)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                 if let brand = entry.product?.brand, !brand.isEmpty {
@@ -277,40 +276,6 @@ struct HorseFeedPlanView: View {
             }
 
             Spacer(minLength: 0)
-
-            if !entry.notes.isEmpty {
-                Image(systemName: "note.text")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.08)))
-    }
-
-    private func feedEntryRow(_ entry: FeedPlanEntry) -> some View {
-        HStack(spacing: 12) {
-            productImage(entry)
-                .frame(width: 40, height: 40)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.summary)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                if let brand = entry.product?.brand, !brand.isEmpty {
-                    Text(brand)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                if !entry.assignedPerson.isEmpty {
-                    Text(entry.assignedPerson)
-                        .font(.caption)
-                        .foregroundStyle(.barnGreen)
-                }
-            }
-
-            Spacer()
 
             if !entry.notes.isEmpty {
                 Image(systemName: "note.text")

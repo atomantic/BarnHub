@@ -89,14 +89,6 @@ struct FeedPlanEntryEditView: View {
                 TextEditor(text: $notes)
                     .frame(minHeight: 60)
             }
-
-            Section {
-                Button(isNew ? "Add to Feed Plan" : "Save Changes") {
-                    save()
-                }
-                .frame(maxWidth: .infinity)
-                .disabled(selectedProduct == nil)
-            }
         }
         #if os(macOS)
         .formStyle(.grouped)
