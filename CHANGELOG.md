@@ -27,6 +27,7 @@
 - Lesson editing hides client assignment for non-Pro users and preserves existing client links when a subscription lapses (#141).
 - All Data restore preserves clients with only a last name, their linked records, and zero-amount transactions. Client CSV import also accepts last-name-only clients (#146).
 - Horse purchase price editing uses the app's configured currency and saves decimal-pad input as you type (#152).
+- iOS and macOS Release builds omit preview fixtures and demo-seeding code (#112).
 - TestFlight builds for iPhone and iPad are now signed from the app's entitlements file, so a newly added capability can't be left out of a release, and the signature is checked before upload (#190).
 - The welcome screens have Back and a step indicator, and when reopened from Settings can be closed at any step. The Pro offer there now has Restore Purchases, Terms of Use and Privacy Policy, describes the plan you select, and offers the free trial only when you can still use it. Reminder wording no longer mentions iOS on Mac and iPad, and icons grow with larger text (#200).
 - Restoring an All Data backup keeps the time of each barn note instead of moving it to noon. Backups made with earlier versions don't contain that time (#175).
