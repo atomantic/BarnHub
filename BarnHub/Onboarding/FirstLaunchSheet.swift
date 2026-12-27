@@ -522,7 +522,7 @@ struct FirstLaunchSheet: View {
             .padding(.vertical, 12)
         }
         .buttonStyle(.borderedProminent)
-        .tint(.barnGreen)
+        .tint(.barnGreenFill)
         .padding(.horizontal, page == .welcome ? 24 : 0)
     }
 

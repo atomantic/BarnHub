@@ -139,13 +139,14 @@ struct ChoiceDialog: View {
             Text(choice.title)
                 .frame(maxWidth: .infinity)
         }
-        .tint(choice.role == .destructive ? .red : .barnGreen)
         if choice.isDefault {
             button
+                .tint(choice.role == .destructive ? .red : .barnGreenFill)
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
         } else {
             button
+                .tint(choice.role == .destructive ? .red : .barnGreen)
                 .buttonStyle(.bordered)
         }
     }

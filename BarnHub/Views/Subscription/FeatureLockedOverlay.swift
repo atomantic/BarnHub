@@ -50,7 +50,7 @@ struct ProLockedMessage: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 10)
-                    .background(Capsule().fill(Color.barnGreen))
+                    .background(Capsule().fill(.barnGreenFill))
             }
         }
         .padding(24)

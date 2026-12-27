@@ -3,6 +3,7 @@ import SwiftUI
 extension Color {
     static let barnGreen = Color(light: Color(red: 74/255, green: 124/255, blue: 63/255),
                                   dark: Color(red: 100/255, green: 164/255, blue: 84/255))
+    // Filled controls and banners pair this shade with white text.
     static let barnGreenFill = Color(light: Color(red: 59/255, green: 104/255, blue: 50/255),
                                      dark: Color(red: 46/255, green: 90/255, blue: 39/255))
     static let barnErrorFill = Color(red: 185/255, green: 28/255, blue: 28/255)
@@ -49,6 +50,7 @@ extension Color {
 
 extension ShapeStyle where Self == Color {
     static var barnGreen: Color { .barnGreen }
+    static var barnGreenFill: Color { .barnGreenFill }
     static var barnBrown: Color { .barnBrown }
     static var barnTan: Color { .barnTan }
     static var barnOffWhite: Color { .barnOffWhite }

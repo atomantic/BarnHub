@@ -240,7 +240,7 @@ struct DetailPaneHeader: View {
                     Label("Edit", systemImage: "pencil")
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.barnGreen)
+                .tint(.barnGreenFill)
                 Button(role: .destructive, action: onDelete) {
                     Label("Delete", systemImage: "trash")
                         .labelStyle(.iconOnly)
