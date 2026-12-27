@@ -123,7 +123,7 @@ struct SettingsView: View {
             }
             #endif
             .sheet(isPresented: $showWelcomeSheet) {
-                FirstLaunchSheet()
+                FirstLaunchSheet(isReplay: true)
                     #if os(iOS)
                     // Keeps a keyboard's New shortcuts from opening a form under it.
                     .onAppear { router.isReplayingWelcome = true }
