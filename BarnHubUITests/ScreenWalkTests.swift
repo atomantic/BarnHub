@@ -315,6 +315,7 @@ final class ScreenWalkTests: XCTestCase {
         let queries: [XCUIElementQuery] = [
             app.staticTexts.matching(byLabel),
             app.buttons.matching(byLabel),
+            app.links.matching(byLabel),
             app.cells.matching(byLabel),
             app.otherElements.matching(byLabel),
             app.navigationBars.matching(byLabel),
