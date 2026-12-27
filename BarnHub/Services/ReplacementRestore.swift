@@ -152,7 +152,7 @@ struct AllDataManifest: Codable {
                     throw ReplacementRestore.Error.invalidBundle
                 }
                 count += 1
-                let row = DataImportService.Row(fields: fields, columns: columns)
+                let row = DataImportService.Row(fields: fields, columns: columns, preserveWhitespace: true)
                 for column in ["photo", "file"] {
                     if let path = row.text(column) { attachment?(path) }
                 }

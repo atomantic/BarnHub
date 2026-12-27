@@ -107,7 +107,7 @@ struct SettingsView: View {
                     BarnHubLogger.success("Offer code redeemed")
                     Task { await storeService.refreshEntitlements() }
                 case .failure(let error):
-                    BarnHubLogger.error("Offer code redemption failed: \(error.localizedDescription)")
+                    BarnHubLogger.error("Offer code redemption failed: \(BarnHubLogger.errorSummary(error))")
                 @unknown default:
                     break
                 }

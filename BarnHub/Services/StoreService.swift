@@ -108,7 +108,7 @@ final class StoreService {
             }
         } catch {
             productsLoadFailed = true
-            BarnHubLogger.error("Failed to load products: \(error.localizedDescription)")
+            BarnHubLogger.error("Failed to load products: \(BarnHubLogger.errorSummary(error))")
         }
     }
 
@@ -160,7 +160,7 @@ final class StoreService {
             BarnHubLogger.info("Purchase cancelled by user")
             return .cancelled
         } catch {
-            BarnHubLogger.error("Purchase failed: \(error.localizedDescription)")
+            BarnHubLogger.error("Purchase failed: \(BarnHubLogger.errorSummary(error))")
             return .failed
         }
     }
@@ -177,7 +177,7 @@ final class StoreService {
             BarnHubLogger.success("Restore completed isPro=\(isPro)")
             return isPro
         } catch {
-            BarnHubLogger.error("Restore failed: \(error.localizedDescription)")
+            BarnHubLogger.error("Restore failed: \(BarnHubLogger.errorSummary(error))")
             return false
         }
     }

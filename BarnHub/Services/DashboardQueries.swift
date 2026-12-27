@@ -403,7 +403,7 @@ final class NewestCareRecordsStore {
                     scans[kind] = scan
                 }
             } catch {
-                BarnHubLogger.error("Care record scan failed: \(error.localizedDescription)")
+                BarnHubLogger.error("Care record scan failed \(BarnHubLogger.errorSummary(error))")
                 stale.formUnion(kinds)  // retried with the next change
                 return
             }

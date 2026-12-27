@@ -264,7 +264,7 @@ final class NotificationService {
             BarnHubLogger.info("Notification authorization granted=\(granted)")
             if granted { requestSync(delay: .zero) }
         } catch {
-            BarnHubLogger.error("Notification authorization failed: \(error.localizedDescription)")
+            BarnHubLogger.error("Notification authorization failed: \(BarnHubLogger.errorSummary(error))")
         }
     }
 
@@ -396,7 +396,7 @@ final class NotificationService {
             }
             items = snapshot.items
         } catch {
-            BarnHubLogger.error("Notification candidate scan failed: \(error.localizedDescription)")
+            BarnHubLogger.error("Notification candidate scan failed: \(BarnHubLogger.errorSummary(error))")
             return
         }
 
@@ -464,7 +464,7 @@ final class NotificationService {
                 added += 1
                 if planned.identifier != NotificationPlanner.summaryIdentifier { scheduled.insert(planned.identifier) }
             } catch {
-                BarnHubLogger.error("Failed to schedule notification id=\(planned.identifier): \(error.localizedDescription)")
+                BarnHubLogger.error("Failed to schedule notification id=\(planned.identifier): \(BarnHubLogger.errorSummary(error))")
             }
         }
 
@@ -479,7 +479,7 @@ final class NotificationService {
             try ReminderService.reconcile(in: context)
             return true
         } catch {
-            BarnHubLogger.error("Reminder reconciliation failed: \(error.localizedDescription)")
+            BarnHubLogger.error("Reminder reconciliation failed: \(BarnHubLogger.errorSummary(error))")
             return false
         }
     }

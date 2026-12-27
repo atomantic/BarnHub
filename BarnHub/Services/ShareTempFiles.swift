@@ -83,7 +83,7 @@ enum ShareTempFiles {
         do {
             try FileManager.default.removeItem(at: root)
         } catch {
-            BarnHubLogger.warning("Failed to purge share temp files error=\(error.localizedDescription)")
+            BarnHubLogger.warning("Failed to purge share temp files \(BarnHubLogger.errorSummary(error))")
         }
     }
 

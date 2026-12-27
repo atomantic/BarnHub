@@ -67,6 +67,14 @@
 - On Mac, reopen the main window from the Dock, Window menu, Go menu or File menu, even while Settings is open (#161).
 - Reminder alerts and the morning summary now follow a time-zone change or a new day while BarnHub stays open, instead of waiting for you to edit something or return to the app (#171).
 - On Mac, the Settings window uses the appearance you chose (Light, Dark or System), as the main window does (#167).
+- CSV exports protect against formulas after whitespace or line breaks. Import and restore preserve the original text (#114).
+- Bug report logs omit filenames and deep-link hosts and redact local paths (#116).
+- VoiceOver announces toasts and identifies currency fields by name. Error messages stay visible for four seconds, and status icons distinguish errors from successes (#126, #127).
+
+### Privacy and security
+
+- Both apps include an Apple privacy manifest. Bug reports show the diagnostic preview by default so you can see free disk space before sharing it (#122).
+- The manual CI workflow uses read-only repository permissions and pins actions to verified commits (#117).
 
 ## 1.7.2
 

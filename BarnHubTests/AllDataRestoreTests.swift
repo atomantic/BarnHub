@@ -270,6 +270,25 @@ final class AllDataRestoreTests: XCTestCase {
     }
 
     @MainActor
+    func test_roundTrip_restoresFormulaPrefixesAndPlainPadding() async throws {
+        let expected = [
+            "\r\n=1+1", "\n=1+1", " =SUM(1,1)", "=HYPERLINK(\"https://example.com\",\"Example\")",
+            "+1 555 0100", "-2+3", "Plain", "  Plain", "'Twas"
+        ]
+        for (index, note) in expected.enumerated() {
+            context.insert(Client(firstName: "Client \(index)", lastName: "Test", notes: note))
+        }
+        try context.save()
+        let folder = try await exportAllData()
+        try wipe()
+
+        let result = try await restore(folder)
+        XCTAssertEqual(result.imported, expected.count)
+        let clients = try ModelContext(container).fetch(FetchDescriptor<Client>())
+        XCTAssertEqual(clients.map(\.notes).sorted(), expected.sorted())
+    }
+
+    @MainActor
     func test_roundTrip_keepsRecurringIdentitiesAndIndependentTasks() async throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = options.timeZone

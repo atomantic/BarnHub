@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		92890225A44A4A1F8CF4B898 /* ImageProcessingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F110D1495EDA4682A978C6D5 /* ImageProcessingTests.swift */; };
+		122000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 122000000000000000000003 /* PrivacyInfo.xcprivacy */; };
+		122000000000000000000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 122000000000000000000003 /* PrivacyInfo.xcprivacy */; };
 		718A205B6E8B4154B6C55B2E /* CachedPhotoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67DD6DFB1434458916E6672 /* CachedPhotoView.swift */; };
 		E8F432B781724544947DE75B /* CachedPhotoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67DD6DFB1434458916E6672 /* CachedPhotoView.swift */; };
 		5C9A9CDB06714CD9A21616EC /* ShareTempFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = D37BBC5921C047E3A922597C /* ShareTempFiles.swift */; };
@@ -498,6 +500,7 @@
 		CD0269846B3293A3B59F5C78 /* Router.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Router.swift; sourceTree = "<group>"; };
 		CD2C59B075EDA3A27237ABE5 /* ContractPDFService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContractPDFService.swift; sourceTree = "<group>"; };
 		CE768E67ED8208EC1BC695B8 /* View+Toast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "View+Toast.swift"; sourceTree = "<group>"; };
+		122000000000000000000003 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D01D4B1C5E53EE1D71A6A086 /* ModelContext+Helpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ModelContext+Helpers.swift"; sourceTree = "<group>"; };
 		D2652CE0F629C99F95508DF5 /* Reminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminder.swift; sourceTree = "<group>"; };
 		CA52236C8B8D443EA861D84A /* BarnHubSchemaV1.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarnHubSchemaV1.swift; sourceTree = "<group>"; };
@@ -651,6 +654,7 @@
 		20F4BD606C0F6D1645AE4919 /* BarnHub */ = {
 			isa = PBXGroup;
 			children = (
+				122000000000000000000003 /* PrivacyInfo.xcprivacy */,
 				A1C67C37342285C253C4FB52 /* BarnHub.entitlements */,
 				ED04A28DB89B4BB6A7F17558 /* BarnHubApp.swift */,
 				CC3340C45202B29152467289 /* Assets.xcassets */,
@@ -1150,6 +1154,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				122000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */,
 				4E16D5A7364C4FC7B62CA26B /* Localizable.xcstrings in Resources */,
 				6D9D1281FC23234FD21E8CB6 /* Assets.xcassets in Resources */,
 				67D0F0466CEA861338639869 /* arrow.jpeg in Resources */,
@@ -1164,6 +1169,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				122000000000000000000002 /* PrivacyInfo.xcprivacy in Resources */,
 				87DA624D2AAB4188B6D329FF /* Localizable.xcstrings in Resources */,
 				99812033B8BD7CDC0C7E876A /* Assets.xcassets in Resources */,
 				AACC001122334455ARROW002 /* arrow.jpeg in Resources */,
