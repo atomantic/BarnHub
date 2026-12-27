@@ -1,6 +1,39 @@
 import SwiftUI
 import StoreKit
 
+/// What buying a plan commits to, which decides the purchase screens' wording.
+enum ProPlanKind: Equatable {
+    case lifetime, freeTrial, subscription
+
+    init(productID: String, trialEligibleIDs: Set<String>) {
+        if productID == StoreService.lifetimeID {
+            self = .lifetime
+        } else {
+            self = trialEligibleIDs.contains(productID) ? .freeTrial : .subscription
+        }
+    }
+
+    var purchaseLabel: String {
+        switch self {
+        case .lifetime: return appLocalized("Buy Lifetime", comment: "Purchase button for the one-time plan")
+        case .freeTrial: return appLocalized("Start 7-day Free Trial", comment: "Purchase button when the free trial is available")
+        case .subscription: return appLocalized("Subscribe Now", comment: "Purchase button for a subscription without a trial")
+        }
+    }
+}
+
+/// Terms of Use and Privacy Policy, required beside every purchase button.
+struct ProLegalLinks: View {
+    var body: some View {
+        HStack(spacing: 16) {
+            Link("Terms of Use (EULA)", destination: .termsOfUse)
+            Link("Privacy Policy", destination: .privacyPolicy)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+}
+
 struct PaywallView: View {
     @Environment(StoreService.self) private var storeService
     @Environment(\.dismiss) private var dismiss
@@ -49,15 +82,7 @@ struct PaywallView: View {
             if selectedProduct == nil {
                 selectedProduct = storeService.annualProduct ?? storeService.lifetimeProduct ?? storeService.monthlyProduct
             }
-            // An offer on the product doesn't mean this Apple ID can still use it.
-            var eligible: Set<String> = []
-            for product in storeService.products {
-                if let subscription = product.subscription, subscription.introductoryOffer != nil,
-                   await subscription.isEligibleForIntroOffer {
-                    eligible.insert(product.id)
-                }
-            }
-            trialEligibleIDs = eligible
+            trialEligibleIDs = await storeService.trialEligibleProductIDs()
         }
     }
 
@@ -280,10 +305,9 @@ struct PaywallView: View {
         selectedProduct != nil && !storeService.isBusy
     }
 
-    private var purchaseLabel: LocalizedStringKey {
-        guard let selectedProduct else { return "Subscribe Now" }
-        if selectedProduct.id == StoreService.lifetimeID { return "Buy Lifetime" }
-        return trialEligibleIDs.contains(selectedProduct.id) ? "Start 7-day Free Trial" : "Subscribe Now"
+    private var purchaseLabel: String {
+        guard let selectedProduct else { return ProPlanKind.subscription.purchaseLabel }
+        return ProPlanKind(productID: selectedProduct.id, trialEligibleIDs: trialEligibleIDs).purchaseLabel
     }
 
     private var purchaseButton: some View {
@@ -327,12 +351,7 @@ struct PaywallView: View {
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 16) {
-                Link("Terms of Use (EULA)", destination: .termsOfUse)
-                Link("Privacy Policy", destination: .privacyPolicy)
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            ProLegalLinks()
         }
     }
 

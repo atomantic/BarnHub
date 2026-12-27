@@ -4,12 +4,13 @@ import StoreKit
 
 /// Multi-page introductory sheet shown the first time the app is launched.
 /// - `welcome`: brand privacy promise (no accounts, iCloud sync, export anytime)
-/// - `notification`: primes the iOS notification permission so it never fires cold
+/// - `notification`: primes the notification permission so it never fires cold
 /// - `firstHorse`: captures the user's first horse (honest value-delivery)
 /// - `hasClients`: routes to Pro offer if the user manages clients
-/// - `proOffer`: compact paywall with 7-day trial on subscription plans + lifetime
-/// `interactiveDismissDisabled` blocks swipe-to-dismiss so `hasCompletedFirstLaunch`
-/// is only set via an explicit button press.
+/// - `proOffer`: compact paywall; its wording follows the selected plan
+/// On first launch `interactiveDismissDisabled` blocks swipe-to-dismiss so
+/// `hasCompletedFirstLaunch` is only set via an explicit button press. A replay
+/// from Settings (`isReplay`) can be closed from any page.
 struct FirstLaunchSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(NotificationService.self) private var notificationService
@@ -17,11 +18,23 @@ struct FirstLaunchSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("net.shadowpuppet.BarnBook.hasCompletedFirstLaunch") private var hasCompletedFirstLaunch = false
 
-    private enum Page { case welcome, notification, firstHorse, hasClients, proOffer }
+    var isReplay = false
+
+    private enum Page: Int { case welcome, notification, firstHorse, hasClients, proOffer }
     @State private var page: Page = .welcome
+
+    private enum Field { case horseName, horseBreed }
+    @FocusState private var focusedField: Field?
+
+    @ScaledMetric(relativeTo: .largeTitle) private var heroIconSize: CGFloat = 56
+    @ScaledMetric(relativeTo: .subheadline) private var bulletIconSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .subheadline) private var bulletIconWidth: CGFloat = 28
 
     @State private var horseName = ""
     @State private var horseBreed = ""
+    /// The horse this run added, so going Back edits it instead of adding another.
+    @State private var addedHorseID: PersistentIdentifier?
+    @State private var trialEligibleIDs: Set<String> = []
     @State private var selectedProduct: Product?
     @State private var isRequestingNotifications = false
     @State private var toast = ToastState()
@@ -29,6 +42,8 @@ struct FirstLaunchSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            header
+
             ScrollView {
                 VStack(spacing: 20) {
                     switch page {
@@ -40,7 +55,7 @@ struct FirstLaunchSheet: View {
                     }
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, 32)
+                .padding(.top, 8)
                 .padding(.bottom, 16)
                 .frame(maxWidth: 520)
                 .frame(maxWidth: .infinity)
@@ -52,7 +67,7 @@ struct FirstLaunchSheet: View {
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 620)
         #endif
-        .interactiveDismissDisabled(true)
+        .interactiveDismissDisabled(!isReplay)
         .toast(toast)
         .task {
             if storeService.products.isEmpty {
@@ -60,10 +75,11 @@ struct FirstLaunchSheet: View {
             }
         }
         // Also covers a "Try Again" that loads the products later.
-        .onChange(of: storeService.products.map(\.id), initial: true) {
+        .task(id: storeService.products.map(\.id)) {
             if selectedProduct == nil {
                 selectedProduct = storeService.annualProduct ?? storeService.lifetimeProduct ?? storeService.monthlyProduct
             }
+            trialEligibleIDs = await storeService.trialEligibleProductIDs()
         }
         // Cancelled if "Maybe later" closes the sheet first.
         .task(id: completeAfterToast) {
@@ -73,10 +89,51 @@ struct FirstLaunchSheet: View {
         }
     }
 
+    private var header: some View {
+        ZStack {
+            stepIndicator
+            HStack {
+                if page != .welcome {
+                    Button {
+                        if let previous = Page(rawValue: page.rawValue - 1) { show(previous) }
+                    } label: {
+                        Label(appLocalized("Back", comment: "Returns to the previous welcome screen"), systemImage: "chevron.backward")
+                    }
+                    .disabled(completeAfterToast)
+                }
+                Spacer()
+                if isReplay {
+                    Button(appLocalized("Close")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
+            }
+        }
+        .foregroundStyle(.barnGreen)
+        // Larger sizes would push Back and Close into the step dots.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .frame(minHeight: 44)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+
+    private var stepIndicator: some View {
+        // The Pro offer is a fifth step only for those who get there.
+        let count = page == .proOffer ? 5 : 4
+        return HStack(spacing: 6) {
+            ForEach(0..<count, id: \.self) { index in
+                Circle()
+                    .fill(index == page.rawValue ? Color.barnGreen : Color.secondary.opacity(0.3))
+                    .frame(width: 7, height: 7)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(appLocalized("Step \(page.rawValue + 1) of \(count)", comment: "Welcome screens progress"))
+    }
+
     @ViewBuilder
     private var welcomePage: some View {
         Image(systemName: "house.fill")
-            .font(.system(size: 56))
+            .font(.system(size: heroIconSize))
             .foregroundStyle(.barnGreen)
             .padding(.top, 16)
             .accessibilityHidden(true)
@@ -115,7 +172,7 @@ struct FirstLaunchSheet: View {
     @ViewBuilder
     private var notificationPage: some View {
         Image(systemName: "bell.badge.fill")
-            .font(.system(size: 56))
+            .font(.system(size: heroIconSize))
             .foregroundStyle(.barnGreen)
             .padding(.top, 16)
             .accessibilityHidden(true)
@@ -144,7 +201,7 @@ struct FirstLaunchSheet: View {
             privacyBullet(
                 icon: "lock.fill",
                 title: appLocalized("Stays on your device"),
-                detail: appLocalized("Reminders are scheduled by iOS itself. Nothing leaves your device.")
+                detail: appLocalized("Reminders are scheduled directly on your device. Nothing leaves it.")
             )
         }
         .padding(.top, 8)
@@ -154,7 +211,7 @@ struct FirstLaunchSheet: View {
     @ViewBuilder
     private var firstHorsePage: some View {
         Image(systemName: "figure.equestrian.sports")
-            .font(.system(size: 56))
+            .font(.system(size: heroIconSize))
             .foregroundStyle(.barnGreen)
             .padding(.top, 16)
             .accessibilityHidden(true)
@@ -175,12 +232,21 @@ struct FirstLaunchSheet: View {
                     .font(.caption).foregroundStyle(.secondary)
                 TextField(appLocalized("e.g. Starfire"), text: $horseName)
                     .textFieldStyle(.roundedBorder)
+                    .focused($focusedField, equals: .horseName)
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .horseBreed }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(appLocalized("Breed (optional)"))
                     .font(.caption).foregroundStyle(.secondary)
                 TextField(appLocalized("e.g. Thoroughbred"), text: $horseBreed)
                     .textFieldStyle(.roundedBorder)
+                    .focused($focusedField, equals: .horseBreed)
+                    .submitLabel(.done)
+                    .onSubmit {
+                        focusedField = nil
+                        saveHorseAndContinue()
+                    }
             }
         }
         .padding(.top, 8)
@@ -189,7 +255,7 @@ struct FirstLaunchSheet: View {
     @ViewBuilder
     private var hasClientsPage: some View {
         Image(systemName: "person.2.fill")
-            .font(.system(size: 56))
+            .font(.system(size: heroIconSize))
             .foregroundStyle(.barnGreen)
             .padding(.top, 16)
             .accessibilityHidden(true)
@@ -227,18 +293,20 @@ struct FirstLaunchSheet: View {
     @ViewBuilder
     private var proOfferPage: some View {
         Image(systemName: "star.circle.fill")
-            .font(.system(size: 56))
+            .font(.system(size: heroIconSize))
             .foregroundStyle(.barnGreen)
             .padding(.top, 16)
             .accessibilityHidden(true)
 
-        Text(appLocalized("Try BarnHub Pro free for 7 days"))
+        Text(offerTitle)
             .font(.title).fontWeight(.bold)
             .multilineTextAlignment(.center)
 
         VStack(spacing: 6) {
             Text(appLocalized("Full access to clients, contracts, invoices, and reports."))
-            Text(appLocalized("Cancel anytime during the trial."))
+            if selectedPlan == .freeTrial {
+                Text(appLocalized("Cancel anytime during the trial."))
+            }
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
@@ -262,12 +330,12 @@ struct FirstLaunchSheet: View {
                 if let monthly = storeService.monthlyProduct {
                     planCard(product: monthly, title: appLocalized("Monthly"),
                              subtitle: monthly.displayPrice + appLocalized("/month"),
-                             badge: monthly.subscription?.introductoryOffer != nil ? appLocalized("7-day free trial") : nil)
+                             badge: trialBadge(monthly))
                 }
                 if let annual = storeService.annualProduct {
                     planCard(product: annual, title: appLocalized("Annual"),
                              subtitle: annual.displayPrice + appLocalized("/year"),
-                             badge: annual.subscription?.introductoryOffer != nil ? appLocalized("7-day free trial") : appLocalized("Best value"))
+                             badge: trialBadge(annual) ?? appLocalized("Best value"))
                 }
                 if let lifetime = storeService.lifetimeProduct {
                     planCard(product: lifetime, title: appLocalized("Lifetime"),
@@ -278,11 +346,45 @@ struct FirstLaunchSheet: View {
         }
         .padding(.top, 8)
 
-        Text(appLocalized("Auto-renews unless cancelled. Manage in App Store settings."))
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
-            .multilineTextAlignment(.center)
-            .padding(.top, 8)
+        Button {
+            Task { await handleRestore() }
+        } label: {
+            Text(appLocalized("Restore Purchases"))
+                .font(.subheadline)
+                .foregroundStyle(.barnGreen)
+        }
+        .disabled(storeService.isBusy || completeAfterToast)
+
+        VStack(spacing: 8) {
+            if let selectedPlan {
+                Text(disclosure(for: selectedPlan))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+            }
+            ProLegalLinks()
+        }
+    }
+
+    /// Nil until a plan is selected.
+    private var selectedPlan: ProPlanKind? {
+        selectedProduct.map { ProPlanKind(productID: $0.id, trialEligibleIDs: trialEligibleIDs) }
+    }
+
+    private var offerTitle: String {
+        selectedPlan == .freeTrial
+            ? appLocalized("Try BarnHub Pro free for 7 days")
+            : appLocalized("Upgrade to Pro", comment: "Pro offer headline without a free trial")
+    }
+
+    private func disclosure(for plan: ProPlanKind) -> String {
+        plan == .lifetime
+            ? appLocalized("One-time purchase that unlocks Pro features permanently. Nothing renews.", comment: "Disclosure for the Lifetime plan")
+            : appLocalized("Auto-renews unless cancelled. Manage in App Store settings.")
+    }
+
+    private func trialBadge(_ product: Product) -> String? {
+        trialEligibleIDs.contains(product.id) ? appLocalized("7-day free trial") : nil
     }
 
     @ViewBuilder
@@ -326,7 +428,7 @@ struct FirstLaunchSheet: View {
             switch page {
             case .welcome:
                 primaryButton(appLocalized("Continue")) {
-                    withAnimation(.easeInOut(duration: 0.25)) { page = .notification }
+                    show(.notification)
                 }
 
             case .notification:
@@ -339,12 +441,12 @@ struct FirstLaunchSheet: View {
                             await notificationService.requestAuthorization()
                             // The macOS prompt is non-modal, so the user may have moved on.
                             guard page == .notification else { return }
-                            withAnimation(.easeInOut(duration: 0.25)) { page = .firstHorse }
+                            show(.firstHorse)
                         }
                     }
                     .disabled(isRequestingNotifications)
                     Button(appLocalized("Not now")) {
-                        withAnimation(.easeInOut(duration: 0.25)) { page = .firstHorse }
+                        show(.firstHorse)
                     }
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
@@ -353,13 +455,12 @@ struct FirstLaunchSheet: View {
 
             case .firstHorse:
                 VStack(spacing: 8) {
-                    primaryButton(appLocalized("Add Horse")) {
-                        guard addHorseIfNamed() else { return }
-                        withAnimation(.easeInOut(duration: 0.25)) { page = .hasClients }
+                    primaryButton(addedHorseID == nil ? appLocalized("Add Horse") : appLocalized("Continue")) {
+                        saveHorseAndContinue()
                     }
                     .disabled(horseName.trimmingCharacters(in: .whitespaces).isEmpty)
                     Button(appLocalized("Skip")) {
-                        withAnimation(.easeInOut(duration: 0.25)) { page = .hasClients }
+                        show(.hasClients)
                     }
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
@@ -372,7 +473,7 @@ struct FirstLaunchSheet: View {
                         if storeService.isPro {
                             complete()
                         } else {
-                            withAnimation(.easeInOut(duration: 0.25)) { page = .proOffer }
+                            show(.proOffer)
                         }
                     }
                     Button(appLocalized("No, just my own horses")) {
@@ -404,10 +505,7 @@ struct FirstLaunchSheet: View {
 
     private var purchaseLabel: String {
         if storeService.purchaseInProgress { return appLocalized("Starting…") }
-        guard let product = selectedProduct else { return appLocalized("Start 7-day Free Trial") }
-        if product.id == StoreService.lifetimeID { return appLocalized("Buy Lifetime") }
-        if product.subscription?.introductoryOffer != nil { return appLocalized("Start 7-day Free Trial") }
-        return appLocalized("Subscribe")
+        return (selectedPlan ?? .subscription).purchaseLabel
     }
 
     @ViewBuilder
@@ -428,18 +526,46 @@ struct FirstLaunchSheet: View {
         .padding(.horizontal, page == .welcome ? 24 : 0)
     }
 
-    private func addHorseIfNamed() -> Bool {
-        let trimmedName = horseName.trimmingCharacters(in: .whitespaces)
-        guard !trimmedName.isEmpty else { return false }
-        let horse = Horse(
-            name: trimmedName,
-            breed: horseBreed.trimmingCharacters(in: .whitespaces)
-        )
-        guard modelContext.prepareForEdit(reportingTo: toast) else { return false }
-        modelContext.insert(horse)
-        guard modelContext.saveEdit(reportingTo: toast) else { return false }
-        BarnHubLogger.success("First horse added during onboarding")
-        return true
+    private func show(_ newPage: Page) {
+        withAnimation(.easeInOut(duration: 0.25)) { page = newPage }
+    }
+
+    /// Does nothing without a name, so a keyboard Done can call it too.
+    private func saveHorseAndContinue() {
+        guard let id = Self.saveFirstHorse(
+            addedHorseID, name: horseName, breed: horseBreed, in: modelContext, toast: toast
+        ) else { return }
+        addedHorseID = id
+        show(.hasClients)
+    }
+
+    /// Adds the onboarding horse, or updates the one `existingID` names. Returns its
+    /// ID, or nil when there's no name or the save failed.
+    static func saveFirstHorse(
+        _ existingID: PersistentIdentifier?,
+        name: String,
+        breed: String,
+        in context: ModelContext,
+        toast: ToastState
+    ) -> PersistentIdentifier? {
+        let trimmedName = name.trimmingCharacters(in: .whitespaces)
+        let trimmedBreed = breed.trimmingCharacters(in: .whitespaces)
+        guard !trimmedName.isEmpty, context.prepareForEdit(reportingTo: toast) else { return nil }
+        // Another device may have deleted it meanwhile; then add it again.
+        let existing: Horse? = context.isDeletedRecord(existingID, as: Horse.self)
+            ? nil : context.existingModel(for: existingID)
+        let horse: Horse
+        if let existing {
+            existing.name = trimmedName
+            existing.breed = trimmedBreed
+            horse = existing
+        } else {
+            horse = Horse(name: trimmedName, breed: trimmedBreed)
+            context.insert(horse)
+        }
+        guard context.saveEdit(reportingTo: toast) else { return nil }
+        BarnHubLogger.success("First horse saved during onboarding")
+        return horse.persistentModelID
     }
 
     @MainActor
@@ -458,13 +584,24 @@ struct FirstLaunchSheet: View {
         }
     }
 
+    @MainActor
+    private func handleRestore() async {
+        guard let restored = await storeService.restorePurchases() else { return }
+        if restored {
+            toast.show(appLocalized("Pro restored!", comment: "Restore purchases succeeded"))
+            completeAfterToast = true
+        } else {
+            toast.show(appLocalized("No active subscription found", comment: "Restore purchases found nothing"), isError: true)
+        }
+    }
+
     @ViewBuilder
     private func privacyBullet(icon: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 20))
+                .font(.system(size: bulletIconSize))
                 .foregroundStyle(.barnGreen)
-                .frame(width: 28, alignment: .center)
+                .frame(width: bulletIconWidth, alignment: .center)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
