@@ -5,6 +5,7 @@
 ### Bug Fixes
 
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
+- Home tiles and dashboard rows can grow at accessibility text sizes. VoiceOver can navigate dashboard headings, identify where each See all button leads, and read each finance amount with its label (#129).
 
 ## 1.7.2
 

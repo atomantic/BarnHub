@@ -3,6 +3,8 @@ import SwiftUI
 // MARK: - Feature Tile (iOS + macOS quick nav)
 
 struct FeatureTile: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let icon: String
     let title: LocalizedStringKey
     let color: Color
@@ -25,44 +27,61 @@ struct FeatureTile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: tileSpacing) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: tileRadius)
-                        .fill(.barnCardBackground)
-                        .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
-
-                    VStack(spacing: 4) {
-                        Image(systemName: icon)
-                            .font(tileIconFont)
-                            .foregroundStyle(color)
-                        if let badge {
-                            Text(badge)
-                                .font(.caption2.weight(.semibold))
-                                .fontDesign(.rounded)
-                                .foregroundStyle(badgeColor ?? .secondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
-                        if let badgeDetail {
-                            Text(badgeDetail)
-                                .font(.system(size: 8))
-                                .foregroundStyle(.secondary)
-                        }
+                sizedTile
+                    .background {
+                        RoundedRectangle(cornerRadius: tileRadius)
+                            .fill(.barnCardBackground)
+                            .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
                     }
-                }
-                #if os(macOS)
-                .frame(height: 72)
-                #else
-                .aspectRatio(1, contentMode: .fit)
-                #endif
 
                 Text(title)
                     .font(.caption.weight(.semibold))
                     .fontDesign(.rounded)
                     .foregroundStyle(.barnBrown)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .buttonStyle(.plain)
         .modifier(OptionalAccessibilityID(tag))
+    }
+
+    @ViewBuilder
+    private var sizedTile: some View {
+        #if os(macOS)
+        tile.frame(minHeight: 72)
+        #else
+        if dynamicTypeSize.isAccessibilitySize {
+            tile
+        } else {
+            tile.frame(maxHeight: .infinity)
+                .aspectRatio(1, contentMode: .fit)
+        }
+        #endif
+    }
+
+    private var tile: some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(tileIconFont)
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
+            if let badge {
+                Text(badge)
+                    .font(.caption2.weight(.semibold))
+                    .fontDesign(.rounded)
+                    .foregroundStyle(badgeColor ?? .secondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.7)
+            }
+            if let badgeDetail {
+                Text(badgeDetail)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(dynamicTypeSize.isAccessibilitySize ? 8 : 0)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
     }
 }
 
