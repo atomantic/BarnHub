@@ -125,7 +125,9 @@ struct HorseDetailView: View {
                 LabeledContent("Purchase Price", value: horse.purchasePrice.asCurrency)
             }
             LabeledContent("Stall", value: horse.stallNumber.isEmpty ? "--" : horse.stallNumber)
-            LabeledContent("Status", value: horse.isActive ? "Active" : "Inactive")
+            LabeledContent("Status") {
+                Text(horse.isActive ? "Active" : "Inactive")
+            }
         }
     }
 

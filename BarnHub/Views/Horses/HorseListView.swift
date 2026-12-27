@@ -43,12 +43,25 @@ struct HorseListView: View {
         let filteredHorses = self.filteredHorses
         let hasInactiveHorses = horses.contains { !$0.isActive }
         return Group {
-            if filteredHorses.isEmpty {
+            if horses.isEmpty {
                 EmptyStateView(
                     icon: "horse",
                     title: "No Horses",
                     subtitle: "Tap + to add your first horse."
                 )
+            } else if filteredHorses.isEmpty, !searchText.isEmpty {
+                ContentUnavailableView.search(text: searchText)
+            } else if filteredHorses.isEmpty {
+                // Horses exist but every one is inactive and hidden.
+                ContentUnavailableView {
+                    Label("No Active Horses", systemImage: "eye.slash")
+                } description: {
+                    Text("All of your horses are marked inactive.")
+                } actions: {
+                    Button("Show Inactive") { showInactiveBinding.wrappedValue = true }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.barnGreen)
+                }
             } else if showsSplit {
                 ListDetailSplit {
                     List(filteredHorses, id: \.persistentModelID, selection: $router.selectedHorseID) { horse in
