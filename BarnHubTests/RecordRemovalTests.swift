@@ -270,6 +270,7 @@ final class RecordRemovalTests: XCTestCase {
         context.insert(Horse(name: "Pending edit"))
 
         XCTAssertTrue(context.deleteWithLogging(horse))
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Horse>()).map(\.name), ["Pending edit"])
 
         let freshContext = ModelContext(container)
         XCTAssertEqual(try freshContext.fetch(FetchDescriptor<Horse>()).map(\.name), ["Pending edit"])

@@ -20,13 +20,40 @@ extension ModelContext {
         deleteWithLogging([model])
     }
 
-    /// Persist earlier edits first so a failed deletion only rolls back this batch.
     @discardableResult
     func deleteWithLogging(_ models: [any PersistentModel]) -> Bool {
         guard !models.isEmpty else { return true }
+        return withRemovalWriter { writer in
+            for model in models {
+                if let stored = try writer.storedModel(matching: model) {
+                    writer.delete(stored)
+                }
+            }
+        }
+    }
+
+    /// Save earlier edits before attempting a deletion. Discard the isolated
+    /// writer on failure to leave the shared context and relationships intact.
+    fileprivate func withRemovalWriter(_ mutate: (ModelContext) throws -> Void) -> Bool {
         guard flushPendingChanges() else { return false }
-        for model in models { delete(model) }
-        return saveRemoval()
+
+        // SwiftData can lose or trap restoring inverse relationships on rollback.
+        let writer = ModelContext(container)
+        writer.autosaveEnabled = false
+        do {
+            try mutate(writer)
+            return writer.saveWithLogging()
+        } catch {
+            BarnHubLogger.error("ModelContext delete lookup failed error=\(error.localizedDescription)")
+            return false
+        }
+    }
+
+    fileprivate func storedModel<T: PersistentModel>(matching reference: T) throws -> T? {
+        let id = reference.persistentModelID
+        var descriptor = FetchDescriptor<T>(predicate: #Predicate { $0.persistentModelID == id })
+        descriptor.fetchLimit = 1
+        return try fetch(descriptor).first
     }
 
     fileprivate func flushPendingChanges() -> Bool {
@@ -319,17 +346,18 @@ extension RecordRemoval {
     /// so income stays in Reports.
     @discardableResult
     static func delete(_ client: Client, in context: ModelContext) -> Bool {
-        guard context.flushPendingChanges() else { return false }
-        for transaction in client.transactions ?? [] { transaction.client = nil }
-        for lesson in client.lessons ?? [] { lesson.client = nil }
-        // Clear the cascade collections before deleting the owner. Persist the
-        // unlinks and deletion together so a failed save can roll back both.
-        client.transactions = []
-        client.lessons = []
-        for invoice in client.invoices ?? [] { context.delete(invoice) }
-        for document in client.documents ?? [] { context.delete(document) }
-        context.delete(client)
-        return context.saveRemoval()
+        context.withRemovalWriter { writer in
+            guard let client = try writer.storedModel(matching: client) else { return }
+            for transaction in client.transactions ?? [] { transaction.client = nil }
+            for lesson in client.lessons ?? [] { lesson.client = nil }
+            // Clear the cascade collections before deleting the owner so the
+            // unlinks and deletion can persist together.
+            client.transactions = []
+            client.lessons = []
+            for invoice in client.invoices ?? [] { writer.delete(invoice) }
+            for document in client.documents ?? [] { writer.delete(document) }
+            writer.delete(client)
+        }
     }
 
     /// Hides the horse from the list; all of its records stay.
@@ -345,11 +373,12 @@ extension RecordRemoval {
     /// without a horse.
     @discardableResult
     static func delete(_ horse: Horse, in context: ModelContext) -> Bool {
-        guard context.flushPendingChanges() else { return false }
-        for lesson in horse.lessons ?? [] { lesson.horse = nil }
-        horse.lessons = []
-        context.delete(horse)
-        return context.saveRemoval()
+        context.withRemovalWriter { writer in
+            guard let horse = try writer.storedModel(matching: horse) else { return }
+            for lesson in horse.lessons ?? [] { lesson.horse = nil }
+            horse.lessons = []
+            writer.delete(horse)
+        }
     }
 }
 
