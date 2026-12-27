@@ -1,11 +1,16 @@
 import StoreKit
+#if os(iOS)
 import StoreKitTest
+#endif
 import SwiftData
 import XCTest
 @testable import BarnHub
 
 @MainActor
 final class StoreServiceTests: XCTestCase {
+    // The `SKTestSession` tests are iOS only: in the ad-hoc signed macOS test
+    // host, purchases never produce entitlements.
+    #if os(iOS)
     private var session: SKTestSession!
 
     override func setUp() async throws {
@@ -25,6 +30,7 @@ final class StoreServiceTests: XCTestCase {
         session = nil
         try await super.tearDown()
     }
+    #endif
 
     // MARK: - Initial state
 
@@ -175,6 +181,7 @@ final class StoreServiceTests: XCTestCase {
         XCTAssertEqual(SettingsView.currencyLabel(code: "USD", symbol: "$", locale: Locale(identifier: "fr")).first, "D")
     }
 
+    #if os(iOS)
     // MARK: - Loading products
 
     func testLoadProductsFetchesAllThreeSortedByPrice() async {
@@ -488,4 +495,5 @@ final class StoreServiceTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
     }
+    #endif
 }
