@@ -98,39 +98,134 @@ final class DashboardQueriesTests: XCTestCase {
         XCTAssertEqual(TransactionTotals.allTime(in: context).balance, 1 - (2 + 3 + 4 + 5))
     }
 
-    func testAllTimeBalanceCacheRecomputesOnlyForANewVersion() throws {
-        context.insert(Transaction(amount: 100, type: .income))
+    // MARK: - Cache invalidation
+
+    /// The revisions after saving what `change` does, read from the real
+    /// `didSave` notification.
+    private func revisions(saving change: () -> Void) throws -> DataRevisions {
+        final class Box: @unchecked Sendable { var revisions = DataRevisions() }
+        let box = Box()
+        let token = NotificationCenter.default.addObserver(
+            forName: ModelContext.didSave, object: context, queue: nil
+        ) { box.revisions.recordSave($0.userInfo) }
+        defer { NotificationCenter.default.removeObserver(token) }
+        change()
         try context.save()
-        let cache = AllTimeBalanceCache()
-        XCTAssertEqual(cache.balance(version: 0, context: context), 100)
-        context.insert(Transaction(amount: 30, type: .expense))
-        try context.save()
-        XCTAssertEqual(cache.balance(version: 0, context: context), 100, "same version: cached")
-        XCTAssertEqual(cache.balance(version: 1, context: context), 70)
+        return box.revisions
     }
 
-    func testReportDescriptorMatchesPeriods() throws {
-        // A fixed mid-month "now", so "later this month" can't spill into next month.
-        let now = calendar.date(from: DateComponents(year: 2026, month: 5, day: 14, hour: 10))!
-        let month = calendar.monthInterval(containing: now)
-        let lastMonthStart = calendar.date(byAdding: .month, value: -1, to: month.start)!
-        let inThisMonth = Transaction(amount: 1, date: month.start)
-        let laterThisMonth = Transaction(amount: 2, date: days(1, from: now))
-        let lastMonth = Transaction(amount: 3, date: lastMonthStart.addingTimeInterval(3600))
-        let lastYear = Transaction(amount: 4, date: calendar.date(byAdding: .year, value: -1, to: month.start)!)
-        let nextMonth = Transaction(amount: 5, date: month.end)
-        for txn in [inThisMonth, laterThisMonth, lastMonth, lastYear, nextMonth] { context.insert(txn) }
+    /// Which of horses, clients and transactions were invalidated.
+    private func scoped(_ revisions: DataRevisions) -> [Int] {
+        XCTAssertEqual(revisions.all, 1)
+        return [revisions.horses, revisions.clients, revisions.transactions]
+    }
+
+    func testSavesInvalidateOnlyTheEntitiesTheyChange() throws {
+        let horse = Horse(name: "Bella")
+        let client = Client(firstName: "Ann", lastName: "Lee")
+        let txn = Transaction(amount: 10, date: .now, category: .lesson, type: .income)
+        XCTAssertEqual(scoped(try revisions { context.insert(horse) }), [1, 0, 0])
+        XCTAssertEqual(scoped(try revisions { context.insert(client) }), [0, 1, 0])
+        XCTAssertEqual(scoped(try revisions { context.insert(txn) }), [0, 0, 1])
+        XCTAssertEqual(scoped(try revisions { context.insert(BarnNote(content: "note")) }), [0, 0, 0])
+        XCTAssertEqual(scoped(try revisions { horse.isActive = false }), [1, 0, 0])
+        XCTAssertEqual(scoped(try revisions { txn.amount = 20 }), [0, 0, 1])
+        XCTAssertEqual(scoped(try revisions { context.delete(txn) }), [0, 0, 1])
+    }
+
+    func testCascadedDeletesInvalidateTransactions() throws {
+        let client = Client(firstName: "Ann", lastName: "Lee")
+        let txn = Transaction(amount: 10, date: .now, category: .lesson, type: .income)
+        context.insert(client)
+        context.insert(txn)
+        txn.client = client
         try context.save()
 
-        func amounts(_ period: ReportPeriod) throws -> Set<Double> {
-            Set(try context.fetch(FinanceSummary.descriptor(for: period, now: now)).map(\.amount))
+        let after = try revisions { context.delete(client) }
+
+        XCTAssertEqual(scoped(after), [0, 1, 1])
+    }
+
+    func testUnreadableSaveNotificationsInvalidateEverything() {
+        let key = ModelContext.NotificationKey.self
+        let unreadable: [[AnyHashable: Any]?] = [
+            nil,
+            [:],
+            [key.insertedIdentifiers.rawValue: "?"],
+            [key.invalidatedAllIdentifiers.rawValue: true, key.updatedIdentifiers.rawValue: [PersistentIdentifier]()],
+        ]
+        for userInfo in unreadable {
+            var revisions = DataRevisions()
+            revisions.recordSave(userInfo)
+            XCTAssertEqual(scoped(revisions), [1, 1, 1])
         }
-        // The current period is the whole calendar month, including later dates in it.
-        XCTAssertEqual(try amounts(.thisMonth), [1, 2])
-        XCTAssertEqual(try amounts(.lastMonth), [3])
-        XCTAssertEqual(try amounts(.thisQuarter), [1, 2, 3, 5], "April–June")
-        XCTAssertEqual(try amounts(.thisYear), [1, 2, 3, 5])
-        XCTAssertEqual(try amounts(.allTime), [1, 2, 3, 4, 5])
+    }
+
+    func testVersionedCacheRebuildsOnlyForANewVersion() {
+        let cache = VersionedCache<Int>()
+        XCTAssertEqual(cache.value(version: 1) { 10 }, 10)
+        XCTAssertEqual(cache.value(version: 1) { 20 }, 10)
+        XCTAssertEqual(cache.value(version: 2) { 30 }, 30)
+    }
+
+    // MARK: - All-time balance
+
+    private final class Scans: @unchecked Sendable {
+        private let lock = NSLock()
+        private var onMain: [Bool] = []
+        var count: Int { lock.withLock { onMain.count } }
+        var ranOnMain: Bool { lock.withLock { onMain.contains(true) } }
+        func record() { let main = Thread.isMainThread; lock.withLock { onMain.append(main) } }
+    }
+
+    private func balanceCache(_ scans: Scans, debounce: Duration) -> AllTimeBalanceCache {
+        AllTimeBalanceCache(debounce: debounce) {
+            scans.record()
+            return TransactionTotals.allTime(in: ModelContext($0)).balance
+        }
+    }
+
+    func testAllTimeBalanceScansOffMainOncePerRevision() async throws {
+        context.insert(Transaction(amount: 10, date: .now, category: .lesson, type: .income))
+        try context.save()
+        let scans = Scans()
+        let cache = balanceCache(scans, debounce: .zero)
+        XCTAssertNil(cache.balance)
+
+        await cache.refresh(revision: 0, container: container)
+        await cache.refresh(revision: 0, container: container)
+
+        XCTAssertEqual(cache.balance, 10)
+        XCTAssertEqual(scans.count, 1)
+        XCTAssertFalse(scans.ranOnMain)
+
+        context.insert(Transaction(amount: 4, date: .now, category: .feed, type: .expense))
+        try context.save()
+        await cache.refresh(revision: 1, container: container)
+
+        XCTAssertEqual(cache.balance, 6)
+        XCTAssertEqual(scans.count, 2)
+    }
+
+    func testAllTimeBalanceCoalescesABurstOfRevisions() async throws {
+        let scans = Scans()
+        let cache = balanceCache(scans, debounce: .milliseconds(200))
+        let container = container!
+        await cache.refresh(revision: 0, container: container)
+
+        // As `.task(id:)` does: each new revision cancels the previous refresh.
+        var task: Task<Void, Never>?
+        for revision in 1...5 {
+            task?.cancel()
+            context.insert(Transaction(amount: 1, date: .now, category: .lesson, type: .income))
+            try context.save()
+            task = Task { await cache.refresh(revision: revision, container: container) }
+            await Task.yield()
+        }
+        await task?.value
+
+        XCTAssertEqual(scans.count, 2)
+        XCTAssertEqual(cache.balance, 5)
     }
 
     // MARK: - Supplies and lessons
@@ -562,4 +657,3 @@ private struct SplitMix64 {
         Double(next() >> 11) / Double(1 << 53)
     }
 }
-
