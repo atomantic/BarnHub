@@ -96,12 +96,12 @@ enum DataRestoreService {
 
     /// Check the staged rows with the real decoder before publishing the
     /// recovery journal. A valid checksum alone cannot detect skipped rows.
+    /// The trial store lives in memory and attachments are only opened, so
+    /// this needs no disk space and doesn't read photos or PDFs (#188).
     static func validateReplacement(in staged: URL, options: CSVOptions) throws {
-        let scratch = try ShareTempFiles.makeShareFolder()
-        defer { ShareTempFiles.discardShareFolder(scratch) }
-        let config = ModelConfiguration(url: scratch.appendingPathComponent("Validation.store"), cloudKitDatabase: .none)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let container = try ModelContainer(for: BarnHubSchema.schema, configurations: config)
-        let trial = Restorer(root: staged, container: container, options: options, replacement: true)
+        let trial = Restorer(root: staged, container: container, options: options, replacement: true, validateOnly: true)
         let result = try trial.run(progress: nil, step: nil)
         guard result.imported > 0, result.skipped == 0, result.filesMissing == 0 else {
             throw RestoreError.incompleteExport
@@ -126,6 +126,9 @@ enum DataRestoreService {
         /// Rows per save (`CSVOptions.batchSize`, 500 by default).
         private let rowsPerSave: Int
         private let replacement: Bool
+        /// Attachments are checked but not read, so restored records have no
+        /// photos or files. Only for a trial run into a throwaway store.
+        private let validateOnly: Bool
         private let afterSave: (() throws -> Void)?
         private let makeReader: (URL) throws -> CSVReader
 
@@ -165,11 +168,13 @@ enum DataRestoreService {
         private var ownerKeys: [String: String] = [:]
 
         init(root: URL, container: ModelContainer, options: CSVOptions, replacement: Bool = false,
+             validateOnly: Bool = false,
              makeReader: @escaping (URL) throws -> CSVReader = CSVReader.init(url:),
              afterSave: (() throws -> Void)? = nil) {
             self.root = root
             self.container = container
             self.replacement = replacement
+            self.validateOnly = validateOnly
             self.afterSave = afterSave
             self.makeReader = makeReader
             dates = CSVDateCodec(options: options)
@@ -581,21 +586,41 @@ enum DataRestoreService {
 
         /// Reads a `Photo` / `File` path relative to the folder. Blank paths are
         /// "no file"; missing files and paths leaving the folder are counted.
+        /// A validation run counts the same way but returns no data.
         private func file(_ row: DataImportService.Row, _ column: String) throws -> Data? {
             guard row.text(column) != nil else { return nil }
-            guard let data = try attachment(row, column) else {
+            guard let url = try attachmentURL(row, column), try (!validateOnly || isReadableFile(url)) else {
                 result.filesMissing += 1
                 return nil
             }
+            let data = validateOnly ? nil : try contents(of: url)
             result.filesRestored += 1
             return data
         }
 
         private func attachment(_ row: DataImportService.Row, _ column: String) throws -> Data? {
+            try attachmentURL(row, column).map(contents(of:))
+        }
+
+        private func attachmentURL(_ row: DataImportService.Row, _ column: String) throws -> URL? {
             guard let path = row.text(column),
                   let url = DataRestoreService.containedFile(path, in: root),
                   try DataRestoreService.isPresent(url) else { return nil }
-            return try FileCoordination.read(url) { try Data(contentsOf: $0) }
+            return url
+        }
+
+        private func contents(of url: URL) throws -> Data {
+            try FileCoordination.read(url) { try Data(contentsOf: $0) }
+        }
+
+        /// A regular file, not a link, that can be opened; its bytes stay unread.
+        private func isReadableFile(_ url: URL) throws -> Bool {
+            try FileCoordination.read(url) { resolved in
+                let values = try resolved.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard values.isRegularFile == true, values.isSymbolicLink == false else { return false }
+                try FileHandle(forReadingFrom: resolved).close()
+                return true
+            }
         }
 
         /// Runs `body`, turning a thrown `Skip` into a skipped row.
