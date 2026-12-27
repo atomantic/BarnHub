@@ -765,3 +765,69 @@ struct ScheduleEventIndex {
         )
     }
 }
+
+// MARK: - Barn and Schedule lists
+
+extension DashboardQueries {
+    /// The Reminders list. Completed rows pile up with every finished recurring
+    /// reminder, so they are only fetched while they are shown (#186).
+    static func reminderList(includeCompleted: Bool) -> FetchDescriptor<Reminder> {
+        var predicate: Predicate<Reminder>?
+        if !includeCompleted {
+            predicate = #Predicate<Reminder> { !$0.isCompleted }
+        }
+        return FetchDescriptor(predicate: predicate, sortBy: [SortDescriptor(\.dueDate)])
+    }
+
+    /// The Lessons list, newest first. Upcoming skips one-off lessons without a
+    /// next date, which `Lesson.scheduledDate` never lists; as in
+    /// `Lesson.frequency`, unknown raw values count as one-off.
+    static func lessonList(upcomingOnly: Bool) -> FetchDescriptor<Lesson> {
+        let recurringRaws = ReminderFrequency.allCases.filter { $0 != .once }.map(\.rawValue)
+        var predicate: Predicate<Lesson>?
+        if upcomingOnly {
+            predicate = #Predicate<Lesson> { recurringRaws.contains($0.frequencyRaw) || $0.nextDate != nil }
+        }
+        return FetchDescriptor(predicate: predicate, sortBy: [SortDescriptor(\.date, order: .reverse)])
+    }
+
+    /// Barn notes, newest first, optionally of one category. As in
+    /// `BarnNote.category`, unknown raw values count as General.
+    static func barnNotes(category: BarnNoteCategory?) -> FetchDescriptor<BarnNote> {
+        var predicate: Predicate<BarnNote>?
+        if category == .general {
+            let otherRaws = BarnNoteCategory.allCases.filter { $0 != .general }.map(\.rawValue)
+            predicate = #Predicate<BarnNote> { !otherRaws.contains($0.categoryRaw) }
+        } else if let raw = category?.rawValue {
+            predicate = #Predicate<BarnNote> { $0.categoryRaw == raw }
+        }
+        return FetchDescriptor(predicate: predicate, sortBy: [SortDescriptor(\.date, order: .reverse)])
+    }
+}
+
+/// One day's section of the Barn Notes list.
+struct BarnNoteDay: Identifiable {
+    /// The start of the day.
+    let id: Date
+    var notes: [BarnNote]
+
+    /// Splits notes already sorted newest first into days, in one pass.
+    static func group(_ notes: [BarnNote], calendar: Calendar = .current) -> [BarnNoteDay] {
+        var days: [BarnNoteDay] = []
+        for note in notes {
+            // Newest first, so anything not before the last day's start is in it.
+            if let start = days.last?.id, note.date >= start {
+                days[days.count - 1].notes.append(note)
+            } else {
+                days.append(BarnNoteDay(id: calendar.startOfDay(for: note.date), notes: [note]))
+            }
+        }
+        return days
+    }
+
+    func title(today: Date, yesterday: Date) -> String {
+        if id == today { return appLocalized("Today", comment: "Barn notes section for today") }
+        if id == yesterday { return appLocalized("Yesterday", comment: "Barn notes section for yesterday") }
+        return id.formatted(.dateTime.month(.wide).day().year().locale(.app))
+    }
+}
