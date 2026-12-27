@@ -38,6 +38,12 @@ final class Router {
         let route: AnyHashable
     }
 
+    /// Closes the form sheet only if it still shows the form `id`: a late close
+    /// from an earlier form must leave a newer one open.
+    func closeForm(id: PresentedForm.ID) {
+        if presentedForm?.id == id { presentedForm = nil }
+    }
+
     /// A root sheet that must be finished before anything else opens.
     enum BlockingSheet {
         case firstLaunch, storageBugReport
