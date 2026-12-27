@@ -8,6 +8,7 @@
 - Supply categories appear in the sortable Supplies table and iPhone list, and supply search now matches category text (#139).
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
 - Reports hides locked placeholder charts from VoiceOver and keyboard navigation, describes each category slice, and gives income and expense trends distinct markers (#132).
+- Delete an individual transaction from its edit form or the Transactions list, with a confirmation before removal (#143).
 
 ## 1.7.2
 

@@ -18,6 +18,7 @@ struct TransactionEditView: View {
     @State private var isPaid: Bool = false
     @State private var selectedClientID: PersistentIdentifier?
 
+    @State private var showDeleteConfirmation = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { transactionID == nil }
@@ -60,6 +61,15 @@ struct TransactionEditView: View {
                     }
                 }
             }
+
+            if !isNew {
+                Section {
+                    Button("Delete Transaction", role: .destructive) {
+                        showDeleteConfirmation = true
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
         }
         .navigationTitle(navigationTitleKey)
         .inlineNavTitle()
@@ -76,7 +86,17 @@ struct TransactionEditView: View {
             }
         }
         .task { loadExisting() }
-        .deletedRecordNotice(wasDeletedElsewhere)
+        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
+        .overlay {
+            ConfirmationDialog(
+                isPresented: $showDeleteConfirmation,
+                title: "Delete Transaction",
+                message: "Are you sure you want to delete this transaction?",
+                confirmTitle: "Delete",
+                confirmRole: .destructive,
+                onConfirm: deleteTransaction
+            )
+        }
         .toast(toast)
     }
 
@@ -121,5 +141,20 @@ struct TransactionEditView: View {
 
         guard modelContext.saveEdit(reportingTo: toast) else { return }
         toast.showAndDismiss(isNew ? appLocalized("Transaction added") : appLocalized("Transaction updated"), dismiss: dismiss)
+    }
+
+    private func deleteTransaction() {
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
+        guard let txn = existingTransaction else {
+            toast.showAndDismiss(
+                appLocalized("This item was deleted", comment: "Toast when a record was deleted elsewhere"),
+                isError: true,
+                dismiss: dismiss
+            )
+            return
+        }
+        modelContext.delete(txn)
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        toast.showAndDismiss(appLocalized("Transaction deleted", comment: "Toast after deleting a transaction"), dismiss: dismiss)
     }
 }
