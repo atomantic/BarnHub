@@ -228,13 +228,15 @@ enum DataRestoreService {
                           _ body: (DataImportService.Row) throws -> Outcome) throws {
             let read: Void? = try open(kind) { reader, header in
                 let columns = DataImportService.columnIndex(header)
+                let preserveWhitespace = header == DataExportService.bundleHeader(for: kind)
+                    || header == DataExportService.header(for: kind)
                 var rowNumber = 0
                 while let fields = try reader.nextRow() {
                     try Task.checkCancellation()
                     rowNumber += 1
                     let outcome: Outcome = try autoreleasepool {
                         if DataImportService.isMalformed(fields, header: header, reader: reader) { return .skipped(.malformedRow) }
-                        return try body(DataImportService.Row(fields: fields, columns: columns))
+                        return try body(DataImportService.Row(fields: fields, columns: columns, preserveWhitespace: preserveWhitespace))
                     }
                     switch outcome {
                     case .inserted: result.imported += 1
@@ -277,11 +279,13 @@ enum DataRestoreService {
             -> [(key: String, signature: String)] {
             try open(kind) { reader, header in
                 let columns = DataImportService.columnIndex(header)
+                let preserveWhitespace = header == DataExportService.bundleHeader(for: kind)
+                    || header == DataExportService.header(for: kind)
                 var rows: [(key: String, signature: String)] = []
                 while let fields = try reader.nextRow() {
                     try Task.checkCancellation()
                     guard !DataImportService.isMalformed(fields, header: header, reader: reader) else { continue }
-                    let row = DataImportService.Row(fields: fields, columns: columns)
+                    let row = DataImportService.Row(fields: fields, columns: columns, preserveWhitespace: preserveWhitespace)
                     if let described = describe(row) {
                         rows.append((described.key, try tieBroken(described.signature, key: described.key, row: row, twins: twins)))
                     }
