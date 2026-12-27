@@ -236,6 +236,18 @@ final class BarnHubTests: XCTestCase {
         XCTAssertEqual(usd(9999.999), "$10,000.00")
     }
 
+    /// #196: client contacts open tel: and mailto: links.
+    func testContactLinks() {
+        XCTAssertEqual(URL.phone("(555) 123-4567")?.absoluteString, "tel:5551234567")
+        XCTAssertEqual(URL.phone(" +44 20 7946 0958 ")?.absoluteString, "tel:+442079460958")
+        XCTAssertEqual(URL.phone("555-123-4567 ext. 89")?.absoluteString, "tel:5551234567")
+        XCTAssertNil(URL.phone("ask at the office"))
+        XCTAssertNil(URL.phone("1-800-FLOWERS"))
+        XCTAssertNil(URL.phone("555-123-4567 / 555-234-5678"))
+        XCTAssertEqual(URL.email(" sarah.c@example.com ")?.absoluteString, "mailto:sarah.c@example.com")
+        XCTAssertNil(URL.email("no email"))
+    }
+
     /// #39: the test host starts a blank app, not BarnHubApp, so no CloudKit,
     /// StoreKit or notification work runs (and can hang) before the tests.
     @MainActor

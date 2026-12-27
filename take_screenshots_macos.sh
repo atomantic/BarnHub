@@ -26,6 +26,11 @@ APP_PATH="$DERIVED_DATA/Build/Products/Debug/BarnHub.app"
 
 ALL_LANGUAGES=("en" "de" "fr" "nl" "sv" "es-ES" "es-MX" "pt-BR" "it")
 
+# A native macOS BarnHub only; iOS Simulator copies are also named BarnHub.
+mac_barnhub_running() {
+    pgrep -f '/BarnHub\.app/Contents/MacOS/BarnHub' >/dev/null
+}
+
 # Currency per locale
 currency_for_locale() {
     case "$1" in
@@ -63,7 +68,7 @@ WINDOW_HEIGHT=900
 
 # Never quit or capture an open BarnHub: the Debug build shares its bundle ID,
 # so an open BarnHub would receive our URL events and be quit by the script.
-if pgrep -x BarnHub >/dev/null; then
+if mac_barnhub_running; then
     echo "❌ BarnHub is running. Quit it first; this script launches its own Debug copy."
     exit 1
 fi
@@ -151,9 +156,9 @@ trap 'quit_app; restore_frame' EXIT
 # App Store needs.
 capture_window() {
     local output_path="$1"
-    local info wid x y w h
+    local info wid w h
     info=$("$WINDOW_INFO" window "$APP_PID") || { echo "   ❌ No BarnHub window found"; return 1; }
-    read -r wid x y w h <<< "$info"
+    read -r wid _ _ w h <<< "$info"
     if (( w != WINDOW_WIDTH || h != WINDOW_HEIGHT )); then
         echo "   ❌ Window is ${w}x${h} pt, expected ${WINDOW_WIDTH}x${WINDOW_HEIGHT}"
         return 1
@@ -205,7 +210,7 @@ capture_locale() {
 
     echo "📸 Capturing $lang (currency: $currency)..."
 
-    if pgrep -x BarnHub >/dev/null; then
+    if mac_barnhub_running; then
         echo "   ❌ Another BarnHub is running; not touching it"
         return 1
     fi
@@ -293,3 +298,4 @@ fi
 echo ""
 echo "Done! Upload to App Store Connect under the macOS platform."
 echo "If capture failed, check Screen Recording permission for your terminal."
+[[ ${#FAILED[@]} -eq 0 ]] || exit 1

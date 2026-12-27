@@ -56,30 +56,8 @@ while [[ $# -gt 0 ]]; do
 done
 [[ ${#STEPS[@]} -eq 0 ]] && STEPS=(unit)
 
-# Prints "<name>|<udid>|<os>" for the best available simulator: an exact name
-# match on the newest runtime (or SIM_OS), else the first device of that family.
-find_simulator() {
-    local wanted="$1" family="$2"
-    xcrun simctl list devices available -j | WANTED="$wanted" FAMILY="$family" \
-        SIM_OS="${SIM_OS:-}" python3 -c '
-import json, os, sys
-data = json.load(sys.stdin)["devices"]
-wanted, family, pin = os.environ["WANTED"], os.environ["FAMILY"], os.environ["SIM_OS"]
-def version(rt):
-    try: return tuple(int(p) for p in rt.rsplit("iOS-", 1)[1].split("-"))
-    except (IndexError, ValueError): return ()
-runtimes = sorted((rt for rt in data if "SimRuntime.iOS-" in rt), key=version, reverse=True)
-if pin:
-    runtimes = [rt for rt in runtimes if ".".join(map(str, version(rt))).startswith(pin)]
-for match in (lambda n: n == wanted, lambda n: n.startswith(wanted), lambda n: n.startswith(family)):
-    for rt in runtimes:
-        for d in data[rt]:
-            if d.get("isAvailable") and match(d["name"]):
-                print("|".join([d["name"], d["udid"], ".".join(map(str, version(rt)))]))
-                sys.exit(0)
-sys.exit(1)
-'
-}
+# shellcheck source=scripts/find_simulator.sh
+source "$PROJECT_DIR/scripts/find_simulator.sh"
 
 IPHONE=$(find_simulator "${IPHONE_SIM:-iPhone 17}" iPhone || true)
 IPAD=$(find_simulator "${IPAD_SIM:-iPad Pro 13-inch (M5)}" iPad || true)
