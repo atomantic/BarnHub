@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 import UserNotifications
 
+private let mainWindowID = "main"
+
 /// The entry point. As the host of `BarnHubTests` the app launches a blank
 /// window instead of `BarnHubApp`, so a unit-test run never opens the CloudKit
 /// store, starts StoreKit or calls the notification center, any of which can
@@ -51,6 +53,7 @@ struct BarnHubApp: App {
 
     #if os(macOS)
     @NSApplicationDelegateAdaptor(BarnHubMacAppDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
     #endif
 
     init() {
@@ -134,49 +137,54 @@ struct BarnHubApp: App {
         }
     }()
 
-    var body: some Scene {
-        WindowGroup(id: "main") {
-            Group {
-                if replacement.isVisible { ReplacementRecoveryView() }
-                else { ContentView() }
-            }
-                .environment(replacement)
-                .preferredColorScheme(appearanceManager.colorScheme)
-                .environment(\.locale, appLocale)
-                .environment(router)
-                .environment(storeService)
-                .environment(appearanceManager)
-                .environment(notificationService)
-                .environment(syncMonitor)
-                .task {
-                    ShareTempFiles.purgeLeftoversAtLaunch()
-                    let recovery = Self.replacementRecovery
-                    Task.detached(priority: .utility) { recovery.purgeStaging() }
-                    // Refresh status only — never request cold. The actual permission
-                    // request happens after the user opts in via FirstLaunchSheet.
-                    await notificationService.refreshAuthorizationStatus()
-                }
-                #if os(macOS)
-                .onAppear {
-                    BarnHubMacAppDelegate.reopenWindow = nil
-                }
-                #endif
-                // Deliver barnhub:// URLs to the open window instead of
-                // opening a second one: BarnHub is a single-window app.
-                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+    private var mainContent: some View {
+        Group {
+            if replacement.isVisible { ReplacementRecoveryView() }
+            else { ContentView() }
         }
-        .modelContainer(modelContainer)
+        .environment(replacement)
+        .preferredColorScheme(appearanceManager.colorScheme)
+        .environment(\.locale, appLocale)
+        .environment(router)
+        .environment(storeService)
+        .environment(appearanceManager)
+        .environment(notificationService)
+        .environment(syncMonitor)
+        .task {
+            ShareTempFiles.purgeLeftoversAtLaunch()
+            let recovery = Self.replacementRecovery
+            Task.detached(priority: .utility) { recovery.purgeStaging() }
+            // Refresh status only — never request cold. The actual permission
+            // request happens after the user opts in via FirstLaunchSheet.
+            await notificationService.refreshAuthorizationStatus()
+        }
+        // Deliver barnhub:// URLs to the open main window.
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+    }
+
+    private var mainWindow: some Scene {
         #if os(macOS)
+        Window("BarnHub", id: mainWindowID) {
+            mainContent.modifier(RegisterMainWindowReopen())
+        }
         .defaultSize(width: 1200, height: 800)
-        #elseif targetEnvironment(macCatalyst)
+        #else
+        WindowGroup(id: mainWindowID) { mainContent }
+        #if targetEnvironment(macCatalyst)
         .defaultSize(width: 1024, height: 768)
         #endif
+        #endif
+    }
+
+    var body: some Scene {
+        mainWindow.modelContainer(modelContainer)
         .commands {
             SidebarCommands()
 
             CommandMenu("Go") {
                 ForEach(Router.AppTab.allCases, id: \.self) { tab in
                     Button {
+                        showMainWindowForCommand()
                         // Match iOS tab-bar semantics: switch preserves the stack;
                         // re-pressing the current tab's shortcut pops to root.
                         if router.selectedTab == tab {
@@ -195,18 +203,21 @@ struct BarnHubApp: App {
             // File ▸ New… in place of New Window: BarnHub is a single-window app.
             CommandGroup(replacing: .newItem) {
                 Button("New Horse") {
+                    showMainWindowForCommand()
                     router.navigate(to: HorseRoute.edit(nil), tab: .horses)
                 }
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(replacement.isVisible)
 
                 Button("New Client") {
+                    showMainWindowForCommand()
                     router.navigate(to: ClientRoute.edit(nil), tab: .clients)
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(replacement.isVisible || !FeatureGate.canAccessClients(storeService.isPro))
 
                 Button("New Transaction") {
+                    showMainWindowForCommand()
                     router.navigate(to: AccountingRoute.edit(nil), tab: .accounting)
                 }
                 .keyboardShortcut("n", modifiers: [.command, .option])
@@ -214,6 +225,10 @@ struct BarnHubApp: App {
             }
 
             #if os(macOS)
+            CommandGroup(replacing: .singleWindowList) {
+                Button("BarnHub", action: showMainWindowForCommand)
+            }
+
             CommandGroup(replacing: .appTermination) {
                 Button("Quit BarnHub") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q", modifiers: .command)
@@ -237,4 +252,23 @@ struct BarnHubApp: App {
         }
         #endif
     }
+
+    private func showMainWindowForCommand() {
+        #if os(macOS)
+        openWindow(id: mainWindowID)
+        #endif
+    }
 }
+
+#if os(macOS)
+private struct RegisterMainWindowReopen: ViewModifier {
+    @Environment(\.openWindow) private var openWindow
+
+    func body(content: Content) -> some View {
+        content.onAppear { [openWindow] in
+            // Keep the scene action available after the view closes.
+            BarnHubMacAppDelegate.reopenWindow = { openWindow(id: mainWindowID) }
+        }
+    }
+}
+#endif
