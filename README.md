@@ -39,12 +39,12 @@
 - **SwiftUI** + **SwiftData** for a modern, declarative iOS experience
 - **CloudKit** sync via SwiftData for seamless multi-device access
 - **NavigationStack** with deep-linkable routes (`barnhub://` URL scheme)
-- CI/CD via **GitHub Actions** with automatic **TestFlight** deployment
+- Manual **GitHub Actions** CI for builds and tests; TestFlight uploads use the local `./deploy.sh` workflow
 
 ## Requirements
 
 - iOS 17.0+
-- Xcode 15.0+
+- Xcode 27 with the iOS 27 SDK (also builds for iOS 17.0+ and macOS 14.0+)
 
 ## Getting Started
 
@@ -64,14 +64,22 @@ To launch the app with sample data for development or screenshots:
 2. Under Run > Arguments, add `-SeedSampleData` to launch arguments
 3. Run the app — it will use an in-memory store populated with demo horses, clients, and transactions
 
-## Screenshots
+## Testing & Screenshots
 
-Screenshots can be regenerated automatically:
+Run the unit tests on the newest available iPhone 17 simulator and natively on macOS (override the simulator with `IPHONE_SIM` and `SIM_OS`):
+
+```bash
+./scripts/test.sh
+```
+
+To regenerate the App Store screenshots, use the screenshot scripts:
 
 ```bash
 ./take_screenshots.sh         # iPhone and iPad, all languages; --help for options
 ./take_screenshots_macos.sh   # native Mac app, all languages
 ```
+
+`./take_screenshots.sh` captures the configured screenshot profiles: iPhone 16 Pro Max and iPad Pro 13-inch (M4), both on iOS 18.6. These screenshot profiles are separate from the iPhone 17 simulator used by the unit-test script.
 
 ## License
 

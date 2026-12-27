@@ -414,17 +414,35 @@ final class RecurrenceTests: XCTestCase {
         XCTAssertEqual(lesson.scheduledDate(onOrAfter: now, calendar: calendar), day(6, hour: 18))
     }
 
-    func test_oneOffLesson_onlyShowsItsNextDate() {
-        let lesson = Lesson(date: day(-1), frequency: .once, nextDate: day(3))
-        XCTAssertEqual(lesson.occurrences(from: day(0), to: day(30), calendar: calendar), [day(3)])
-        XCTAssertEqual(lesson.scheduledDate(onOrAfter: now, calendar: calendar), day(3))
-        XCTAssertEqual(Lesson(date: day(1), frequency: .once).occurrences(from: day(0), to: day(30), calendar: calendar), [])
+    func test_oneOffLesson_usesNextDateWhenSetAndDateOtherwise() {
+        let withNextDate = Lesson(date: day(1), nextDate: day(3))
+        let withoutNextDate = Lesson(date: day(1))
+        XCTAssertEqual(withNextDate.occurrences(from: day(0), to: day(3), calendar: calendar), [day(3)])
+        XCTAssertEqual(withoutNextDate.occurrences(from: day(0), to: day(3), calendar: calendar), [day(1)])
+    }
+
+    func test_oneOffLesson_upcomingUsesStartOfDayAndExcludesPastDates() {
+        let past = Lesson(date: day(-1))
+        let pastOverride = Lesson(date: day(1), nextDate: day(-1))
+        let today = Lesson(date: day(0, hour: 9))
+        let future = Lesson(date: day(1))
+        let futureOverride = Lesson(date: day(-1), nextDate: day(3))
+
+        XCTAssertNil(past.scheduledDate(onOrAfter: now, calendar: calendar))
+        XCTAssertNil(pastOverride.scheduledDate(onOrAfter: now, calendar: calendar))
+        XCTAssertEqual(today.scheduledDate(onOrAfter: now, calendar: calendar), day(0, hour: 9))
+        XCTAssertEqual(future.scheduledDate(onOrAfter: now, calendar: calendar), day(1))
+        XCTAssertEqual(futureOverride.scheduledDate(onOrAfter: now, calendar: calendar), day(3))
     }
 
     func test_lessonHomeDates_coverOneOffAndRecurring() {
-        let oneOff = Lesson(date: day(1, hour: 9), frequency: .once)
+        let oneOff = Lesson(date: day(1, hour: 9))
+        let rescheduled = Lesson(date: day(-1), nextDate: day(1, hour: 10))
+        let atEnd = Lesson(date: day(1), nextDate: day(2))
         let daily = Lesson(date: day(-3, hour: 12), frequency: .daily)
         XCTAssertEqual(oneOff.homeDates(from: now, before: day(2), calendar: calendar), [day(1, hour: 9)])
+        XCTAssertEqual(rescheduled.homeDates(from: now, before: day(2), calendar: calendar), [day(1, hour: 10)])
+        XCTAssertTrue(atEnd.homeDates(from: now, before: day(2), calendar: calendar).isEmpty)
         XCTAssertEqual(daily.homeDates(from: now, before: day(2), calendar: calendar), [day(0, hour: 12), day(1, hour: 12)])
     }
 

@@ -245,21 +245,26 @@ final class DashboardQueriesTests: XCTestCase {
     }
 
     func testUpcomingLessonListSkipsOnlyLessonsWithoutAScheduledDate() throws {
-        let unknown = Lesson(date: days(-4), notes: "unknown")
-        unknown.frequencyRaw = "fortnightly"
+        let now = Date.now
+        let unknownPast = Lesson(date: days(-4, from: now), notes: "unknown past")
+        unknownPast.frequencyRaw = "fortnightly"
+        let unknownFuture = Lesson(date: days(4, from: now), notes: "unknown future")
+        unknownFuture.frequencyRaw = "fortnightly"
         for lesson in [
-            Lesson(date: days(-1), notes: "past one-off"),
-            Lesson(date: days(-2), notes: "one-off with next", nextDate: days(3)),
-            Lesson(date: days(-3), notes: "weekly", frequency: .weekly),
-            unknown,
+            Lesson(date: days(2, from: now), notes: "future one-off"),
+            Lesson(date: days(-1, from: now), notes: "past one-off"),
+            Lesson(date: days(-2, from: now), notes: "one-off with future next", nextDate: days(3, from: now)),
+            Lesson(date: days(1, from: now), notes: "one-off with past next", nextDate: days(-1, from: now)),
+            Lesson(date: days(-3, from: now), notes: "weekly", frequency: .weekly),
+            unknownPast,
+            unknownFuture,
         ] { context.insert(lesson) }
         try context.save()
 
-        let all = try context.fetch(DashboardQueries.lessonList(upcomingOnly: false))
-        XCTAssertEqual(all.map(\.notes), ["past one-off", "one-off with next", "weekly", "unknown"])
-        let upcoming = try context.fetch(DashboardQueries.lessonList(upcomingOnly: true))
-        XCTAssertEqual(upcoming.map(\.notes), ["one-off with next", "weekly"])
-        XCTAssertEqual(upcoming.map(\.notes), all.filter { $0.scheduledDate() != nil }.map(\.notes))
+        let all = try context.fetch(DashboardQueries.lessonList(upcomingOnly: false, asOf: now, calendar: calendar))
+        let upcoming = try context.fetch(DashboardQueries.lessonList(upcomingOnly: true, asOf: now, calendar: calendar))
+        XCTAssertEqual(upcoming.map(\.notes), ["unknown future", "future one-off", "one-off with future next", "weekly"])
+        XCTAssertEqual(upcoming.map(\.notes), all.filter { $0.scheduledDate(onOrAfter: now, calendar: calendar) != nil }.map(\.notes))
     }
 
     func testBarnNoteCategoryPredicateMatchesTheCategoryProperty() throws {
@@ -334,34 +339,38 @@ final class DashboardQueriesTests: XCTestCase {
     }
 
     func testCalendarLessonsIncludeRecurringSeriesAndOneOffsInWindow() throws {
-        let window = DateInterval(start: days(-3), end: days(3))
-        let inWindow = Lesson(notes: "in", nextDate: days(1))
-        let outOfWindow = Lesson(notes: "out", nextDate: days(10))
-        let noNextDate = Lesson(notes: "none")
-        let weekly = Lesson(date: days(-30), notes: "weekly", frequency: .weekly)
-        let futureSeries = Lesson(date: days(20), notes: "later", frequency: .weekly)
-        for lesson in [inWindow, outOfWindow, noNextDate, weekly, futureSeries] { context.insert(lesson) }
+        let anchor = Date.now
+        let window = DateInterval(start: days(-3, from: anchor), end: days(3, from: anchor))
+        let inWindow = Lesson(date: days(-10, from: anchor), notes: "in", nextDate: window.end)
+        let outOfWindow = Lesson(date: anchor, notes: "out", nextDate: days(10, from: anchor))
+        let noNextDate = Lesson(date: window.start, notes: "no next date")
+        let pastOneOff = Lesson(date: days(-10, from: anchor), notes: "past")
+        let weekly = Lesson(date: days(-30, from: anchor), notes: "weekly", frequency: .weekly)
+        let futureSeries = Lesson(date: days(20, from: anchor), notes: "later", frequency: .weekly)
+        for lesson in [inWindow, outOfWindow, noNextDate, pastOneOff, weekly, futureSeries] { context.insert(lesson) }
         try context.save()
 
         let fetched = try context.fetch(DashboardQueries.calendarLessons(from: window.start, through: window.end))
-        XCTAssertEqual(Set(fetched.map(\.notes)), ["in", "weekly"])
+        XCTAssertEqual(Set(fetched.map(\.notes)), ["in", "no next date", "weekly"])
 
-        // Nothing the old whole-table build would have shown is missing.
-        let all = try context.fetch(FetchDescriptor<Lesson>())
-        let shown = Set(all.filter { !$0.occurrences(from: window.start, to: window.end).isEmpty }.map(\.notes))
-        XCTAssertTrue(shown.isSubset(of: Set(fetched.map(\.notes))))
+        let index = ScheduleEventIndex(try ScheduleEventIndex.fetchInputs(in: context, window: window), window: window)
+        let oneOffEvents = index.events(on: noNextDate.date).filter { $0.modelID == noNextDate.persistentModelID }
+        XCTAssertEqual(oneOffEvents.map(\.date), [noNextDate.date])
     }
 
-    func testHomeLessonsUseLessonDateForOneOffs() throws {
+    func testHomeLessonsUseScheduledDateForOneOffs() throws {
         let start = calendar.startOfDay(for: .now)
         let end = days(2, from: start)
         let today = Lesson(date: start.addingTimeInterval(3600), notes: "today")
         let nextWeek = Lesson(date: days(7, from: start), notes: "nextWeek")
+        let rescheduled = Lesson(date: days(-3, from: start), notes: "rescheduled", nextDate: start)
+        let atEnd = Lesson(date: start, notes: "at end", nextDate: end)
         let daily = Lesson(date: days(-10, from: start), notes: "daily", frequency: .daily)
-        for lesson in [today, nextWeek, daily] { context.insert(lesson) }
+        for lesson in [today, nextWeek, rescheduled, atEnd, daily] { context.insert(lesson) }
         try context.save()
+
         let fetched = try context.fetch(DashboardQueries.homeLessons(from: start, before: end))
-        XCTAssertEqual(Set(fetched.map(\.notes)), ["today", "daily"])
+        XCTAssertEqual(Set(fetched.map(\.notes)), ["today", "rescheduled", "daily"])
     }
 
     // MARK: - Superseded due dates

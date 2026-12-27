@@ -3,6 +3,8 @@ import SwiftUI
 struct FeatureLockedOverlay: ViewModifier {
     func body(content: Content) -> some View {
         content
+            .disabled(true)
+            .accessibilityHidden(true)
             .overlay {
                 ZStack {
                     Rectangle()

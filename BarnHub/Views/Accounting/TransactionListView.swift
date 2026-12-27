@@ -12,9 +12,19 @@ struct TransactionListView: View {
     @State private var showFilters = false
     @State private var sortOrder = [KeyPathComparator(\Transaction.date, order: .reverse)]
     @State private var selection: PersistentIdentifier?
+    @State private var transactionToDelete: PersistentIdentifier?
+    @State private var toast = ToastState()
+
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
+
+    private var showDeleteConfirmation: Binding<Bool> {
+        Binding(
+            get: { transactionToDelete != nil },
+            set: { if !$0 { transactionToDelete = nil } }
+        )
+    }
 
     /// A sortable table on the Mac and at regular width; a list of rows on iPhone.
     private var usesTable: Bool {
@@ -47,6 +57,17 @@ struct TransactionListView: View {
         }
         .navigationTitle("Transactions")
         .inlineNavTitle()
+        .overlay {
+            ConfirmationDialog(
+                isPresented: showDeleteConfirmation,
+                title: "Delete Transaction",
+                message: "Are you sure you want to delete this transaction?",
+                confirmTitle: "Delete",
+                confirmRole: .destructive,
+                onConfirm: deleteTransaction
+            )
+        }
+        .toast(toast)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -159,6 +180,7 @@ struct TransactionListView: View {
                 } label: {
                     Label("Edit Transaction", systemImage: "pencil")
                 }
+                deleteButton(for: id)
             }
         } primaryAction: { ids in
             // Double-click (or Return) opens the transaction.
@@ -199,14 +221,49 @@ struct TransactionListView: View {
                 )
             } else {
                 ForEach(filteredTransactions) { transaction in
+                    let id = transaction.persistentModelID
                     Button {
-                        router.navigate(to: AccountingRoute.edit(transaction.persistentModelID))
+                        router.navigate(to: AccountingRoute.edit(id))
                     } label: {
                         TransactionRowView(transaction: transaction)
                     }
                     .foregroundStyle(.primary)  // not .tint(.primary): a hierarchical tint can loop endlessly on Mac Catalyst
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        // Keep the row visible while confirmation is pending.
+                        Button {
+                            transactionToDelete = id
+                        } label: {
+                            Label("Delete Transaction", systemImage: "trash")
+                        }
+                        .tint(.red)
+                    }
+                    .contextMenu {
+                        deleteButton(for: id)
+                    }
                 }
             }
         }
+    }
+
+    private func deleteButton(for id: PersistentIdentifier) -> some View {
+        Button(role: .destructive) {
+            transactionToDelete = id
+        } label: {
+            Label("Delete Transaction", systemImage: "trash")
+        }
+    }
+
+    private func deleteTransaction() {
+        guard let id = transactionToDelete, modelContext.prepareForEdit(reportingTo: toast) else { return }
+        guard let transaction: Transaction = modelContext.existingModel(for: id) else {
+            toast.show(appLocalized("This item was deleted", comment: "Toast when a record was deleted elsewhere"), isError: true)
+            return
+        }
+        modelContext.delete(transaction)
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        if selection == id {
+            selection = nil
+        }
+        toast.show(appLocalized("Transaction deleted", comment: "Toast after deleting a transaction"))
     }
 }

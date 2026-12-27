@@ -76,7 +76,7 @@ final class ScreenWalkTests: XCTestCase {
     static let accountingScreens: [Screen] = [
         Screen(page: "transactions", expect: ["Transactions", "Hay delivery"]),
         Screen(page: "addTransaction", expect: ["New Transaction", "Memo"]),
-        Screen(page: "editTransaction", expect: ["Edit Transaction"],
+        Screen(page: "editTransaction", expect: ["Edit Transaction", "Delete Transaction"],
                anyOf: ["Weekly lesson — Sarah on Arrow", "Arena footing maintenance"]),
     ]
 
