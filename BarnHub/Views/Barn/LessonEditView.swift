@@ -98,11 +98,11 @@ struct LessonEditView: View {
                 Button("Save") {
                     save()
                 }
-                .modalBackground(isBlocked: wasDeletedElsewhere)
+                .modalBackground(isBlocked: wasDeletedElsewhere || showDeleteConfirmation)
             }
         }
         .task { loadExisting() }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Lesson",

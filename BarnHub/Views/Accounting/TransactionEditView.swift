@@ -83,12 +83,11 @@ struct TransactionEditView: View {
                 Button("Save") {
                     save()
                 }
-                .modalBackground(isBlocked: wasDeletedElsewhere)
+                .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || showDeleteConfirmation)
             }
         }
         .task { loadExisting() }
-        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Transaction",
@@ -98,6 +97,7 @@ struct TransactionEditView: View {
                 onConfirm: deleteTransaction
             )
         }
+        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
         .toast(toast)
     }
 
