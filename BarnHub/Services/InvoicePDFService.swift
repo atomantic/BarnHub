@@ -12,8 +12,8 @@ struct InvoicePDFService {
     }
 
     /// Everything the invoice prints, already localized and formatted.
-    struct Document: Sendable {
-        struct Row: Sendable {
+    struct Document: Sendable, Equatable {
+        struct Row: Sendable, Equatable {
             let date: String
             let description: String
             let category: String
