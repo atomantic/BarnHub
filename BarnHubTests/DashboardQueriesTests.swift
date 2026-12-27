@@ -133,6 +133,75 @@ final class DashboardQueriesTests: XCTestCase {
         XCTAssertEqual(try amounts(.allTime), [1, 2, 3, 4, 5])
     }
 
+    // MARK: - Barn and Schedule lists (#186)
+
+    func testReminderListFetchesCompletedOnlyWhenShown() throws {
+        context.insert(Reminder(title: "later", dueDate: days(2)))
+        context.insert(Reminder(title: "done", dueDate: days(-3), isCompleted: true))
+        context.insert(Reminder(title: "overdue", dueDate: days(-1)))
+        try context.save()
+
+        func titles(_ includeCompleted: Bool) throws -> [String] {
+            try context.fetch(DashboardQueries.reminderList(includeCompleted: includeCompleted)).map(\.title)
+        }
+        XCTAssertEqual(try titles(false), ["overdue", "later"])
+        XCTAssertEqual(try titles(true), ["done", "overdue", "later"])
+    }
+
+    func testUpcomingLessonListSkipsOnlyLessonsWithoutAScheduledDate() throws {
+        let unknown = Lesson(date: days(-4), notes: "unknown")
+        unknown.frequencyRaw = "fortnightly"
+        for lesson in [
+            Lesson(date: days(-1), notes: "past one-off"),
+            Lesson(date: days(-2), notes: "one-off with next", nextDate: days(3)),
+            Lesson(date: days(-3), notes: "weekly", frequency: .weekly),
+            unknown,
+        ] { context.insert(lesson) }
+        try context.save()
+
+        let all = try context.fetch(DashboardQueries.lessonList(upcomingOnly: false))
+        XCTAssertEqual(all.map(\.notes), ["past one-off", "one-off with next", "weekly", "unknown"])
+        let upcoming = try context.fetch(DashboardQueries.lessonList(upcomingOnly: true))
+        XCTAssertEqual(upcoming.map(\.notes), ["one-off with next", "weekly"])
+        XCTAssertEqual(upcoming.map(\.notes), all.filter { $0.scheduledDate() != nil }.map(\.notes))
+    }
+
+    func testBarnNoteCategoryPredicateMatchesTheCategoryProperty() throws {
+        for (index, category) in BarnNoteCategory.allCases.enumerated() {
+            context.insert(BarnNote(content: category.rawValue, date: days(Double(-index)), category: category))
+        }
+        let unknown = BarnNote(content: "unknown", date: days(-10))
+        unknown.categoryRaw = "mystery"
+        context.insert(unknown)
+        try context.save()
+
+        let all = try context.fetch(DashboardQueries.barnNotes(category: nil))
+        XCTAssertEqual(all.count, BarnNoteCategory.allCases.count + 1)
+        for category in BarnNoteCategory.allCases {
+            let fetched = try context.fetch(DashboardQueries.barnNotes(category: category))
+            XCTAssertEqual(fetched.map(\.content), all.filter { $0.category == category }.map(\.content), category.rawValue)
+        }
+    }
+
+    func testBarnNotesGroupByDayNewestFirst() {
+        let today = calendar.date(from: DateComponents(year: 2026, month: 5, day: 14))!
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        let older = calendar.date(byAdding: .day, value: -5, to: today)!
+        let notes = [
+            BarnNote(content: "a", date: today.addingTimeInterval(7200)),
+            BarnNote(content: "b", date: today),
+            BarnNote(content: "c", date: today.addingTimeInterval(-1)),
+            BarnNote(content: "d", date: older.addingTimeInterval(7200)),
+            BarnNote(content: "e", date: older),
+        ]
+        let grouped = BarnNoteDay.group(notes, calendar: calendar)
+        XCTAssertEqual(grouped.map(\.id), [today, yesterday, older])
+        XCTAssertEqual(grouped.map { $0.notes.map(\.content) }, [["a", "b"], ["c"], ["d", "e"]])
+        XCTAssertEqual(grouped[0].title(today: today, yesterday: yesterday), appLocalized("Today", comment: "Barn notes section for today"))
+        XCTAssertEqual(grouped[1].title(today: today, yesterday: yesterday), appLocalized("Yesterday", comment: "Barn notes section for yesterday"))
+        XCTAssertTrue(BarnNoteDay.group([], calendar: calendar).isEmpty)
+    }
+
     // MARK: - Supplies and lessons
 
     func testLowStockPredicateComparesQuantityToThreshold() throws {
