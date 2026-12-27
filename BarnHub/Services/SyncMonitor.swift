@@ -25,7 +25,7 @@ enum SyncStatus: Equatable {
         case .idle: "cloud"
         case .syncing: "arrow.triangle.2.circlepath.icloud"
         case .succeeded: "checkmark.icloud"
-        case .failed: "cloud"
+        case .failed: "exclamationmark.icloud"
         case .notAvailable: "icloud.slash"
         }
     }
