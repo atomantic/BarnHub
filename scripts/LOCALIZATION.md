@@ -32,7 +32,7 @@ Outputs:
 ```bash
 python3 scripts/import_from_gemini.py
 ```
-Updates `BarnHub/Localizable.xcstrings` in place with all translations.
+Updates eligible entries in `BarnHub/Localizable.xcstrings` in place.
 
 **Step 4 — Verify & build**
 ```bash
@@ -44,7 +44,8 @@ Spot-check a few strings in Xcode's String Catalog editor.
 ## Notes
 
 - Pure format-reordering strings (`%.0f %@`, `%@ – %@`, etc.) are copied as-is to all locales — they have no translatable text
-- `^[%lld client](inflect: true)` / `^[%lld horse](inflect: true)` — Gemini translates the noun inside the brackets; Apple's grammar engine handles inflection
+- The Gemini scripts skip a key if any locale has `variations` or `substitutions`. Edit those keys directly in `BarnHub/Localizable.xcstrings` to preserve each locale's plural rules and substitution formats. This includes `^[%lld client](inflect: true)` and `^[%lld horse](inflect: true)`, which use explicit `variations.plural` entries because `appLocalized` does not apply SwiftUI's automatic grammar inflection.
+- Extraction reports how many structured keys it skipped. Import warns if a Gemini response still includes any of those keys.
 - `$0` / `$0.00` — currency format placeholders, Gemini will keep them unchanged
 - Use `Locale`-aware formatters for currency/weight/date — already done in the app
 - Consider RTL layout pass if Arabic (`ar`) or Hebrew (`he`) are added later

@@ -12,6 +12,8 @@ import json
 import os
 import sys
 
+from xcstrings import has_structured_localizations
+
 XCSTRINGS = os.path.join(os.path.dirname(__file__), "../BarnHub/Localizable.xcstrings")
 IN_JSON = os.path.join(os.path.dirname(__file__), "gemini_translations.json")
 
@@ -44,10 +46,18 @@ strings = xcstrings.setdefault("strings", {})
 missing = []
 applied = 0
 skipped = 0
+structured_keys = {
+    key for key, entry in strings.items()
+    if has_structured_localizations(entry.get("localizations", {}))
+}
 
 for key, lang_map in translations.items():
     if key not in strings:
         missing.append(key)
+        continue
+
+    if key in structured_keys:
+        print(f"WARNING: Skipped Gemini translations for structured key {key!r}.")
         continue
 
     entry = strings[key]
@@ -71,7 +81,7 @@ target_langs = [
     "de", "fr", "nl", "sv", "es-ES", "es-MX", "pt-BR", "it"
 ]
 for key, en_value in EXPLICIT_EN_STRINGS.items():
-    if key not in strings:
+    if key not in strings or key in structured_keys:
         continue
     entry = strings[key]
     locs = entry.setdefault("localizations", {})
