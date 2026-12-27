@@ -144,7 +144,7 @@ enum ThumbnailBackfill {
                 // Not `saveWithLogging`: a thumbnail needs no reminder reconcile.
                 try background.save()
             } catch {
-                BarnHubLogger.error("Thumbnail backfill: save failed error=\(error.localizedDescription)")
+                BarnHubLogger.error("Thumbnail backfill: save failed \(BarnHubLogger.errorSummary(error))")
             }
             return thumbnail
         }
