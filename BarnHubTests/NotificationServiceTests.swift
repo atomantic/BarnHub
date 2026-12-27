@@ -155,7 +155,9 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertThrowsError(try ReminderService.reconcile(in: context))
 
         XCTAssertFalse(context.hasChanges)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Reminder>()), 2)
+        // Ask the store, not `context`: after a rollback SwiftData can keep
+        // hiding the deleted copy from the context that deleted it.
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Reminder>()), 2)
     }
 
     func test_failedKeyBackfillSave_rollsBack() throws {
