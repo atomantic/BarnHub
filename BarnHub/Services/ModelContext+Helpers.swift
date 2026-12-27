@@ -316,6 +316,15 @@ extension RecordRemoval {
         context.saveWithLogging()
     }
 
+    /// Stages the history removal and current weight change for a single save.
+    static func stageDeletion(of entry: WeightEntry, from horse: Horse, in context: ModelContext) {
+        let remaining = (horse.weightEntries ?? []).filter { $0.persistentModelID != entry.persistentModelID }
+        horse.weightEntries = remaining
+        // Horse uses zero for an unset weight.
+        horse.weight = remaining.reversed().max { $0.date < $1.date }?.weight ?? 0
+        context.delete(entry)
+    }
+
     /// Deletes the horse with its health records, reminders, weights, barn notes,
     /// documents and feed plan. Lessons carry client billing, so they're kept
     /// without a horse.
