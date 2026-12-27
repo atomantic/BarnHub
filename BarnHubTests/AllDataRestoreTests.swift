@@ -288,6 +288,7 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(clients.map(\.notes).sorted(), expected.sorted())
     }
 
+    @MainActor
     func test_roundTrip_keepsRecurringIdentitiesAndIndependentTasks() async throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = options.timeZone
