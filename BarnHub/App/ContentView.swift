@@ -15,11 +15,6 @@ struct ContentView: View {
     @Environment(\.openSettings) private var openSettings  // screenshot routes only
     #endif
     @AppStorage("net.shadowpuppet.BarnBook.hasCompletedFirstLaunch") private var hasCompletedFirstLaunch = false
-    /// The CloudKit store failed to open and the app is running on a throwaway
-    /// in-memory store: nothing entered now survives a relaunch, so say so (#30).
-    @State private var showStorageFailure = StorageMode.current == .inMemoryFallback
-    @State private var storageRetryRequested = false
-
     @Environment(\.scenePhase) private var scenePhase
     private let notificationDelegate = NotificationDelegate.shared
 
@@ -43,7 +38,7 @@ struct ContentView: View {
             #endif
         }
         .task {
-            if !hasCompletedFirstLaunch && StorageMode.current != .inMemoryFallback {
+            if !hasCompletedFirstLaunch {
                 router.blockingSheet = .firstLaunch
             }
             // Neither sample data nor an empty fallback after a store failure
@@ -67,11 +62,10 @@ struct ContentView: View {
         .onOpenURL { url in
             handleIncomingURL(url)
         }
-        .sheet(item: $router.rootSheet, onDismiss: restoreStorageAlert) { sheet in
+        .sheet(item: $router.rootSheet) { sheet in
             Group {
                 switch sheet {
                 case .blocking(.firstLaunch): FirstLaunchSheet()
-                case .blocking(.storageBugReport): BugReportView()
                 case .form(let form): FormSheet(form: form)
                 }
             }
@@ -80,39 +74,6 @@ struct ContentView: View {
         .onAppear { updateFormPresentation() }
         #if os(iOS)
         .onChange(of: sizeClass) { updateFormPresentation() }
-        #endif
-        .alert("Your Data Can't Be Saved", isPresented: $showStorageFailure) {
-            Button("Retry") { retryStorage() }
-            Button("Report a Bug") { router.blockingSheet = .storageBugReport }
-        } message: {
-            if storageRetryRequested {
-                Text("To retry, quit BarnHub completely and open it again. On iPhone or iPad, swipe BarnHub away in the app switcher, then reopen it. If this keeps happening, report a bug.")
-            } else {
-                Text("BarnHub couldn't open its data store, so nothing you add or change now will be saved. It will be gone when the app closes.")
-            }
-        }
-        .onChange(of: showStorageFailure) { _, isShown in
-            // Blocking: the alert comes back until the app is relaunched, except
-            // while the bug report is open.
-            if !isShown && router.blockingSheet != .storageBugReport {
-                DispatchQueue.main.async { showStorageFailure = true }
-            }
-        }
-    }
-
-    private func restoreStorageAlert() {
-        if StorageMode.current == .inMemoryFallback {
-            showStorageFailure = true
-        }
-    }
-
-    /// A new store can only be opened by relaunching: quit on the Mac, and explain
-    /// how to relaunch where an app can't quit itself.
-    private func retryStorage() {
-        #if os(macOS)
-        NSApplication.shared.terminate(nil)
-        #else
-        storageRetryRequested = true
         #endif
     }
 
@@ -344,6 +305,54 @@ struct ContentView: View {
                     #endif
             }
         }
+    }
+}
+
+/// Shown instead of `ContentView` when the persistent store failed to open and
+/// the app is running on a throwaway in-memory store: nothing entered now would
+/// survive a relaunch, so there's no way past this screen (#30, #166).
+struct StorageFailureView: View {
+    @State private var retryRequested = false
+    @State private var showBugReport = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text("Your Data Can't Be Saved")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                if retryRequested {
+                    Text("To retry, quit BarnHub completely and open it again. On iPhone or iPad, swipe BarnHub away in the app switcher, then reopen it. If this keeps happening, report a bug.")
+                } else {
+                    Text("BarnHub couldn't open its data store, so nothing you add or change now will be saved. It will be gone when the app closes.")
+                }
+                Button("Retry") { retry() }
+                    .buttonStyle(.borderedProminent)
+                Button("Report a Bug") { showBugReport = true }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 420)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+        // Centered when it fits, scrollable with large text.
+        .defaultScrollAnchor(.center)
+        .tint(.barnGreen)
+        .sheet(isPresented: $showBugReport) { BugReportView() }
+    }
+
+    /// A new store can only be opened by relaunching: quit on the Mac, and explain
+    /// how to relaunch where an app can't quit itself.
+    private func retry() {
+        #if os(macOS)
+        NSApplication.shared.terminate(nil)
+        #else
+        retryRequested = true
+        #endif
     }
 }
 

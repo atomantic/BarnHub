@@ -119,6 +119,10 @@ struct BarnHubApp: App {
             if shouldSeed {
                 PreviewSampleData.populate(container: container)
             }
+            // Lets a UI test open the storage-failure screen, on seed data only.
+            if isSeedMode && ProcessInfo.processInfo.arguments.contains("-SimulateStorageFailure") {
+                StorageMode.current = .inMemoryFallback
+            }
             #endif
             return container
         } catch {
@@ -145,7 +149,8 @@ struct BarnHubApp: App {
 
     private var mainContent: some View {
         Group {
-            if replacement.isVisible { ReplacementRecoveryView() }
+            if StorageMode.current == .inMemoryFallback { StorageFailureView() }
+            else if replacement.isVisible { ReplacementRecoveryView() }
             else { ContentView() }
         }
         .environment(replacement)
@@ -248,7 +253,8 @@ struct BarnHubApp: App {
         #if os(macOS)
         Settings {
             Group {
-                if replacement.isVisible { ReplacementRecoveryView() }
+                if StorageMode.current == .inMemoryFallback { StorageFailureView() }
+                else if replacement.isVisible { ReplacementRecoveryView() }
                 else { SettingsView() }
             }
                 .environment(replacement)

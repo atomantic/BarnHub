@@ -34,7 +34,7 @@ final class Router {
 
     /// A root sheet that must be finished before anything else opens.
     enum BlockingSheet {
-        case firstLaunch, storageBugReport
+        case firstLaunch
     }
 
     /// What the root view's one sheet shows. Separate `.sheet` modifiers on the
