@@ -25,6 +25,7 @@
 
 ### Bug Fixes
 
+- Data transfers now share progress and results across windows. BarnHub prevents overlapping jobs and pauses editing while restoring or deleting barn data (#147).
 - The Week calendar shows all-day and midnight events above the hourly grid, and you can open them directly (#142).
 - Home Alerts now shows upcoming dentist visits and opens the Dentist Schedule when you select one (#140).
 - Delete lessons, barn notes, feed products, and supplies from their edit forms. On Mac, right-click lessons, notes, or feed products to edit or delete them (#138).
