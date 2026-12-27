@@ -25,5 +25,31 @@ final class StoreServiceTests: XCTestCase {
         let service = StoreService()
         XCTAssertFalse(service.isPro)
         XCTAssertFalse(service.hasLifetime)
+        XCTAssertFalse(service.hasActiveSubscription)
+    }
+
+    func testEntitlementsTrackSubscriptionIndependentlyOfLifetime() {
+        let lifetimeOnly = StoreService.entitlements(for: [StoreService.lifetimeID])
+        XCTAssertTrue(lifetimeOnly.lifetime)
+        XCTAssertFalse(lifetimeOnly.subscription)
+
+        for id in [StoreService.monthlyID, StoreService.annualID] {
+            let both = StoreService.entitlements(for: [StoreService.lifetimeID, id])
+            XCTAssertTrue(both.lifetime)
+            XCTAssertTrue(both.subscription)
+        }
+    }
+
+    func testSubscriptionManagementHiddenOnlyForPureLifetime() {
+        XCTAssertFalse(StoreService.needsSubscriptionManagement(hasLifetime: true, hasActiveSubscription: false))
+        XCTAssertTrue(StoreService.needsSubscriptionManagement(hasLifetime: true, hasActiveSubscription: true))
+        XCTAssertTrue(StoreService.needsSubscriptionManagement(hasLifetime: false, hasActiveSubscription: true))
+    }
+
+    @MainActor
+    func testCurrencyLabelsFollowLocale() {
+        XCTAssertEqual(SettingsView.currencyLabel(code: "USD", symbol: "$", locale: Locale(identifier: "en")), "US Dollar ($)")
+        XCTAssertEqual(SettingsView.currencyLabel(code: "SEK", symbol: "kr", locale: Locale(identifier: "de")), "Schwedische Krone (kr)")
+        XCTAssertEqual(SettingsView.currencyLabel(code: "USD", symbol: "$", locale: Locale(identifier: "fr")).first, "D")
     }
 }
