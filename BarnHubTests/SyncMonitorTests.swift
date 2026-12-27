@@ -41,7 +41,7 @@ final class SyncMonitorTests: XCTestCase {
     }
 
     func test_syncStatus_failed_icon() {
-        XCTAssertEqual(SyncStatus.failed.icon, "cloud")
+        XCTAssertEqual(SyncStatus.failed.icon, "exclamationmark.icloud")
     }
 
     func test_syncStatus_notAvailable_icon() {

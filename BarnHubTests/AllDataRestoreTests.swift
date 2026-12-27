@@ -270,6 +270,25 @@ final class AllDataRestoreTests: XCTestCase {
     }
 
     @MainActor
+    func test_roundTrip_restoresFormulaPrefixesAndPlainPadding() async throws {
+        let expected = [
+            "\r\n=1+1", "\n=1+1", " =SUM(1,1)", "=HYPERLINK(\"https://example.com\",\"Example\")",
+            "+1 555 0100", "-2+3", "Plain", "  Plain", "'Twas"
+        ]
+        for (index, note) in expected.enumerated() {
+            context.insert(Client(firstName: "Client \(index)", lastName: "Test", notes: note))
+        }
+        try context.save()
+        let folder = try await exportAllData()
+        try wipe()
+
+        let result = try await restore(folder)
+        XCTAssertEqual(result.imported, expected.count)
+        let clients = try ModelContext(container).fetch(FetchDescriptor<Client>())
+        XCTAssertEqual(clients.map(\.notes).sorted(), expected.sorted())
+    }
+
+    @MainActor
     func test_roundTrip_keepsRecurringIdentitiesAndIndependentTasks() async throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = options.timeZone
@@ -950,6 +969,50 @@ final class AllDataRestoreTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try FileManager.default.removeItem(at: root) }
         return root
+    }
+
+    func test_additiveAndReplacementRestore_preserveLastNameOnlyClientAndZeroAmountTransaction() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        let recordDate = date(2026, 3, 1)
+        let client = Client(firstName: "", lastName: "Meadow Stables")
+        let horse = Horse(name: "Juniper")
+        let transaction = Transaction(amount: 0, date: recordDate, memo: "Complimentary board", category: .boarding, type: .income)
+        let lesson = Lesson(date: recordDate, duration: 45)
+        let invoice = Invoice(startDate: recordDate, endDate: recordDate, totalAmount: 0, createdAt: recordDate,
+                              pdfData: Data("%PDF-1.4 invoice".utf8))
+        let contract = ClientDocument(title: "Contract", documentType: .pdf, fileData: Data("%PDF-1.4 contract".utf8))
+        contract.createdAt = recordDate
+        context.insert(client)
+        context.insert(horse)
+        context.insert(transaction)
+        context.insert(lesson)
+        context.insert(invoice)
+        context.insert(contract)
+        horse.clients = [client]
+        transaction.client = client
+        lesson.client = client
+        lesson.horse = horse
+        invoice.client = client
+        contract.client = client
+        try context.save()
+        let before = try snapshot()
+        let expected = try recordCount(before)
+        let folder = try await exportAllData()
+
+        try wipe()
+        let additive = try await restore(folder)
+        XCTAssertEqual(additive.imported, expected)
+        XCTAssertEqual(additive.skipped, 0)
+        XCTAssertEqual(try snapshot(), before)
+
+        context.insert(Horse(name: "Added after the export"))
+        try context.save()
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        let replacement = try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)
+        XCTAssertEqual(replacement.imported, expected)
+        XCTAssertEqual(replacement.skipped, 0)
+        XCTAssertEqual(try snapshot(), before)
     }
 
     func test_replacementRejectsAnEmptyExportBeforeDeletion() async throws {

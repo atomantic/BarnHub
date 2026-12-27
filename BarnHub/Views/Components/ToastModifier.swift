@@ -25,13 +25,19 @@ final class ToastState {
         presentationID += 1
     }
 
+    static let errorDuration: Duration = .seconds(4)
+
+    var autoHideDuration: Duration {
+        isError ? Self.errorDuration : .seconds(2)
+    }
+
     /// Hides the toast after `duration`, unless cancelled first: a newer toast
     /// cancels the previous one's timer and must stay up.
     @MainActor
-    func autoHide(after duration: Duration = .seconds(2)) async {
+    func autoHide(after duration: Duration? = nil) async {
         guard isPresented else { return }
         do {
-            try await Task.sleep(for: duration)
+            try await Task.sleep(for: duration ?? autoHideDuration)
         } catch {
             return
         }
@@ -68,9 +74,10 @@ final class ToastState {
     @MainActor
     func resumePendingClose() {
         guard closeTask == nil, let fallback = pendingFallback else { return }
+        let delay = isError ? Self.errorDuration : .seconds(0.5)
         closeTask = Task {
             do {
-                try await Task.sleep(for: .seconds(0.5))
+                try await Task.sleep(for: delay)
             } catch {
                 return
             }
@@ -108,7 +115,11 @@ struct ToastStateModifier: ViewModifier {
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: state.isPresented)
-            .task(id: state.presentationID) { await state.autoHide() }
+            .task(id: state.presentationID) {
+                guard state.isPresented, !Task.isCancelled else { return }
+                AccessibilityNotification.Announcement(state.message).post()
+                await state.autoHide()
+            }
     }
 }
 

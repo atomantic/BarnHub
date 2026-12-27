@@ -107,12 +107,7 @@ struct HorseEditView: View {
                     .decimalKeyboard()
                     .multilineTextAlignment(.trailing)
             }
-            LabeledContent("Purchase Price") {
-                TextField("$0", value: $purchasePrice, format: .currency(code: "USD"))
-                    .labelsHidden()
-                    .decimalKeyboard()
-                    .multilineTextAlignment(.trailing)
-            }
+            CurrencyField(label: "Purchase Price", value: $purchasePrice)
             TextField("Stall Number", text: $stallNumber)
             Toggle("Active", isOn: $isActive)
         }

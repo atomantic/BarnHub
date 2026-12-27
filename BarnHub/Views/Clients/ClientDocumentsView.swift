@@ -239,7 +239,7 @@ struct ClientDocumentsView: View {
             guard let first = urls.first else { return }
             url = first
         case .failure(let error):
-            BarnHubLogger.error("PDF picker failed error=\(error.localizedDescription)")
+            BarnHubLogger.error("PDF picker failed \(BarnHubLogger.errorSummary(error))")
             toast.show(appLocalized("Could not open file: \(error.localizedDescription)", comment: "File open error"), isError: true)
             return
         }
@@ -253,7 +253,7 @@ struct ClientDocumentsView: View {
                 addDocument(title: url.deletingPathExtension().lastPathComponent, type: .pdf, data: data)
             } catch {
                 guard !Task.isCancelled else { return }
-                BarnHubLogger.error("PDF import failed error=\(error.localizedDescription)")
+                BarnHubLogger.error("PDF import failed \(BarnHubLogger.errorSummary(error))")
                 toast.show(error.localizedDescription, isError: true)
             }
         }
@@ -291,7 +291,7 @@ struct ClientDocumentsView: View {
         do {
             return try ShareTempFiles.write(data, fileName: doc.title, fileExtension: doc.fileExtension)
         } catch {
-            BarnHubLogger.error("Failed to write document temp file error=\(error.localizedDescription)")
+            BarnHubLogger.error("Failed to write document temp file \(BarnHubLogger.errorSummary(error))")
             toast.show(appLocalized("Failed to open document", comment: "Error toast when a stored document can't be written out to preview or share"), isError: true)
             return nil
         }

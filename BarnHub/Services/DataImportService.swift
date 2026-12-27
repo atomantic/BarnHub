@@ -418,18 +418,15 @@ struct DataImportService {
     struct Row {
         let fields: [String]
         let columns: [String: Int]
+        let preserveWhitespace: Bool
 
-        /// Trimmed, non-empty text for the first matching column. A leading
-        /// apostrophe that our exporter adds to neutralize spreadsheet formulas
-        /// ("'=SUM(A1)", "'+1 555 0100") is removed again.
+        /// Non-empty text for the first matching column. BarnHub exports retain
+        /// their padding, while external CSVs are trimmed for compatibility.
         func text(_ names: String...) -> String? {
             for name in names {
                 guard let idx = columns[name], idx < fields.count else { continue }
-                var value = fields[idx].trimmingCharacters(in: .whitespaces)
-                if value.count > 1, value.first == "'",
-                   let second = value.dropFirst().first, CSVFormulaGuard.triggers.contains(second) {
-                    value.removeFirst()
-                }
+                let raw = fields[idx]
+                let value = CSVFormulaGuard.unescape(preserveWhitespace ? raw : raw.trimmingCharacters(in: .whitespaces))
                 if !value.isEmpty { return value }
             }
             return nil
@@ -464,6 +461,7 @@ struct DataImportService {
     /// pending inserts and leaves already saved batches in place.
     private static func run(
         reader: CSVReader,
+        kind: CSVExportKind,
         context: ModelContext,
         options: CSVOptions,
         progress: CSVProgressHandler?,
@@ -473,6 +471,7 @@ struct DataImportService {
             return ImportResult(errors: [appLocalized("Empty file", comment: "Import error")])
         }
         let columns = columnIndex(header)
+        let preserveWhitespace = header == DataExportService.header(for: kind)
 
         let process: (Row) -> RowOutcome
         do {
@@ -497,7 +496,7 @@ struct DataImportService {
 
                 let outcome: RowOutcome = isMalformed(fields, header: header, reader: reader)
                     ? .skipped(.malformedRow)
-                    : process(Row(fields: fields, columns: columns))
+                    : process(Row(fields: fields, columns: columns, preserveWhitespace: preserveWhitespace))
 
                 switch outcome {
                 case .inserted:
@@ -634,7 +633,7 @@ struct DataImportService {
     static func importHorses(reader: CSVReader, context: ModelContext, options: CSVOptions = CSVOptions(), progress: CSVProgressHandler? = nil) throws -> ImportResult {
         let dates = CSVDateCodec(options: options)
         let numbers = CSVAmountParser(options: options)
-        let result = try run(reader: reader, context: context, options: options, progress: progress) { columns in
+        let result = try run(reader: reader, kind: .horses, context: context, options: options, progress: progress) { columns in
             guard columns["name"] != nil else {
                 throw HeaderError(message: appLocalized("Missing required column: Name", comment: "Import error"))
             }
@@ -699,7 +698,7 @@ struct DataImportService {
             firstName = String(parts.first ?? "")
             lastName = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""
         }
-        guard !firstName.isEmpty else { return .failure(hasFirst ? .missingFirstName : .missingName) }
+        guard !firstName.isEmpty || !lastName.isEmpty else { return .failure(hasFirst ? .missingFirstName : .missingName) }
         return .success(ClientFields(
             firstName: firstName, lastName: lastName, email: row.text("email") ?? "", phone: row.text("phone") ?? "",
             emergencyContact: row.text("emergency contact") ?? "", emergencyPhone: row.text("emergency phone") ?? "",
@@ -707,7 +706,7 @@ struct DataImportService {
     }
 
     static func importClients(reader: CSVReader, context: ModelContext, options: CSVOptions = CSVOptions(), progress: CSVProgressHandler? = nil) throws -> ImportResult {
-        let result = try run(reader: reader, context: context, options: options, progress: progress) { columns in
+        let result = try run(reader: reader, kind: .clients, context: context, options: options, progress: progress) { columns in
             let hasFirst = columns["first name"] != nil
             guard hasFirst || columns["name"] != nil else {
                 throw HeaderError(message: appLocalized("Missing required column: First Name or Name", comment: "Import error"))
@@ -749,12 +748,13 @@ struct DataImportService {
 
     /// Amounts are stored positive with a type. A negative amount flips the
     /// row's type (a negative "income" is money out, a negative "expense" is a
-    /// refund); a negative amount with no type is an expense. Rows with a zero
-    /// or missing amount are skipped.
-    static func parseTransaction(_ row: Row, dates: CSVDateCodec, numbers: CSVAmountParser) -> Result<TransactionFields, SkipReason> {
+    /// refund); a negative amount with no type is an expense. Missing amounts
+    /// are skipped. All Data restore opts in to zero amounts saved by BarnHub.
+    static func parseTransaction(_ row: Row, dates: CSVDateCodec, numbers: CSVAmountParser,
+                                 allowZeroAmount: Bool = false) -> Result<TransactionFields, SkipReason> {
         guard let rawAmount = row.text("amount") else { return .failure(.missingAmount) }
         guard let signed = numbers.parse(rawAmount) else { return .failure(.invalidAmount) }
-        guard signed != 0 else { return .failure(.missingAmount) }
+        guard allowZeroAmount || signed != 0 else { return .failure(.missingAmount) }
 
         var date = Date.now
         if let raw = row.text("date") {
@@ -777,7 +777,7 @@ struct DataImportService {
     static func importTransactions(reader: CSVReader, context: ModelContext, options: CSVOptions = CSVOptions(), progress: CSVProgressHandler? = nil) throws -> ImportResult {
         let dates = CSVDateCodec(options: options)
         let numbers = CSVAmountParser(options: options)
-        let result = try run(reader: reader, context: context, options: options, progress: progress) { columns in
+        let result = try run(reader: reader, kind: .transactions, context: context, options: options, progress: progress) { columns in
             guard columns["amount"] != nil else {
                 throw HeaderError(message: appLocalized("Missing required column: Amount", comment: "Import error"))
             }

@@ -5,6 +5,7 @@ struct FarrierScheduleView: View {
         ScheduleListView<FarrierVisit>(
             kind: .farrier,
             descriptor: DashboardQueries.farrierScheduled,
+            editRoute: HorseRoute.editFarrierVisit,
             providerName: { $0.farrierName },
             description: { $0.serviceDescription },
             navigationTitle: "Farrier Schedule",

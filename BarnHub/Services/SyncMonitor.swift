@@ -25,7 +25,7 @@ enum SyncStatus: Equatable {
         case .idle: "cloud"
         case .syncing: "arrow.triangle.2.circlepath.icloud"
         case .succeeded: "checkmark.icloud"
-        case .failed: "cloud"
+        case .failed: "exclamationmark.icloud"
         case .notAvailable: "icloud.slash"
         }
     }
@@ -182,7 +182,7 @@ final class SyncMonitor {
                     }
                 } else {
                     failures.insert(type)
-                    let detail = error.map { " (\($0.domain) \($0.code))" } ?? ""
+                    let detail = error.map { " (\(BarnHubLogger.errorSummary($0)))" } ?? ""
                     BarnHubLogger.error("CloudKit \(operation) failed\(detail)")
                 }
             }
