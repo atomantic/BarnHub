@@ -1,11 +1,14 @@
 #!/bin/bash
 #
 # test.sh — BarnHub's tests, as one command. By default it runs the unit tests
-# (about a minute), which is what deploy.sh and CI run. The UI screen walk is a
+# (a few minutes), which is what deploy.sh and CI run. The UI screen walk is a
 # rare audit, not a per-release step: it takes 30+ minutes across devices, so
 # run it with --ui or --all when you want a full pass over every screen.
 #
-#   unit    BarnHubTests (unit tests) on an iPhone simulator
+#   unit      BarnHubTests (unit tests) on an iPhone simulator
+#   mac-unit  the same test files built as BarnHubMacTests and run natively on
+#             macOS. No window, and safe beside an open BarnHub: the test host
+#             gets its own bundle ID, so its data and settings are separate.
 #   iphone  ScreenWalkTests on iPhone: opens every screen with sample data and
 #           fails if one crashes or doesn't show its content
 #   ipad    ScreenWalkTests on iPad
@@ -14,10 +17,11 @@
 #           would quit a BarnHub you have open, so it never runs by default.
 #
 # Usage:
-#   ./scripts/test.sh                      # unit tests only (deploy.sh, CI)
+#   ./scripts/test.sh                      # iOS + macOS unit tests (deploy.sh, CI)
 #   ./scripts/test.sh --ui                 # screen walk on iPhone and iPad
 #   ./scripts/test.sh --all                # unit + iPhone + iPad + Mac
 #   ./scripts/test.sh --unit               # pick steps (flags combine)
+#   ./scripts/test.sh --mac-unit           # just the native macOS unit tests
 #   ./scripts/test.sh --iphone --ipad --mac   # just the UI screen walk
 #   ./scripts/test.sh --iphone --only testHorseScreens   # one UI test method
 #
@@ -43,18 +47,19 @@ STEPS=()
 ONLY=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --unit)   STEPS+=(unit); shift ;;
+        --unit)   STEPS+=(unit mac-unit); shift ;;
+        --mac-unit) STEPS+=(mac-unit); shift ;;
         --iphone) STEPS+=(iphone); shift ;;
         --ipad)   STEPS+=(ipad); shift ;;
         --mac)    STEPS+=(mac); shift ;;
         --ui)     STEPS+=(iphone ipad); shift ;;
-        --all)    STEPS+=(unit iphone ipad mac); shift ;;
+        --all)    STEPS+=(unit mac-unit iphone ipad mac); shift ;;
         --only)   ONLY="${2:?--only needs a test method name}"; shift 2 ;;
-        -h|--help) sed -n '3,31p' "$0"; exit 0 ;;
+        -h|--help) sed -n '3,35p' "$0"; exit 0 ;;
         *) echo "Unknown option: $1 (see --help)"; exit 2 ;;
     esac
 done
-[[ ${#STEPS[@]} -eq 0 ]] && STEPS=(unit)
+[[ ${#STEPS[@]} -eq 0 ]] && STEPS=(unit mac-unit)
 
 # shellcheck source=scripts/find_simulator.sh
 source "$PROJECT_DIR/scripts/find_simulator.sh"
@@ -100,6 +105,21 @@ run() {
 # launch of the test host ("SpringBoard probably crashed").
 boot() { xcrun simctl bootstatus "$1" -b > /dev/null 2>&1 || true; }
 
+# Ad-hoc signed without entitlements: an unsigned test bundle is "damaged" to
+# Gatekeeper, and the app's iCloud entitlements need a profile. Unit tests run
+# in a blank host and UI tests use an in-memory store, so they need neither.
+MAC_SIGNING=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+    PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_ENTITLEMENTS=)
+
+# BarnHubMacTests lists the BarnHubTests files itself; fail if one was added to
+# the iOS target only.
+missing_mac_tests() {
+    local file
+    for file in BarnHubTests/*.swift; do
+        [[ $(grep -c "/\* ${file##*/} in Sources \*/," "$PROJECT/project.pbxproj") -ge 2 ]] || echo "${file##*/}"
+    done
+}
+
 ui_filter() { echo "$1/ScreenWalkTests${ONLY:+/$ONLY}"; }
 
 for step in "${STEPS[@]}"; do
@@ -109,6 +129,13 @@ for step in "${STEPS[@]}"; do
             boot "$(udid "$IPHONE")"
             run unit BarnHubTests -scheme BarnHub \
                 -destination "platform=iOS Simulator,id=$(udid "$IPHONE")" CODE_SIGNING_ALLOWED=NO ;;
+        mac-unit)
+            missing=$(missing_mac_tests)
+            if [[ -n "$missing" ]]; then
+                FAILED=1; RESULTS+=("❌ mac-unit: add to BarnHubTests and BarnHubMacTests: ${missing//$'\n'/ }"); continue
+            fi
+            run mac-unit BarnHubMacTests -scheme 'BarnHub macOS' -destination "platform=macOS" \
+                "${MAC_SIGNING[@]}" TEST_HOST_ID_SUFFIX=.unittests ;;
         iphone)
             [[ -z "$IPHONE" ]] && { FAILED=1; RESULTS+=("❌ iphone: no iPhone simulator"); continue; }
             boot "$(udid "$IPHONE")"
@@ -124,13 +151,8 @@ for step in "${STEPS[@]}"; do
             if ps -axo command= | grep -q '/BarnHub\.app/Contents/MacOS/BarnHub'; then
                 FAILED=1; RESULTS+=("❌ mac: quit BarnHub first (the tests launch their own copy)"); continue
             fi
-            # Ad-hoc signed without entitlements: an unsigned test runner is
-            # "damaged" to Gatekeeper, and the app's iCloud entitlements need a
-            # profile. The tests use an in-memory store, so they need neither.
             run mac "$(ui_filter BarnHubMacUITests)" -scheme BarnHubMacUITests \
-                -destination "platform=macOS" \
-                CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-                PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_ENTITLEMENTS= ;;
+                -destination "platform=macOS" "${MAC_SIGNING[@]}" ;;
     esac
 done
 
