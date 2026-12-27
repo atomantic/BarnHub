@@ -4,6 +4,7 @@
 
 ### Bug Fixes
 
+- Delete reminders from the list or edit form on iPhone, iPad, and Mac. Deleting a reminder also clears its scheduled notification (#134).
 - Schedule announces the calendar view and what each navigation button does in VoiceOver, and the Mac legend uses matching event icons (#131).
 - Accounting and Reports totals have higher contrast, read as one item per card in VoiceOver, and stack at accessibility text sizes (#128).
 - Camera capture is offered only when available, and the app now declares its camera use for document, horse record, and feed product photos (#123).

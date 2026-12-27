@@ -388,6 +388,27 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertEqual(itemRequests(center).compactMap(fireDate), [day(5, hour: NotificationPlanner.itemHour)])
     }
 
+    func test_deletingReminder_removesItsRequestOnNextSync() async throws {
+        let context = try makeContext()
+        let reminder = Reminder(title: "Clip", dueDate: day(2))
+        context.insert(reminder)
+        context.insert(Reminder(title: "Feed", dueDate: day(3)))
+        try context.save()
+
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+        XCTAssertEqual(Set(itemRequests(center).map(\.content.body)), ["Clip", "Feed"])
+
+        let toast = ToastState()
+        XCTAssertTrue(context.prepareForEdit(reportingTo: toast))
+        context.delete(reminder)
+        XCTAssertTrue(context.saveEdit(reportingTo: toast))
+        await service.sync(context: context)
+
+        XCTAssertEqual(itemRequests(center).map(\.content.body), ["Feed"])
+    }
+
     func test_completedReminders_areNotScheduled() async throws {
         let context = try makeContext()
         context.insert(Reminder(title: "Done", dueDate: day(2), isCompleted: true))
