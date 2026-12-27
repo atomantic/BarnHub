@@ -16,16 +16,32 @@ final class StoreService {
     @ObservationIgnored nonisolated(unsafe) private var updateTask: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var setupTask: Task<Void, Never>?
 
-    static let monthlyID = "net.shadowpuppet.BarnBook.pro.monthly"
-    static let annualID = "net.shadowpuppet.BarnBook.pro.annual"
-    static let lifetimeID = "net.shadowpuppet.BarnBook.pro.lifetime"
-    private static let subscriptionIDs: Set<String> = [monthlyID, annualID]
+    nonisolated static let monthlyID = "net.shadowpuppet.BarnBook.pro.monthly"
+    nonisolated static let annualID = "net.shadowpuppet.BarnBook.pro.annual"
+    nonisolated static let lifetimeID = "net.shadowpuppet.BarnBook.pro.lifetime"
+    private nonisolated static let subscriptionIDs: Set<String> = [monthlyID, annualID]
     private static let productIDs: Set<String> = [monthlyID, annualID, lifetimeID]
 
     var monthlyProduct: Product? { products.first { $0.id == Self.monthlyID } }
     var annualProduct: Product? { products.first { $0.id == Self.annualID } }
     var lifetimeProduct: Product? { products.first { $0.id == Self.lifetimeID } }
     private(set) var hasLifetime = false
+    /// An auto-renewing plan is active, which can be true alongside `hasLifetime`.
+    private(set) var hasActiveSubscription = false
+
+    /// Pure Lifetime buyers have nothing to manage; anyone still subscribed may need to cancel.
+    var needsSubscriptionManagement: Bool {
+        Self.needsSubscriptionManagement(hasLifetime: hasLifetime, hasActiveSubscription: hasActiveSubscription)
+    }
+
+    nonisolated static func needsSubscriptionManagement(hasLifetime: Bool, hasActiveSubscription: Bool) -> Bool {
+        !hasLifetime || hasActiveSubscription
+    }
+
+    /// Which kinds of purchase the current entitlements' product IDs amount to.
+    nonisolated static func entitlements(for productIDs: [String]) -> (lifetime: Bool, subscription: Bool) {
+        (productIDs.contains(lifetimeID), !subscriptionIDs.isDisjoint(with: productIDs))
+    }
 
     #if DEBUG
     private let forceProMode = ProcessInfo.processInfo.arguments.contains("-ForceProMode")
@@ -119,22 +135,15 @@ final class StoreService {
         #if DEBUG
         if forceProMode { return }
         #endif
-        let (foundPro, foundLifetime) = await { () -> (Bool, Bool) in
-            var sub = false
-            var lifetime = false
-            for await result in SKTransaction.currentEntitlements {
-                guard let txn = try? checkVerified(result) else { continue }
-                if txn.productID == Self.lifetimeID {
-                    lifetime = true
-                    break
-                }
-                if Self.subscriptionIDs.contains(txn.productID) {
-                    sub = true
-                }
-            }
-            return (lifetime || sub, lifetime)
-        }()
-        hasLifetime = foundLifetime
+        var ownedIDs: [String] = []
+        for await result in SKTransaction.currentEntitlements {
+            guard let txn = try? checkVerified(result) else { continue }
+            ownedIDs.append(txn.productID)
+        }
+        let owned = Self.entitlements(for: ownedIDs)
+        hasLifetime = owned.lifetime
+        hasActiveSubscription = owned.subscription
+        let foundPro = owned.lifetime || owned.subscription
         if isPro != foundPro { isPro = foundPro }
     }
 
