@@ -226,7 +226,7 @@ final class RouterTests: XCTestCase {
         let (container, id) = try makeHorseID()
         defer { _ = container }
         let router = Router()
-        router.horsesShowSplit = true
+        router.showsSplit = true
         router.navigate(to: HorseRoute.list, tab: .horses)
 
         router.showHorse(id)
@@ -252,7 +252,7 @@ final class RouterTests: XCTestCase {
         let (container, id) = try makeHorseID()
         defer { _ = container }
         let router = Router()
-        router.horsesShowSplit = true
+        router.showsSplit = true
         router.selectedTab = .horses
         router.navigate(to: HorseRoute.list, tab: .horses)
         var sync = SidebarSelectionSync()
@@ -263,6 +263,63 @@ final class RouterTests: XCTestCase {
 
         XCTAssertEqual(router.horsesPath.count, 1, "Highlighting the row must not pop the stack")
         XCTAssertNil(sync.syncItem(.horse(id), current: .horse(id)))
+    }
+
+    func testSidebarItemTap_followsSplitStateChangedOnAnotherTab() throws {
+        let (container, id) = try makeHorseID()
+        defer { _ = container }
+        let router = Router()
+
+        // Widened while on Home: selected in the split.
+        router.showsSplit = true
+        SidebarSelection.horse(id).apply(to: router)
+        XCTAssertEqual(router.selectedHorseID, id)
+        XCTAssertTrue(router.horsesPath.isEmpty)
+
+        // Narrowed while on Home: pushed.
+        router.selectedTab = .home
+        router.showsSplit = false
+        SidebarSelection.horse(id).apply(to: router)
+        XCTAssertEqual(router.selectedTab, .horses)
+        XCTAssertEqual(router.horsesPath.count, 1)
+    }
+
+    func testSidebarItemTap_client_selectsOrPushesBySplitState() throws {
+        // Any saved record's ID will do: the router never resolves it.
+        let (container, id) = try makeHorseID()
+        defer { _ = container }
+        let router = Router()
+
+        router.showsSplit = true
+        SidebarSelection.client(id).apply(to: router)
+        XCTAssertEqual(router.selectedClientID, id)
+        XCTAssertTrue(router.clientsPath.isEmpty)
+
+        router.showsSplit = false
+        SidebarSelection.client(id).apply(to: router)
+        XCTAssertEqual(router.clientsPath.count, 1)
+    }
+
+    func testListSelectionDrivesSidebar_onlyWhenItIsOnScreen() throws {
+        let (container, id) = try makeHorseID()
+        defer { _ = container }
+        let router = Router()
+        router.showsSplit = true
+
+        router.selectedTab = .horses
+        XCTAssertTrue(router.showsHorseSelection)
+        XCTAssertFalse(router.showsClientSelection)
+        router.horsesPath.append(HorseRoute.detail(id))
+        XCTAssertFalse(router.showsHorseSelection, "A pushed detail covers the list")
+
+        router.selectedTab = .clients
+        XCTAssertTrue(router.showsClientSelection)
+        router.clientsPath.append(ClientRoute.detail(id))
+        XCTAssertFalse(router.showsClientSelection)
+
+        router.popToRoot(tab: .clients)
+        router.showsSplit = false
+        XCTAssertFalse(router.showsClientSelection)
     }
 
     // MARK: - Form sheets

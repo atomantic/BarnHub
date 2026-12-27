@@ -19,6 +19,9 @@ struct ContentView: View {
     /// in-memory store: nothing entered now survives a relaunch, so say so (#30).
     @State private var showStorageFailure = StorageMode.current == .inMemoryFallback
     @State private var storageRetryRequested = false
+    /// Whether the showing tab is wide enough for a list beside its detail. A
+    /// Bool, not the width, so resizing doesn't redraw on every point (#32).
+    @State private var detailFitsSplit = false
 
     @Environment(\.scenePhase) private var scenePhase
     private let notificationDelegate = NotificationDelegate.shared
@@ -78,6 +81,9 @@ struct ContentView: View {
             .withAppEnvironment(appEnvironment)
         }
         .onAppear { updateFormPresentation() }
+        .onChange(of: showsSplit, initial: true) { _, split in
+            router.showsSplit = split
+        }
         #if os(iOS)
         .onChange(of: sizeClass) { updateFormPresentation() }
         #endif
@@ -125,6 +131,14 @@ struct ContentView: View {
             notificationService: notificationService,
             syncMonitor: syncMonitor
         )
+    }
+
+    /// List beside detail when there's room; a pushed detail otherwise.
+    private var showsSplit: Bool {
+        #if os(iOS)
+        guard sizeClass == .regular else { return false }
+        #endif
+        return detailFitsSplit
     }
 
     /// Forms open as sheets on the Mac and in iPad-sized windows, and push on iPhone.
@@ -302,48 +316,55 @@ struct ContentView: View {
     @ViewBuilder
     private func tabStack(for tab: Router.AppTab) -> some View {
         @Bindable var router = router
-        switch tab {
-        case .home:
-            NavigationStack(path: $router.homePath) {
-                HomeView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router, onBrandHeader: true)
-                    #endif
-            }
-        case .horses:
-            NavigationStack(path: $router.horsesPath) {
-                HorseListView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
-            }
-        case .clients:
-            NavigationStack(path: $router.clientsPath) {
-                ClientListView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
-            }
-        case .schedule:
-            NavigationStack(path: $router.schedulePath) {
-                BarnDashboardView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
-            }
-        case .accounting:
-            NavigationStack(path: $router.accountingPath) {
-                AccountingDashboardView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
+        // Measured on every tab, not by the Horses and Clients lists, which
+        // are unmounted or off screen while another tab is showing.
+        Group {
+            switch tab {
+            case .home:
+                NavigationStack(path: $router.homePath) {
+                    HomeView()
+                        .withRouteDestinations()
+                        #if os(iOS)
+                        .withNavControls(router: router, onBrandHeader: true)
+                        #endif
+                }
+            case .horses:
+                NavigationStack(path: $router.horsesPath) {
+                    HorseListView()
+                        .withRouteDestinations()
+                        #if os(iOS)
+                        .withNavControls(router: router)
+                        #endif
+                }
+            case .clients:
+                NavigationStack(path: $router.clientsPath) {
+                    ClientListView()
+                        .withRouteDestinations()
+                        #if os(iOS)
+                        .withNavControls(router: router)
+                        #endif
+                }
+            case .schedule:
+                NavigationStack(path: $router.schedulePath) {
+                    BarnDashboardView()
+                        .withRouteDestinations()
+                        #if os(iOS)
+                        .withNavControls(router: router)
+                        #endif
+                }
+            case .accounting:
+                NavigationStack(path: $router.accountingPath) {
+                    AccountingDashboardView()
+                        .withRouteDestinations()
+                        #if os(iOS)
+                        .withNavControls(router: router)
+                        #endif
+                }
             }
         }
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width >= ListDetailSplit<EmptyView, EmptyView>.minimumWidth
+        } action: { detailFitsSplit = $0 }
     }
 }
 

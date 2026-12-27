@@ -9,16 +9,10 @@ struct ClientListView: View {
 
     @State private var searchText = ""
     @State private var showInactive = false
-    /// Whether the window is wide enough for the split. A Bool, not the width,
-    /// so resizing doesn't redraw the list on every point (#32).
-    @State private var fitsSplit = false
     /// Held by ID, not model: the client may be deleted on another device before
     /// the user answers, and reading a deleted model traps.
     @State private var clientPendingRemoval: PersistentIdentifier?
     @State private var toast = ToastState()
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
 
     private var filteredClients: [Client] {
         clients.filter { client in
@@ -32,14 +26,6 @@ struct ClientListView: View {
     }
 
     private var isPro: Bool { FeatureGate.canAccessClients(storeService.isPro) }
-
-    /// List beside detail when there's room; a pushed detail otherwise.
-    private var showsSplit: Bool {
-        #if os(iOS)
-        guard sizeClass == .regular else { return false }
-        #endif
-        return fitsSplit
-    }
 
     var body: some View {
         @Bindable var router = router
@@ -55,14 +41,8 @@ struct ClientListView: View {
                     .searchable(text: $searchText, prompt: "Search clients")
             }
         }
-        .onGeometryChange(for: Bool.self) {
-            $0.size.width >= ListDetailSplit<EmptyView, EmptyView>.minimumWidth
-        } action: { fitsSplit = $0 }
         .onChange(of: filteredClients.map(\.persistentModelID), initial: true) { _, ids in
             keepSelection(in: ids)
-        }
-        .onChange(of: showsSplit, initial: true) { _, split in
-            router.clientsShowSplit = split
         }
         .onChange(of: hasInactiveClients) { _, hasInactive in
             // The toggle hides with the last inactive client; don't leave it on unseen.
@@ -125,7 +105,7 @@ struct ClientListView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(.barnGreen)
             }
-        } else if showsSplit {
+        } else if router.showsSplit {
             ListDetailSplit {
                 List(filteredClients, id: \.persistentModelID, selection: $router.selectedClientID) { client in
                     ClientRowView(client: client)

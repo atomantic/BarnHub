@@ -14,9 +14,15 @@ final class Router {
     /// (`ListDetailSplit`), kept here so the sidebar and deep links can drive it.
     var selectedHorseID: PersistentIdentifier?
     var selectedClientID: PersistentIdentifier?
-    /// Whether the Horses / Clients tab is currently showing its list beside the detail.
-    var horsesShowSplit = false
-    var clientsShowSplit = false
+    /// Whether the Horses and Clients tabs show their list beside the detail.
+    /// Set by the root view, which measures whichever tab is showing, so it's
+    /// current even for a tab that isn't mounted (#160).
+    var showsSplit = false
+
+    /// Whether the list column's selection is what's on screen, so the sidebar
+    /// should highlight it: not when a detail is pushed over the list.
+    var showsHorseSelection: Bool { selectedTab == .horses && showsSplit && horsesPath.isEmpty }
+    var showsClientSelection: Bool { selectedTab == .clients && showsSplit && clientsPath.isEmpty }
 
     /// Add/edit forms open as sheets instead of pushing (Mac, and iPad-sized
     /// windows). Set by the root view from the platform and size class.
@@ -152,7 +158,7 @@ final class Router {
     /// otherwise pushes it onto the Horses stack.
     func showHorse(_ id: PersistentIdentifier) {
         selectedTab = .horses
-        if horsesShowSplit {
+        if showsSplit {
             popToRoot(tab: .horses)
             selectedHorseID = id
         } else {
@@ -164,7 +170,7 @@ final class Router {
     /// otherwise pushes it onto the Clients stack.
     func showClient(_ id: PersistentIdentifier) {
         selectedTab = .clients
-        if clientsShowSplit {
+        if showsSplit {
             popToRoot(tab: .clients)
             selectedClientID = id
         } else {
