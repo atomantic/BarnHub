@@ -169,6 +169,30 @@ final class RouterTests: XCTestCase {
         XCTAssertTrue(router.horsesPath.isEmpty, "A user tap on a top-level row resets that tab")
     }
 
+    func testSidebarUserTapOnAccountingRowPopsToRoot() {
+        let router = Router()
+        SidebarSelection.accountingPage(.reports).apply(to: router)
+        XCTAssertEqual(router.accountingPath.count, 1)
+
+        var sync = SidebarSelectionSync()
+        sync.userSelectionChanged(to: .accounting, router: router)
+
+        XCTAssertEqual(router.selectedTab, .accounting)
+        XCTAssertTrue(router.accountingPath.isEmpty, "A user tap on Accounting resets its stack")
+    }
+
+    func testSidebarUserTapOnHomeRowPopsToRoot() {
+        let router = Router()
+        router.navigate(to: HomeRoute.reports, tab: .home)
+        XCTAssertEqual(router.homePath.count, 1)
+
+        var sync = SidebarSelectionSync()
+        sync.userSelectionChanged(to: .home, router: router)
+
+        XCTAssertEqual(router.selectedTab, .home)
+        XCTAssertTrue(router.homePath.isEmpty, "A user tap on Home resets its stack")
+    }
+
     func testSidebarUserTapAfterSyncIsNotSwallowed() {
         let router = Router()
         var sync = SidebarSelectionSync()

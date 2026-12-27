@@ -71,22 +71,27 @@ enum DataRestoreService {
         let candidates = [folder, folder.appendingPathComponent(CSVDataActor.allDataFolderName, isDirectory: true)]
         for candidate in candidates {
             let url = candidate.appendingPathComponent("\(CSVExportKind.horses.rawValue).csv")
-            guard let reader = try? CSVReader(url: coordinated(url)), let header = reader.nextRow() else { continue }
-            if header.first?.trimmingCharacters(in: .whitespaces).lowercased() == "id" { return candidate }
+            guard try isPresent(url) else { continue }
+            let header = try FileCoordination.read(url) { resolved in
+                try CSVReader(url: resolved).nextRow()
+            }
+            if header?.first?.trimmingCharacters(in: .whitespaces).lowercased() == "id" { return candidate }
         }
-        if let candidate = candidates.first(where: {
-            FileManager.default.fileExists(atPath: $0.appendingPathComponent(AllDataManifest.fileName).path)
-        }) { return candidate }
+        for candidate in candidates where try isPresent(candidate.appendingPathComponent(AllDataManifest.fileName)) {
+            return candidate
+        }
         throw RestoreError.notAnExport
     }
 
-    /// Asks the file system to make `url` available locally (an iCloud Drive
-    /// file that isn't downloaded yet) before it's read.
-    static func coordinated(_ url: URL) -> URL {
-        var resolved = url
-        var error: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [.withoutChanges], error: &error) { resolved = $0 }
-        return resolved
+    /// Only a missing path is optional in a legacy export. Provider, permission
+    /// and other filesystem failures must reach the restore's rollback.
+    private static func isPresent(_ url: URL) throws -> Bool {
+        do {
+            _ = try url.resourceValues(forKeys: [.isSymbolicLinkKey])
+            return true
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return false
+        }
     }
 
     /// Check the staged rows with the real decoder before publishing the
@@ -122,6 +127,7 @@ enum DataRestoreService {
         private let rowsPerSave: Int
         private let replacement: Bool
         private let afterSave: (() throws -> Void)?
+        private let makeReader: (URL) throws -> CSVReader
 
         private let root: URL
         private let container: ModelContainer
@@ -159,11 +165,13 @@ enum DataRestoreService {
         private var ownerKeys: [String: String] = [:]
 
         init(root: URL, container: ModelContainer, options: CSVOptions, replacement: Bool = false,
+             makeReader: @escaping (URL) throws -> CSVReader = CSVReader.init(url:),
              afterSave: (() throws -> Void)? = nil) {
             self.root = root
             self.container = container
             self.replacement = replacement
             self.afterSave = afterSave
+            self.makeReader = makeReader
             dates = CSVDateCodec(options: options)
             numbers = CSVAmountParser(options: options)
             rowsPerSave = max(1, options.batchSize)
@@ -212,42 +220,45 @@ enum DataRestoreService {
         /// then saves, so the next file can link to these records.
         private func each(_ kind: CSVExportKind, progress: (Double) -> Void,
                           _ body: (DataImportService.Row) throws -> Outcome) throws {
-            guard let (reader, header) = try open(kind) else { return }
-            let columns = DataImportService.columnIndex(header)
-            var rowNumber = 0
-            while let fields = reader.nextRow() {
-                try Task.checkCancellation()
-                rowNumber += 1
-                let outcome: Outcome = try autoreleasepool {
-                    if DataImportService.isMalformed(fields, header: header, reader: reader) { return .skipped(.malformedRow) }
-                    return try body(DataImportService.Row(fields: fields, columns: columns))
+            let read: Void? = try open(kind) { reader, header in
+                let columns = DataImportService.columnIndex(header)
+                var rowNumber = 0
+                while let fields = try reader.nextRow() {
+                    try Task.checkCancellation()
+                    rowNumber += 1
+                    let outcome: Outcome = try autoreleasepool {
+                        if DataImportService.isMalformed(fields, header: header, reader: reader) { return .skipped(.malformedRow) }
+                        return try body(DataImportService.Row(fields: fields, columns: columns))
+                    }
+                    switch outcome {
+                    case .inserted: result.imported += 1
+                    case .duplicate: result.duplicates += 1
+                    case .skipped(let reason): result.skipReasons[reason, default: 0] += 1
+                    }
+                    if unsaved.count >= rowsPerSave || pendingBytes >= Self.bytesPerSave { try save() }
+                    if rowNumber % 50 == 0 { progress(reader.fractionRead) }
                 }
-                switch outcome {
-                case .inserted: result.imported += 1
-                case .duplicate: result.duplicates += 1
-                case .skipped(let reason): result.skipReasons[reason, default: 0] += 1
-                }
-                if unsaved.count >= rowsPerSave || pendingBytes >= Self.bytesPerSave { try save() }
-                if rowNumber % 50 == 0 { progress(reader.fractionRead) }
             }
-            if let error = reader.readError { throw error }
+            guard read != nil else { return }
             try save()
             try linkSaved()
             progress(1)
         }
 
-        /// `kind`'s file after its header row, or nil when the folder has no
-        /// such file (or it's empty).
-        private func open(_ kind: CSVExportKind) throws -> (reader: CSVReader, header: [String])? {
+        /// Runs the row consumer under coordination after reading the header.
+        /// A missing or empty CSV has no rows to consume.
+        private func open<T>(_ kind: CSVExportKind, _ body: (CSVReader, [String]) throws -> T) throws -> T? {
             let url = root.appendingPathComponent("\(kind.rawValue).csv")
-            guard FileManager.default.fileExists(atPath: url.path) else {
+            guard try DataRestoreService.isPresent(url) else {
                 if replacement { throw ReplacementRestore.Error.invalidBundle }
                 BarnHubLogger.warning("Restore: no \(kind.rawValue).csv in folder")
                 return nil
             }
-            let reader = try CSVReader(url: DataRestoreService.coordinated(url))
-            guard let header = reader.nextRow() else { return nil }
-            return (reader, header)
+            return try FileCoordination.read(url) { resolved in
+                let reader = try makeReader(resolved)
+                guard let header = try reader.nextRow() else { return nil }
+                return try body(reader, header)
+            }
         }
 
         /// The duplicate key and signature of every well-formed row in an
@@ -257,18 +268,19 @@ enum DataRestoreService {
         private func rowSignatures(_ kind: CSVExportKind, twins: Set<String> = [],
                                    _ describe: (DataImportService.Row) -> (key: String, signature: String)?) throws
             -> [(key: String, signature: String)] {
-            guard let (reader, header) = try open(kind) else { return [] }
-            let columns = DataImportService.columnIndex(header)
-            var rows: [(key: String, signature: String)] = []
-            while let fields = reader.nextRow() {
-                try Task.checkCancellation()
-                guard !DataImportService.isMalformed(fields, header: header, reader: reader) else { continue }
-                let row = DataImportService.Row(fields: fields, columns: columns)
-                if let described = describe(row) {
-                    rows.append((described.key, tieBroken(described.signature, key: described.key, row: row, twins: twins)))
+            try open(kind) { reader, header in
+                let columns = DataImportService.columnIndex(header)
+                var rows: [(key: String, signature: String)] = []
+                while let fields = try reader.nextRow() {
+                    try Task.checkCancellation()
+                    guard !DataImportService.isMalformed(fields, header: header, reader: reader) else { continue }
+                    let row = DataImportService.Row(fields: fields, columns: columns)
+                    if let described = describe(row) {
+                        rows.append((described.key, try tieBroken(described.signature, key: described.key, row: row, twins: twins)))
+                    }
                 }
-            }
-            return rows
+                return rows
+            } ?? []
         }
 
         private func insert<T: PersistentModel>(_ model: T, exportID: String? = nil, bytes: Int = 0) {
@@ -504,9 +516,9 @@ enum DataRestoreService {
         /// `signature`, plus the fingerprint of the row's `Photo` file when
         /// existing twins share its key and signature (#85). The file is read
         /// without counting it as restored; a missing file counts as no photo.
-        private func tieBroken(_ signature: String, key: String, row: DataImportService.Row, twins: Set<String>) -> String {
+        private func tieBroken(_ signature: String, key: String, row: DataImportService.Row, twins: Set<String>) throws -> String {
             guard twins.contains(self.key(key, signature)) else { return signature }
-            let data = fileURL(row, "photo").flatMap { try? Data(contentsOf: DataRestoreService.coordinated($0)) }
+            let data = try attachment(row, "photo")
             return self.key(signature, fingerprint(data))
         }
 
@@ -568,13 +580,9 @@ enum DataRestoreService {
 
         /// Reads a `Photo` / `File` path relative to the folder. Blank paths are
         /// "no file"; missing files and paths leaving the folder are counted.
-        private func file(_ row: DataImportService.Row, _ column: String) -> Data? {
+        private func file(_ row: DataImportService.Row, _ column: String) throws -> Data? {
             guard row.text(column) != nil else { return nil }
-            guard let url = fileURL(row, column) else {
-                result.filesMissing += 1
-                return nil
-            }
-            guard let data = try? Data(contentsOf: DataRestoreService.coordinated(url)) else {
+            guard let data = try attachment(row, column) else {
                 result.filesMissing += 1
                 return nil
             }
@@ -582,11 +590,11 @@ enum DataRestoreService {
             return data
         }
 
-        /// A `Photo` / `File` path inside the folder, or nil for a blank path or
-        /// one that leaves the folder.
-        private func fileURL(_ row: DataImportService.Row, _ column: String) -> URL? {
-            guard let path = row.text(column) else { return nil }
-            return DataRestoreService.containedFile(path, in: root)
+        private func attachment(_ row: DataImportService.Row, _ column: String) throws -> Data? {
+            guard let path = row.text(column),
+                  let url = DataRestoreService.containedFile(path, in: root),
+                  try DataRestoreService.isPresent(url) else { return nil }
+            return try FileCoordination.read(url) { try Data(contentsOf: $0) }
         }
 
         /// Runs `body`, turning a thrown `Skip` into a skipped row.
@@ -624,8 +632,8 @@ enum DataRestoreService {
 
         /// The photo as exported, plus the inline thumbnail made from it the
         /// way the app does when a photo is set (`ImageProcessing.processPhoto`).
-        private func photo(_ row: DataImportService.Row) -> (photo: Data, thumbnail: Data?)? {
-            guard let data = file(row, "photo") else { return nil }
+        private func photo(_ row: DataImportService.Row) throws -> (photo: Data, thumbnail: Data?)? {
+            guard let data = try file(row, "photo") else { return nil }
             return (data, ImageProcessing.thumbnailJPEG(from: data))
         }
 
@@ -648,12 +656,12 @@ enum DataRestoreService {
                 let id = row.text("id")
                 let key = horseKey(horse)
                 if let id { ownerKeys[id] = key }
-                let exact = tieBroken(signature(horse), key: key, row: row, twins: existing.twins)
+                let exact = try tieBroken(signature(horse), key: key, row: row, twins: existing.twins)
                 if let match = claim(key, signature: exact, in: &existing) {
                     if let id { owners[id] = match }
                     return .duplicate
                 }
-                let picture = photo(row)
+                let picture = try photo(row)
                 horse.photoData = picture?.photo
                 horse.thumbnailData = picture?.thumbnail
                 insert(horse, exportID: id, bytes: picture?.photo.count ?? 0)
@@ -703,12 +711,12 @@ enum DataRestoreService {
                 let id = row.text("id")
                 let key = productKey(name: product.name, brand: product.brand)
                 if let id { ownerKeys[id] = key }
-                let exact = tieBroken(signature(product), key: key, row: row, twins: existing.twins)
+                let exact = try tieBroken(signature(product), key: key, row: row, twins: existing.twins)
                 if let match = claim(key, signature: exact, in: &existing) {
                     if let id { owners[id] = match }
                     return .duplicate
                 }
-                let picture = photo(row)
+                let picture = try photo(row)
                 product.photoData = picture?.photo
                 product.thumbnailData = picture?.thumbnail
                 insert(product, exportID: id, bytes: picture?.photo.count ?? 0)
@@ -985,7 +993,7 @@ enum DataRestoreService {
                     let end = try parseDate(row, "end date") ?? created
                     let clientID = row.text("client id")
                     if claim(key(ownerKey(clientID), day(start), day(end), day(created)), in: &existing) != nil { return .duplicate }
-                    let pdf = file(row, "file")
+                    let pdf = try file(row, "file")
                     let invoice = Invoice(startDate: start, endDate: end, totalAmount: try double(row, "total") ?? 0,
                                           createdAt: created, pdfData: pdf)
                     insert(invoice, bytes: pdf?.count ?? 0)
@@ -1004,7 +1012,7 @@ enum DataRestoreService {
                     let title = row.text("title") ?? ""
                     let type = row.text("type") ?? DocumentType.pdf.rawValue
                     if claim(key(ownerKey(horseID), title, type, day(created)), in: &existing) != nil { return .duplicate }
-                    let data = file(row, "file")
+                    let data = try file(row, "file")
                     let document = HorseDocument(title: title, fileData: data)
                     document.typeRaw = type
                     document.createdAt = created
@@ -1024,7 +1032,7 @@ enum DataRestoreService {
                     let title = row.text("title") ?? ""
                     let type = row.text("type") ?? DocumentType.pdf.rawValue
                     if claim(key(ownerKey(clientID), title, type, day(created)), in: &existing) != nil { return .duplicate }
-                    let data = file(row, "file")
+                    let data = try file(row, "file")
                     let document = ClientDocument(title: title, fileData: data)
                     document.typeRaw = type
                     document.createdAt = created

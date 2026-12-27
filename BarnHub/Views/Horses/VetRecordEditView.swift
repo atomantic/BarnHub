@@ -141,7 +141,7 @@ struct VetRecordEditView: View {
         record.date = date
         record.vetName = trimmedName
         record.descriptionText = descriptionText
-        record.cost = cost
+        record.cost = cost.storedMagnitude
         record.nextDueDate = followUp.hasNextDue ? followUp.nextDueDate : nil
         record.reminderFrequency = followUp.frequency
 

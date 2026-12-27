@@ -41,7 +41,7 @@ final class ScreenWalkTests: XCTestCase {
         Screen(page: "supplies", expect: ["Fly Spray", "Pine Shavings"]),
         Screen(page: "homeBarnNotes", expect: ["stiff in his left front"]),
         Screen(page: "dataManagement", expect: ["Export", "Delete All Data"]),
-        Screen(page: "paywall", expect: ["Restore Purchases"]),
+        Screen(page: "paywall", expect: ["You have BarnHub Pro"]),
         Screen(page: "settings", expect: ["Subscription", "Feedback"]),
     ]
 

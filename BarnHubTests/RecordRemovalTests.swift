@@ -194,7 +194,7 @@ final class RecordRemovalTests: XCTestCase {
         let client = try makeClientWithHistory()
         let totalBefore = try incomeTotal()
 
-        RecordRemoval.deactivate(client, in: context)
+        XCTAssertTrue(RecordRemoval.deactivate(client, in: context))
 
         XCTAssertFalse(client.isActive)
         XCTAssertEqual(try count(Client.self), 1)
@@ -209,7 +209,8 @@ final class RecordRemovalTests: XCTestCase {
         let client = try makeClientWithHistory()
         let totalBefore = try incomeTotal()
 
-        RecordRemoval.delete(client, in: context)
+        XCTAssertTrue(RecordRemoval.delete(client, in: context))
+        context = ModelContext(container)
 
         XCTAssertEqual(try count(Client.self), 0)
         let transactions = try context.fetch(FetchDescriptor<Transaction>())
@@ -233,7 +234,7 @@ final class RecordRemovalTests: XCTestCase {
         record.horse = horse
         try context.save()
 
-        RecordRemoval.markInactive(horse, in: context)
+        XCTAssertTrue(RecordRemoval.markInactive(horse, in: context))
 
         XCTAssertFalse(horse.isActive)
         XCTAssertEqual(horse.vetRecords?.count, 1)
@@ -250,13 +251,107 @@ final class RecordRemovalTests: XCTestCase {
         lesson.horse = horse
         try context.save()
 
-        RecordRemoval.delete(horse, in: context)
+        XCTAssertTrue(RecordRemoval.delete(horse, in: context))
+        context = ModelContext(container)
 
         XCTAssertEqual(try count(Horse.self), 0)
         XCTAssertEqual(try count(VetRecord.self), 0)
         let lessons = try context.fetch(FetchDescriptor<Lesson>())
         XCTAssertEqual(lessons.count, 1, "Lessons carry client billing")
         XCTAssertNil(lessons.first?.horse)
+    }
+
+    // MARK: - Removal save failures
+
+    func test_deleteWithLogging_flushesPendingEditsAndDeletesTheModel() throws {
+        let horse = Horse(name: "Blaze")
+        context.insert(horse)
+        try context.save()
+        context.insert(Horse(name: "Pending edit"))
+
+        XCTAssertTrue(context.deleteWithLogging(horse))
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Horse>()).map(\.name), ["Pending edit"])
+
+        let freshContext = ModelContext(container)
+        XCTAssertEqual(try freshContext.fetch(FetchDescriptor<Horse>()).map(\.name), ["Pending edit"])
+    }
+
+    func test_removals_rollBackWhenTheStoreRejectsWrites() throws {
+        try openReadOnlyStoreWithHistory()
+        let client = try XCTUnwrap(context.fetch(FetchDescriptor<Client>()).first)
+        let horse = try XCTUnwrap(context.fetch(FetchDescriptor<Horse>()).first)
+        let lesson = try XCTUnwrap(context.fetch(FetchDescriptor<Lesson>()).first)
+        let transaction = try XCTUnwrap(context.fetch(FetchDescriptor<Transaction>()).first)
+        let invoice = try XCTUnwrap(context.fetch(FetchDescriptor<Invoice>()).first)
+        let document = try XCTUnwrap(context.fetch(FetchDescriptor<ClientDocument>()).first)
+
+        XCTAssertFalse(RecordRemoval.deactivate(client, in: context))
+        XCTAssertTrue(client.isActive)
+        XCTAssertFalse(RecordRemoval.markInactive(horse, in: context))
+        XCTAssertTrue(horse.isActive)
+        XCTAssertFalse(RecordRemoval.delete(client, in: context))
+        XCTAssertFalse(RecordRemoval.delete(horse, in: context))
+        XCTAssertFalse(context.deleteWithLogging(lesson))
+        XCTAssertFalse(context.deleteWithLogging([invoice, document]))
+
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(lesson.client?.persistentModelID, client.persistentModelID)
+        XCTAssertEqual(lesson.horse?.persistentModelID, horse.persistentModelID)
+        XCTAssertEqual(transaction.client?.persistentModelID, client.persistentModelID)
+        XCTAssertEqual(try count(Client.self), 1)
+        XCTAssertEqual(try count(Horse.self), 1)
+        XCTAssertEqual(try count(Lesson.self), 1)
+        XCTAssertEqual(try count(Invoice.self), 1)
+        XCTAssertEqual(try count(ClientDocument.self), 1)
+    }
+
+    func test_removals_abortBeforeMutatingWhenEarlierEditsCannotSave() throws {
+        try openReadOnlyStoreWithHistory()
+        let client = try XCTUnwrap(context.fetch(FetchDescriptor<Client>()).first)
+        let horse = try XCTUnwrap(context.fetch(FetchDescriptor<Horse>()).first)
+        let lesson = try XCTUnwrap(context.fetch(FetchDescriptor<Lesson>()).first)
+        horse.name = "Unsaved edit"
+
+        XCTAssertFalse(RecordRemoval.deactivate(client, in: context))
+        XCTAssertFalse(RecordRemoval.markInactive(horse, in: context))
+        XCTAssertFalse(RecordRemoval.delete(client, in: context))
+        XCTAssertFalse(RecordRemoval.delete(horse, in: context))
+        XCTAssertFalse(context.deleteWithLogging(lesson))
+
+        XCTAssertTrue(context.hasChanges)
+        XCTAssertEqual(horse.name, "Unsaved edit")
+        XCTAssertTrue(client.isActive)
+        XCTAssertTrue(horse.isActive)
+        XCTAssertFalse(client.isDeleted)
+        XCTAssertFalse(horse.isDeleted)
+        XCTAssertFalse(lesson.isDeleted)
+        XCTAssertEqual(lesson.client?.persistentModelID, client.persistentModelID)
+        XCTAssertEqual(lesson.horse?.persistentModelID, horse.persistentModelID)
+    }
+
+    private func openReadOnlyStoreWithHistory() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("history.store")
+        container = try ModelContainer(
+            for: BarnHubSchema.schema,
+            configurations: ModelConfiguration(url: url, cloudKitDatabase: .none)
+        )
+        context = ModelContext(container)
+        let client = try makeClientWithHistory()
+        let horse = Horse(name: "Blaze")
+        context.insert(horse)
+        let lesson = try XCTUnwrap(client.lessons?.first)
+        lesson.horse = horse
+        try context.save()
+
+        container = try ModelContainer(
+            for: BarnHubSchema.schema,
+            configurations: ModelConfiguration(url: url, allowsSave: false, cloudKitDatabase: .none)
+        )
+        context = ModelContext(container)
+        context.autosaveEnabled = false
     }
 
     // MARK: - Editing a deleted record

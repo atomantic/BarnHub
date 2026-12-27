@@ -8,6 +8,7 @@ struct LessonListView: View {
     @Query(sort: \Lesson.date, order: .reverse) private var allLessons: [Lesson]
 
     @State private var showUpcomingOnly = false
+    @State private var toast = ToastState()
 
     private var displayedLessons: [Lesson] {
         if showUpcomingOnly {
@@ -42,14 +43,16 @@ struct LessonListView: View {
                         .foregroundStyle(.primary)  // not .tint(.primary): a hierarchical tint can loop endlessly on Mac Catalyst
                     }
                     .onDelete { offsets in
-                        for index in offsets { modelContext.delete(displayedLessons[index]) }
-                        modelContext.saveWithLogging()
+                        if !modelContext.deleteWithLogging(offsets.map { displayedLessons[$0] }) {
+                            toast.show(appLocalized("Failed to delete data"), isError: true)
+                        }
                     }
                 }
             }
         }
         .navigationTitle("Lessons")
         .inlineNavTitle()
+        .toast(toast)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {

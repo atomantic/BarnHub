@@ -106,16 +106,16 @@ final class AllDataExportTests: XCTestCase {
         .barnNotes: 1, .supplies: 1, .invoices: 1, .horseDocuments: 1, .clientDocuments: 1,
     ]
 
-    private func parse(_ csv: String) -> [[String]] {
+    private func parse(_ csv: String) throws -> [[String]] {
         let reader = CSVReader(string: csv)
         var rows: [[String]] = []
-        while let row = reader.nextRow() { rows.append(row) }
+        while let row = try reader.nextRow() { rows.append(row) }
         return rows
     }
 
     private func rows(_ kind: CSVExportKind) throws -> [[String]] {
         let csv = try DataExportService.exportCSV(kind, from: context, options: options)
-        return parse(csv)
+        return try parse(csv)
     }
 
     func test_everyKind_hasExpectedRowCount() {
@@ -138,7 +138,7 @@ final class AllDataExportTests: XCTestCase {
         XCTAssertEqual(files.count, CSVExportKind.allCases.count)
 
         for (kind, url) in zip(CSVExportKind.allCases, urls) {
-            let parsed = parse(try String(contentsOf: url, encoding: .utf8))
+            let parsed = try parse(String(contentsOf: url, encoding: .utf8))
             XCTAssertEqual(parsed.first, DataExportService.header(for: kind), "\(kind) header")
             XCTAssertEqual(parsed.count - 1, expectedRows[kind], "\(kind) rows")
             for row in parsed.dropFirst() {
@@ -198,7 +198,7 @@ final class AllDataExportTests: XCTestCase {
 
     /// Parsed rows of `kind`'s bundle file as header-name dictionaries.
     private func records(_ kind: CSVExportKind, in folder: URL) throws -> [[String: String]] {
-        let parsed = parse(try String(contentsOf: folder.appendingPathComponent("\(kind.rawValue).csv"), encoding: .utf8))
+        let parsed = try parse(String(contentsOf: folder.appendingPathComponent("\(kind.rawValue).csv"), encoding: .utf8))
         guard let header = parsed.first else { return [] }
         return parsed.dropFirst().map { Dictionary(uniqueKeysWithValues: zip(header, $0)) }
     }
@@ -214,7 +214,7 @@ final class AllDataExportTests: XCTestCase {
         XCTAssertEqual(folder.lastPathComponent, "BarnHub Export")
 
         for kind in CSVExportKind.allCases {
-            let parsed = parse(try String(contentsOf: folder.appendingPathComponent("\(kind.rawValue).csv"), encoding: .utf8))
+            let parsed = try parse(String(contentsOf: folder.appendingPathComponent("\(kind.rawValue).csv"), encoding: .utf8))
             XCTAssertEqual(parsed.first, DataExportService.bundleHeader(for: kind), "\(kind) header")
             XCTAssertEqual(parsed.first?.first, "ID", "\(kind) starts with ID")
             XCTAssertEqual(parsed.count - 1, expectedRows[kind], "\(kind) rows")

@@ -172,11 +172,17 @@ struct HorseListView: View {
         guard let horse: Horse = modelContext.existingModel(for: id) else { return }
         if delete {
             BarnHubLogger.info("Deleting horse")
-            RecordRemoval.delete(horse, in: modelContext)
+            guard RecordRemoval.delete(horse, in: modelContext) else {
+                toast.show(appLocalized("Failed to delete data"), isError: true)
+                return
+            }
             toast.show(appLocalized("Horse deleted", comment: "Toast after deleting a horse"))
         } else {
             BarnHubLogger.info("Marking horse inactive")
-            RecordRemoval.markInactive(horse, in: modelContext)
+            guard RecordRemoval.markInactive(horse, in: modelContext) else {
+                toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
+                return
+            }
             toast.show(appLocalized("Horse marked inactive", comment: "Toast after marking a horse inactive"))
         }
     }
