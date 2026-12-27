@@ -50,7 +50,8 @@ final class Horse {
     @Relationship(deleteRule: .cascade)
     var weightEntries: [WeightEntry]? = nil
 
-    @Relationship(deleteRule: .cascade)
+    // Nullify, not cascade: lessons carry client billing (#172).
+    @Relationship(deleteRule: .nullify)
     var lessons: [Lesson]? = nil
 
     @Relationship(deleteRule: .cascade)

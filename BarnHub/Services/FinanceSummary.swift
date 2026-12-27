@@ -65,18 +65,21 @@ struct FinanceSummary {
     init(transactions filtered: [Transaction], calendar: Calendar = .current) {
         self.filteredTransactions = filtered
 
-        let totals = TransactionTotals(filtered)
+        var totals = TransactionTotals()
         var expenseGroups: [TransactionCategory: Double] = [:]
         var incomeGroups: [TransactionCategory: Double] = [:]
         var monthGroups: [Date: (income: Double, expenses: Double)] = [:]
 
         for t in filtered {
-            let monthStart = calendar.monthInterval(containing: t.date).start
+            // Start of the local month, without the end-of-month date math `monthInterval` also does.
+            let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: t.date)) ?? calendar.startOfDay(for: t.date)
             var entry = monthGroups[monthStart, default: (income: 0, expenses: 0)]
             if t.type == .income {
+                totals.income += t.amount
                 incomeGroups[t.category, default: 0] += t.amount
                 entry.income += t.amount
             } else {
+                totals.expenses += t.amount
                 expenseGroups[t.category, default: 0] += t.amount
                 entry.expenses += t.amount
             }
@@ -99,14 +102,21 @@ struct FinanceSummary {
 
     /// Fetches the transactions in `period` as of `now` (see `ReportPeriod.interval`).
     static func descriptor(for period: ReportPeriod, now: Date = .now, calendar: Calendar = .current) -> FetchDescriptor<Transaction> {
-        guard let interval = period.interval(asOf: now, calendar: calendar) else { return FetchDescriptor() }
-        return FetchDescriptor(predicate: Transaction.dated(from: interval.start, before: interval.end))
+        // Only the columns FinanceSummary reads; memo, paid flag and client stay unfetched.
+        var descriptor: FetchDescriptor<Transaction>
+        if let interval = period.interval(asOf: now, calendar: calendar) {
+            descriptor = FetchDescriptor(predicate: Transaction.dated(from: interval.start, before: interval.end))
+        } else {
+            descriptor = FetchDescriptor()
+        }
+        descriptor.propertiesToFetch = [\.date, \.amount, \.typeRaw, \.categoryRaw]
+        return descriptor
     }
 }
 
 struct MonthlyTotal: Identifiable {
-    let id = UUID()
     let month: Date
+    var id: Date { month }
     let income: Double
     let expenses: Double
 }
