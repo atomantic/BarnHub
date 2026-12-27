@@ -100,8 +100,8 @@ enum NotificationPlanner {
         // Match BarnHub item IDs and capture the key, including the series step.
         let itemIdentifier = #/
             (
-                reminder-series-[A-Fa-f0-9-]{36}--?[0-9]+
-                | (?:reminder|vet|farrier|dentist)-[A-Fa-f0-9-]{36}
+                reminder-series-[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}--?[0-9]+
+                | (?:reminder|vet|farrier|dentist)-[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}
             )-[0-9]{8}(?:-late)?
             /#
         return delivered.filter { identifier in

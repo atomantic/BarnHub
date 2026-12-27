@@ -396,7 +396,8 @@ final class NotificationServiceTests: XCTestCase {
         let dentist = "dentist-\(uuid)-20260310"
         let summary = NotificationPlanner.summaryIdentifier
         let delivered = [reminder, occurrence, vet, farrier, dentist, summary,
-                         "other-\(uuid)-20260310", "vet-\(uuid)-2026031"]
+                         "other-\(uuid)-20260310", "vet-\(uuid)-2026031",
+                         "vet-\(String(repeating: "-", count: 36))-20260310"]
 
         XCTAssertEqual(NotificationPlanner.staleDeliveredIdentifiers(
             delivered: delivered, activeKeys: ["reminder-series-\(uuid)-12", "vet-\(uuid)"], includeReminders: true
