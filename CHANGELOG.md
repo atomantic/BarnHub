@@ -93,6 +93,7 @@
 - CSV exports protect against formulas after whitespace or line breaks. Import and restore preserve the original text (#114).
 - Bug report logs omit filenames and deep-link hosts and redact local paths (#116).
 - VoiceOver announces toasts and identifies currency fields by name. Error messages stay visible for four seconds, and status icons distinguish errors from successes (#126, #127).
+- Schedule events support keyboard activation, calendar dates and appointments have fuller VoiceOver labels, and the calendar scales with larger text and uses higher-contrast event chips (#124).
 
 ### Privacy and security
 
