@@ -9,6 +9,7 @@
 
 ### Bug Fixes
 
+- Deleting a client or horse on one device no longer deletes transactions or lessons that another device added to it before syncing; they are kept without the client or horse (#172).
 - If saving fails while assigning a horse to a client, generating an invoice, or adding your first horse, BarnHub now undoes the change and shows an error instead of reporting success or saving it later (#177).
 - Health Timeline accepts decimal weights using comma or period separators and shows a translated error for invalid or nonpositive entries (#156).
 - Manage Subscription in Mac Settings now opens Apple's subscription management page (#158).

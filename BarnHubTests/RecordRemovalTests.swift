@@ -224,7 +224,48 @@ final class RecordRemovalTests: XCTestCase {
         XCTAssertEqual(try count(ClientDocument.self), 0)
     }
 
+    /// #172: a delete synced from another device doesn't unlink first, so the
+    /// delete rule alone has to keep accounting history.
+    func test_directClientDelete_keepsTransactionsAndLessonsUnlinked() throws {
+        try makeClientWithHistory()
+        let other = ModelContext(container)
+        other.delete(try XCTUnwrap(other.fetch(FetchDescriptor<Client>()).first))
+        try other.save()
+        context = ModelContext(container)
+
+        XCTAssertEqual(try count(Client.self), 0)
+        let transactions = try context.fetch(FetchDescriptor<Transaction>())
+        XCTAssertEqual(transactions.count, 2)
+        XCTAssertTrue(transactions.allSatisfy { $0.client == nil })
+        XCTAssertEqual(try incomeTotal(), 350)
+        let lessons = try context.fetch(FetchDescriptor<Lesson>())
+        XCTAssertEqual(lessons.count, 1)
+        XCTAssertNil(lessons.first?.client)
+        XCTAssertEqual(try count(Invoice.self), 0)
+        XCTAssertEqual(try count(ClientDocument.self), 0)
+    }
+
     // MARK: - Horses
+
+    /// #172: as above, for a horse's lessons.
+    func test_directHorseDelete_keepsLessonsUnlinked() throws {
+        let client = try makeClientWithHistory()
+        let horse = Horse(name: "Blaze")
+        context.insert(horse)
+        try XCTUnwrap(client.lessons?.first).horse = horse
+        try context.save()
+
+        let other = ModelContext(container)
+        other.delete(try XCTUnwrap(other.fetch(FetchDescriptor<Horse>()).first))
+        try other.save()
+        context = ModelContext(container)
+
+        XCTAssertEqual(try count(Horse.self), 0)
+        let lessons = try context.fetch(FetchDescriptor<Lesson>())
+        XCTAssertEqual(lessons.count, 1)
+        XCTAssertNil(lessons.first?.horse)
+        XCTAssertEqual(lessons.first?.client?.firstName, "Anna")
+    }
 
     func test_markHorseInactive_keepsRecords() throws {
         let horse = Horse(name: "Blaze")
