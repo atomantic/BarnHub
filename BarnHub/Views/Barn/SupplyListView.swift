@@ -30,6 +30,7 @@ struct SupplyListView: View {
         guard !searchText.isEmpty else { return supplyItems }
         return supplyItems.filter {
             $0.name.localizedCaseInsensitiveContains(searchText)
+                || $0.categoryRaw.localizedCaseInsensitiveContains(searchText)
         }
     }
 
@@ -107,6 +108,14 @@ struct SupplyListView: View {
             .width(min: 60, ideal: 80)
             TableColumn("Unit", value: \.unit)
                 .width(min: 60, ideal: 90)
+            TableColumn("Category", value: \.categoryRaw) { item in
+                if item.categoryRaw.isEmpty {
+                    Text(verbatim: "—")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(item.categoryRaw)
+                }
+            }
             TableColumn("Reorder Threshold", value: \.reorderThreshold) { item in
                 Text(item.reorderThreshold, format: .number.precision(.fractionLength(0...1)))
                     .monospacedDigit()
@@ -175,6 +184,11 @@ struct SupplyListView: View {
                 Text("\(item.quantity, specifier: "%.0f") \(item.unit)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                if !item.categoryRaw.isEmpty {
+                    Text(item.categoryRaw)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             stockBadge(item)

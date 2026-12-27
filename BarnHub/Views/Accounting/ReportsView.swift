@@ -199,7 +199,7 @@ struct ReportsView: View {
                     series: .value(seriesLabel, expensesLabel)
                 )
                 .foregroundStyle(.red)
-                .symbol(Circle())
+                .symbol(.square)
                 .interpolationMethod(.catmullRom)
 
                 AreaMark(
@@ -231,8 +231,8 @@ struct ReportsView: View {
             .frame(height: 220)
 
             HStack(spacing: 16) {
-                legendDot(color: .green, label: "Income")
-                legendDot(color: .red, label: "Expenses")
+                legendMarker(Circle(), color: .green, label: "Income")
+                legendMarker(Rectangle(), color: .red, label: "Expenses")
             }
             .font(.caption)
         }
@@ -260,6 +260,10 @@ struct ReportsView: View {
                 )
                 .foregroundStyle(colors[index % colors.count])
                 .cornerRadius(4)
+                .accessibilityLabel(item.category.displayName)
+                .accessibilityValue(Text(verbatim:
+                    "\(item.amount.asCurrency), \(percentString(item.amount, of: total))"
+                ))
             }
             .frame(height: 200)
 
@@ -269,6 +273,7 @@ struct ReportsView: View {
                         Circle()
                             .fill(colors[index % colors.count])
                             .frame(width: 10, height: 10)
+                            .accessibilityHidden(true)
                         Text(item.category.displayName)
                             .font(.subheadline)
                         Spacer()
@@ -280,6 +285,7 @@ struct ReportsView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 40, alignment: .trailing)
                     }
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
@@ -342,28 +348,21 @@ struct ReportsView: View {
     // MARK: - Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "chart.bar")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary.opacity(0.4))
-            Text("No Data Yet")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-            Text("Add transactions to see reports")
-                .font(.subheadline)
-                .foregroundStyle(.tertiary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 60)
+        EmptyStateView(
+            icon: "chart.bar",
+            title: "No Data Yet",
+            subtitle: "Add transactions to see reports"
+        )
     }
 
     // MARK: - Helpers
 
-    private func legendDot(color: Color, label: LocalizedStringKey) -> some View {
+    private func legendMarker(_ shape: some Shape, color: Color, label: LocalizedStringKey) -> some View {
         HStack(spacing: 4) {
-            Circle()
+            shape
                 .fill(color)
                 .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
             Text(label)
                 .foregroundStyle(.secondary)
         }

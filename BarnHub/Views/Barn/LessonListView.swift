@@ -28,7 +28,7 @@ struct LessonListView: View {
                     icon: "book.fill",
                     title: showUpcomingOnly ? "No Upcoming Lessons" : "No Lessons",
                     subtitle: showUpcomingOnly
-                        ? "Lessons with a next date will appear here."
+                        ? "Lessons scheduled for today or later will appear here."
                         : "Add your first lesson to get started."
                 )
             } else {
@@ -38,7 +38,7 @@ struct LessonListView: View {
                             router.navigate(to: BarnRoute.lessonEdit(lesson.persistentModelID))
                         } label: {
                             // A recurring lesson shows its next occurrence, not its first date.
-                            lessonRow(lesson, displayDate: displayDate ?? lesson.scheduledDate() ?? lesson.date)
+                            lessonRow(lesson, displayDate: displayDate ?? (lesson.isRecurring ? lesson.scheduledDate() ?? lesson.date : lesson.recurrenceAnchor))
                         }
                         .foregroundStyle(.primary)  // not .tint(.primary): a hierarchical tint can loop endlessly on Mac Catalyst
                     }

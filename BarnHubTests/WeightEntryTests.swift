@@ -81,6 +81,35 @@ final class WeightEntryTests: XCTestCase {
         XCTAssertEqual(sorted.last?.weight, 1240)
     }
 
+    func testDeletingWeightEntriesUpdatesHistoryAndCurrentWeight() throws {
+        let horse = Horse(name: "Storm", weight: 11000)
+        context.insert(horse)
+        let first = WeightEntry(date: Date(timeIntervalSince1970: 1), weight: 1050)
+        let middle = WeightEntry(date: Date(timeIntervalSince1970: 2), weight: 1100)
+        let latest = WeightEntry(date: Date(timeIntervalSince1970: 3), weight: 11000)
+        for entry in [latest, first, middle] {
+            context.insert(entry)
+            entry.horse = horse
+        }
+        try context.save()
+
+        RecordRemoval.stageDeletion(of: first, from: horse, in: context)
+        try context.save()
+        XCTAssertEqual(horse.weight, 11000)
+        XCTAssertEqual(horse.weightEntries?.count, 2)
+
+        RecordRemoval.stageDeletion(of: latest, from: horse, in: context)
+        try context.save()
+        XCTAssertEqual(horse.weight, 1100)
+        XCTAssertEqual(horse.weightEntries?.map(\.persistentModelID), [middle.persistentModelID])
+
+        RecordRemoval.stageDeletion(of: middle, from: horse, in: context)
+        try context.save()
+        XCTAssertEqual(horse.weight, 0)
+        XCTAssertTrue(horse.weightEntries?.isEmpty ?? true)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WeightEntry>()), 0)
+    }
+
     func testLocalizedWeightInputParsing() {
         let english = Locale(identifier: "en_US")
         let german = Locale(identifier: "de_DE")

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Documentation
+
+- README now describes manual CI, local TestFlight deployment, supported Xcode targets, and the distinct test and screenshot simulator profiles (#145).
+
 ### Improvements
 
 - Schedule responds faster when you pick another day in the same month or switch between Day, Week and Month: events are no longer reloaded and rebuilt each time (#185).
@@ -27,6 +31,11 @@
 - Accounting and Reports totals have higher contrast, read as one item per card in VoiceOver, and stack at accessibility text sizes (#128).
 - Camera capture is offered only when available, and the app now declares its camera use for document, horse record, and feed product photos (#123).
 - Delete All Data and replacement restores clear temporary exports, cached photos, and recent in-memory diagnostics. On Mac, closing a preview or share sheet removes its temporary files unless you revealed them in Finder (#119).
+- One-off lessons appear on Home, the Schedule calendar, and the Lessons Upcoming list using their scheduled date, even when Next Date is unset (#135).
+- Supply categories appear in the sortable Supplies table and iPhone list, and supply search now matches category text (#139).
+- Delete incorrect weight entries from a horse's Weight Trend history. The chart and current weight update immediately (#144).
+- Reports hides locked placeholder charts from VoiceOver and keyboard navigation, describes each category slice, and gives income and expense trends distinct markers (#132).
+- Delete an individual transaction from its edit form or the Transactions list, with a confirmation before removal (#143).
 - Sync status icons remain legible in the sidebar and on the Home header, failed sync uses a distinct icon, and VoiceOver reads the sidebar status once. The Mac export sheet hides its decorative icon and supports Return and Escape (#130).
 - Upcoming one-off and recurring lessons send local notifications and appear in the morning summary. Tapping a lesson alert opens Lessons (#136).
 - Tap a vet, farrier, or dentist visit in Schedule or Home to edit it directly, even when the visit has no linked horse (#137).

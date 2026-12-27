@@ -5,6 +5,9 @@ import SwiftData
 struct WeightChartView: View {
     let horseID: PersistentIdentifier
     @Environment(\.modelContext) private var modelContext
+    @State private var toast = ToastState()
+    @State private var showDeleteConfirmation = false
+    @State private var entryToDelete: PendingDeletion?
 
     private var horse: Horse? {
         modelContext.existingModel(for: horseID)
@@ -39,6 +42,23 @@ struct WeightChartView: View {
         }
         .navigationTitle("Weight Trend")
         .inlineNavTitle()
+        .overlay {
+            ConfirmationDialog(
+                isPresented: $showDeleteConfirmation,
+                title: "Delete Weight Entry",
+                message: "Delete the weight entry from \(entryToDelete?.name ?? "")?",
+                confirmTitle: "Delete",
+                confirmRole: .destructive
+            ) {
+                if let pending = entryToDelete {
+                    deleteEntry(id: pending.id)
+                }
+            }
+        }
+        .onChange(of: showDeleteConfirmation) { _, isPresented in
+            if !isPresented { entryToDelete = nil }
+        }
+        .toast(toast)
     }
 
     // MARK: - Summary Cards
@@ -130,13 +150,43 @@ struct WeightChartView: View {
                             .foregroundStyle(change >= 0 ? .barnGreen : .red)
                             .frame(width: 50, alignment: .trailing)
                     }
+                    Button {
+                        confirmDeletion(of: entry)
+                    } label: {
+                        Label("Delete Weight Entry", systemImage: "trash")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+                .contextMenu {
+                    Button("Delete", role: .destructive) {
+                        confirmDeletion(of: entry)
+                    }
+                }
             }
         }
         .padding()
         .barnCard()
+    }
+
+    private func confirmDeletion(of entry: WeightEntry) {
+        entryToDelete = PendingDeletion(id: entry.persistentModelID, name: entry.date.shortFormatted)
+        showDeleteConfirmation = true
+    }
+
+    private func deleteEntry(id: PersistentIdentifier) {
+        guard let horse,
+              let entry: WeightEntry = modelContext.existingModel(for: id),
+              entry.horse?.persistentModelID == horseID,
+              modelContext.prepareForEdit(reportingTo: toast) else { return }
+        RecordRemoval.stageDeletion(of: entry, from: horse, in: modelContext)
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        toast.show(appLocalized("Weight entry deleted", comment: "Confirmation after deleting a weight entry"))
     }
 }
 
