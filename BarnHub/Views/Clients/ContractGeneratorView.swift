@@ -12,6 +12,7 @@ struct ContractGeneratorView: View {
     @State private var selectedHorseID: PersistentIdentifier?
     @State private var startDate = Date.now
     @State private var monthlyRate: Double = 0
+    @State private var lateFee: Double = 0
     @State private var sharedPDF: SharedFile?
     /// A PDF is being drawn in the background; the button stays disabled until it's ready.
     @State private var isGenerating = false
@@ -62,6 +63,7 @@ struct ContractGeneratorView: View {
                     Section("Boarding Terms") {
                         DatePicker("Start Date", selection: $startDate, displayedComponents: .date)
                         CurrencyField(label: "Monthly Rate", value: $monthlyRate)
+                        CurrencyField(label: "Late Fee (optional)", value: $lateFee)
                     }
                 }
 
@@ -116,7 +118,8 @@ struct ContractGeneratorView: View {
             horseBreed: horse?.breed ?? "",
             stallNumber: horse?.stallNumber ?? "",
             startDate: startDate,
-            monthlyRate: monthlyRate
+            monthlyRate: monthlyRate,
+            lateFee: lateFee
         )
         let fileName = ContractPDFService.fileName(type: type, clientName: client.fullName)
 

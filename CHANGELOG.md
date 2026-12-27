@@ -89,6 +89,7 @@
 - Settings shows every currency name, and the Mac paywall's Close button, in your language. Lifetime PRO owners no longer see Manage Subscription unless a subscription is still active, and feedback sent from an iPad says iPadOS (#206).
 - The Mac step of `scripts/test.sh` reliably refuses to start while BarnHub is open, instead of sometimes skipping that check under `pipefail` (#191).
 - Delete All Data's Keep Documents choice now says that horses without saved documents, including their profile photos, and feed photos are still deleted (#203).
+- Boarding agreements let you set an optional late fee in your selected currency. Leave the field blank to omit the late-fee clause (#208).
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
 - CSV imports and All Data restores report file read errors, including iCloud Drive failures. An additive restore rolls back the records it added if a file cannot be read (#148).
 - Deleting records or marking a horse or client inactive now shows an error if saving fails and restores any records affected by the failed action (#149).
