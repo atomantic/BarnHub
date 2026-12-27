@@ -337,6 +337,70 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(result.imported, try recordCount(before))
     }
 
+    func test_restore_linksOnlyChildrenThatSurviveTheirBatchSave() async throws {
+        let horse = Horse(name: "Storm")
+        let missing = VetRecord(vetName: "Deleted")
+        let surviving = VetRecord(vetName: "Surviving")
+        context.insert(horse)
+        context.insert(missing)
+        context.insert(surviving)
+        horse.vetRecords = [missing, surviving]
+        try context.save()
+        let folder = try await exportAllData()
+        try wipe()
+
+        var deleted = false
+        let restorer = DataRestoreService.Restorer(root: folder, container: container, options: options) {
+            guard !deleted else { return }
+            let other = ModelContext(self.container)
+            let descriptor = FetchDescriptor<VetRecord>(predicate: #Predicate { $0.vetName == "Deleted" })
+            guard let target = try other.fetch(descriptor).first else { return }
+            other.delete(target)
+            try other.save()
+            deleted = true
+        }
+        _ = try restorer.run(progress: nil, step: nil)
+
+        let fresh = ModelContext(container)
+        let restored = try XCTUnwrap(fresh.fetch(FetchDescriptor<Horse>()).first)
+        XCTAssertTrue(deleted)
+        XCTAssertEqual(restored.vetRecords?.map(\.vetName), ["Surviving"])
+        XCTAssertEqual(try fresh.fetchCount(FetchDescriptor<VetRecord>()), 1)
+    }
+
+    func test_restore_skipsLinkToMatchedOwnerDeletedAfterOwnerPass() async throws {
+        let horse = Horse(name: "Storm")
+        let client = Client(firstName: "Anna")
+        context.insert(horse)
+        context.insert(client)
+        horse.clients = [client]
+        try context.save()
+        let horseID = horse.persistentModelID
+        let folder = try await exportAllData()
+        horse.clients = []
+        context.delete(client)
+        try context.save()
+
+        var deleted = false
+        let restorer = DataRestoreService.Restorer(root: folder, container: container, options: options) {
+            // The horse matched an existing row. The first save inserts the client.
+            guard !deleted else { return }
+            let other = ModelContext(self.container)
+            let target: Horse? = other.existingModel(for: horseID)
+            other.delete(try XCTUnwrap(target))
+            try other.save()
+            deleted = true
+        }
+        let result = try restorer.run(progress: nil, step: nil)
+
+        let fresh = ModelContext(container)
+        XCTAssertTrue(deleted)
+        XCTAssertEqual(result.duplicates, 1)
+        XCTAssertEqual(result.skipReasons, [.unknownLink: 1])
+        XCTAssertEqual(try fresh.fetchCount(FetchDescriptor<Horse>()), 0)
+        XCTAssertEqual(try fresh.fetchCount(FetchDescriptor<Client>()), 1)
+    }
+
     func test_cancelLate_inSmallBatches_removesEveryBatch() async throws {
         try seed()
         let folder = try await exportAllData()

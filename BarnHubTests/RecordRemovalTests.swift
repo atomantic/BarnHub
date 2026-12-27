@@ -169,6 +169,33 @@ final class RecordRemovalTests: XCTestCase {
         }
     }
 
+    func test_deleteAllData_skipsAnOwnerDeletedAfterTheScan() throws {
+        let horse = Horse(name: "Disappearing")
+        context.insert(horse)
+        context.insert(Horse(name: "Remaining"))
+        context.insert(SupplyItem(name: "Hay", quantity: 1, reorderThreshold: 0))
+        try context.save()
+        let deletedID = horse.persistentModelID
+        var deleted = false
+        var progress: [Double] = []
+
+        try RecordRemoval.deleteAllData(in: container, retaining: .init(), progress: { progress.append($0) }) {
+            // The first deletion save removes the supply, before the owner batch.
+            guard !deleted else { return }
+            let other = ModelContext(self.container)
+            let target: Horse? = other.existingModel(for: deletedID)
+            other.delete(try XCTUnwrap(target))
+            try other.save()
+            deleted = true
+        }
+
+        XCTAssertTrue(deleted)
+        XCTAssertEqual(try count(Horse.self), 0)
+        XCTAssertEqual(try count(SupplyItem.self), 0)
+        XCTAssertEqual(progress.last, 1)
+        XCTAssertEqual(progress, progress.sorted())
+    }
+
     func test_deleteAllData_keepingDocuments_keepsOnlyDocumentsAndTheirOwners() throws {
         try populateEveryModel()
 
@@ -539,5 +566,24 @@ final class RecordRemovalTests: XCTestCase {
 
         XCTAssertTrue(context.isDeletedRecord(horseID, as: Horse.self))
         XCTAssertTrue(context.isDeletedRecord(productID, as: FeedProduct.self))
+    }
+
+    func test_fetchExistingModel_rechecksTheStoreForARegisteredRecord() throws {
+        let note = BarnNote(content: "Fence")
+        context.insert(note)
+        try context.save()
+        let id = note.persistentModelID
+
+        let reader = ModelContext(container)
+        let loaded: BarnNote = try XCTUnwrap(try reader.fetchExistingModel(for: id))
+        let writer = ModelContext(container)
+        let target: BarnNote = try XCTUnwrap(try writer.fetchExistingModel(for: id))
+        writer.delete(target)
+        try writer.save()
+
+        try withExtendedLifetime(loaded) {
+            let surviving: BarnNote? = try reader.fetchExistingModel(for: id)
+            XCTAssertNil(surviving)
+        }
     }
 }

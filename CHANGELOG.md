@@ -27,6 +27,7 @@
 
 ### Bug Fixes
 
+- Bulk deletion, All Data export, and restore skip records removed by another window or iCloud sync while the operation is running (#173).
 - Horse and client picker placeholders, weight summaries, client status, and horse weight labels follow the app’s selected language (#209).
 - The Gemini translation workflow preserves plural forms and substitution rules in the string catalog (#211).
 - Confirmation dialogs keep keyboard and VoiceOver focus in the dialog, support Escape, and scroll at larger text sizes. Deleted-record notices announce the deletion and hide the underlying form from assistive technology (#125).

@@ -296,7 +296,7 @@ enum DataRestoreService {
         /// existing record exactly can claim it first (#81). Photos are read
         /// only for rows matching existing twins (see `tieBroken`).
         private func rowSignatures(_ kind: CSVExportKind, twins: Set<String> = [],
-                                   _ describe: (DataImportService.Row) -> (key: String, signature: String)?) throws
+                                   _ describe: (DataImportService.Row) throws -> (key: String, signature: String)?) throws
             -> [(key: String, signature: String)] {
             try open(kind) { reader, header in
                 let columns = DataImportService.columnIndex(header)
@@ -307,7 +307,7 @@ enum DataRestoreService {
                     try Task.checkCancellation()
                     guard !DataImportService.isMalformed(fields, header: header, reader: reader) else { continue }
                     let row = DataImportService.Row(fields: fields, columns: columns, preserveWhitespace: preserveWhitespace)
-                    if let described = describe(row) {
+                    if let described = try describe(row) {
                         rows.append((described.key, try tieBroken(described.signature, key: described.key, row: row, twins: twins)))
                     }
                 }
@@ -331,7 +331,7 @@ enum DataRestoreService {
         /// take them out of it in a given context.
         private struct LinkGroup {
             var children: [PersistentIdentifier] = []
-            let attach: (ModelContext, [PersistentIdentifier]) -> Void
+            let attach: (ModelContext, [PersistentIdentifier]) throws -> Void
             let detach: (ModelContext, Set<PersistentIdentifier>) -> Void
         }
 
@@ -341,17 +341,20 @@ enum DataRestoreService {
         /// appending each batch, so thousands of rows for one horse got slower
         /// with every row (#77). One append per owner and file doesn't.
         private func link<Owner: PersistentModel, Child: PersistentModel>(
-            _ child: Child, to owner: Owner?, _ list: ReferenceWritableKeyPath<Owner, [Child]?>
+            _ child: Child, to exportID: String?, _ list: ReferenceWritableKeyPath<Owner, [Child]?>
         ) {
-            guard let owner else { return }
-            // Owners come from earlier files, so their IDs are permanent.
-            let ownerID = owner.persistentModelID
+            // Resolve the live owner once per group, when its children are attached.
+            guard let exportID, let ownerID = owners[exportID] else { return }
             let key = LinkKey(owner: ownerID, list: list)
             if unlinked[key] == nil {
                 unlinked[key] = LinkGroup(
                     attach: { context, ids in
-                        guard let owner: Owner = context.existingModel(for: ownerID) else { return }
-                        owner[keyPath: list] = (owner[keyPath: list] ?? []) + ids.compactMap { context.model(for: $0) as? Child }
+                        guard let owner: Owner = try context.fetchExistingModel(for: ownerID) else { return }
+                        let children = try stride(from: 0, to: ids.count, by: 500).flatMap { start in
+                            try context.fetchExisting(Child.self, ids: Array(ids[start..<min(start + 500, ids.count)]))
+                        }
+                        guard !children.isEmpty else { return }
+                        owner[keyPath: list] = (owner[keyPath: list] ?? []) + children
                     },
                     detach: { context, ids in
                         guard let owner: Owner = context.existingModel(for: ownerID) else { return }
@@ -367,7 +370,7 @@ enum DataRestoreService {
         private func linkSaved() throws {
             for (key, group) in unlinked where !group.children.isEmpty {
                 let linking = Self.makeContext(container)
-                group.attach(linking, group.children)
+                try group.attach(linking, group.children)
                 try linking.save()
                 try afterSave?()
                 linked[key, default: LinkGroup(attach: group.attach, detach: group.detach)].children += group.children
@@ -438,22 +441,21 @@ enum DataRestoreService {
 
         /// An owner may already have cascaded a deletion. Fetch only surviving
         /// IDs, then delete models individually so CloudKit sees each deletion.
-        private func deleteInserted<T: PersistentModel>(_: T.Type, ids: [PersistentIdentifier]) throws {
+        private func deleteInserted<T: PersistentModel>(_ type: T.Type, ids: [PersistentIdentifier]) throws {
             let size = min(rowsPerSave, 500)
             for start in stride(from: 0, to: ids.count, by: size) {
                 let batch = Array(ids[start..<min(start + size, ids.count)])
                 let cleanup = Self.makeContext(container)
-                let descriptor = FetchDescriptor<T>(predicate: #Predicate { batch.contains($0.persistentModelID) })
-                for row in try cleanup.fetch(descriptor) { cleanup.delete(row) }
+                for row in try cleanup.fetchExisting(type, ids: batch) { cleanup.delete(row) }
                 try cleanup.save()
             }
         }
 
         // MARK: Lookups
 
-        private func owner<T: PersistentModel>(_ exportID: String?, as _: T.Type) -> T? {
+        private func owner<T: PersistentModel>(_ exportID: String?, as _: T.Type) throws -> T? {
             guard let exportID, let id = owners[exportID] else { return nil }
-            return context.model(for: id) as? T
+            return try context.fetchExistingModel(for: id)
         }
 
         private func ownerKey(_ exportID: String?) -> String {
@@ -880,7 +882,7 @@ enum DataRestoreService {
             // own link out (#81).
             for row in try rowSignatures(.horseClients, { row in
                 let horseID = row.text("horse id"), clientID = row.text("client id")
-                guard let horse = owner(horseID, as: Horse.self), let client = owner(clientID, as: Client.self),
+                guard let horse = try owner(horseID, as: Horse.self), let client = try owner(clientID, as: Client.self),
                       linked(horse, client) else { return nil }
                 return (key(ownerKey(horseID), ownerKey(clientID)), "")
             }) {
@@ -889,8 +891,8 @@ enum DataRestoreService {
             try each(.horseClients, progress: progress) { row in
                 let horseExportID = row.text("horse id")
                 let clientExportID = row.text("client id")
-                guard let horse = owner(horseExportID, as: Horse.self),
-                      let client = owner(clientExportID, as: Client.self) else { return .skipped(.unknownLink) }
+                guard let horse = try owner(horseExportID, as: Horse.self),
+                      let client = try owner(clientExportID, as: Client.self) else { return .skipped(.unknownLink) }
                 if linked(horse, client) { return .duplicate }
                 let linkKey = key(ownerKey(horseExportID), ownerKey(clientExportID))
                 if let count = existing[linkKey], count > 0 {
@@ -924,7 +926,7 @@ enum DataRestoreService {
                 if claim(key, in: &existing) != nil { return .duplicate }
                 let txn = fields.makeTransaction()
                 insert(txn)
-                link(txn, to: owner(clientID, as: Client.self), \.transactions)
+                link(txn, to: clientID, \Client.transactions)
                 return .inserted
             }
         }
@@ -942,7 +944,7 @@ enum DataRestoreService {
                                            cost: try double(row, "cost") ?? 0, nextDueDate: try parseDate(row, "next due"))
                     if let repeats = row.text("repeats") { record.reminderFrequencyRaw = repeats }
                     insert(record)
-                    link(record, to: owner(horseID, as: Horse.self), \.vetRecords)
+                    link(record, to: horseID, \Horse.vetRecords)
                     return .inserted
                 }
             }
@@ -960,7 +962,7 @@ enum DataRestoreService {
                     let visit = FarrierVisit(date: date, farrierName: farrier, serviceDescription: service,
                                              cost: try double(row, "cost") ?? 0, nextDueDate: try parseDate(row, "next due"))
                     insert(visit)
-                    link(visit, to: owner(horseID, as: Horse.self), \.farrierVisits)
+                    link(visit, to: horseID, \Horse.farrierVisits)
                     return .inserted
                 }
             }
@@ -978,7 +980,7 @@ enum DataRestoreService {
                     let visit = DentistVisit(date: date, dentistName: dentist, serviceDescription: service,
                                              cost: try double(row, "cost") ?? 0, nextDueDate: try parseDate(row, "next due"))
                     insert(visit)
-                    link(visit, to: owner(horseID, as: Horse.self), \.dentistVisits)
+                    link(visit, to: horseID, \Horse.dentistVisits)
                     return .inserted
                 }
             }
@@ -994,7 +996,7 @@ enum DataRestoreService {
                     if claim(key(day(date), ownerKey(horseID), number(weight)), in: &existing) != nil { return .duplicate }
                     let entry = WeightEntry(date: date, weight: weight)
                     insert(entry)
-                    link(entry, to: owner(horseID, as: Horse.self), \.weightEntries)
+                    link(entry, to: horseID, \Horse.weightEntries)
                     return .inserted
                 }
             }
@@ -1016,8 +1018,8 @@ enum DataRestoreService {
                     entry.feedTimeRaw = feedTime
                     if let unit = row.text("unit") { entry.unitRaw = unit }
                     insert(entry)
-                    link(entry, to: owner(horseID, as: Horse.self), \.feedPlanEntries)
-                    link(entry, to: owner(productID, as: FeedProduct.self), \.planEntries)
+                    link(entry, to: horseID, \Horse.feedPlanEntries)
+                    link(entry, to: productID, \FeedProduct.planEntries)
                     return .inserted
                 }
             }
@@ -1055,7 +1057,7 @@ enum DataRestoreService {
                     if let notificationKey { reminder.notificationKey = notificationKey }
                     reminder.restoreRecurrence(metadata)
                     insert(reminder)
-                    link(reminder, to: owner(horseID, as: Horse.self), \.reminders)
+                    link(reminder, to: horseID, \Horse.reminders)
                     return .inserted
                 }
             }
@@ -1079,8 +1081,8 @@ enum DataRestoreService {
                     lesson.lessonTypeRaw = type
                     if let repeats = row.text("repeats") { lesson.frequencyRaw = repeats }
                     insert(lesson)
-                    link(lesson, to: owner(clientID, as: Client.self), \.lessons)
-                    link(lesson, to: owner(horseID, as: Horse.self), \.lessons)
+                    link(lesson, to: clientID, \Client.lessons)
+                    link(lesson, to: horseID, \Horse.lessons)
                     return .inserted
                 }
             }
@@ -1105,7 +1107,7 @@ enum DataRestoreService {
                     let note = BarnNote(content: content, date: date)
                     note.categoryRaw = category
                     insert(note)
-                    link(note, to: owner(horseID, as: Horse.self), \.barnNotes)
+                    link(note, to: horseID, \Horse.barnNotes)
                     return .inserted
                 }
             }
@@ -1148,7 +1150,7 @@ enum DataRestoreService {
                     let invoice = Invoice(startDate: start, endDate: end, totalAmount: total,
                                           createdAt: created, pdfData: pdf)
                     insert(invoice, bytes: pdf?.count ?? 0)
-                    link(invoice, to: owner(clientID, as: Client.self), \.invoices)
+                    link(invoice, to: clientID, \Client.invoices)
                     return .inserted
                 }
             }
@@ -1169,7 +1171,7 @@ enum DataRestoreService {
                     document.typeRaw = type
                     document.createdAt = created
                     insert(document, bytes: data?.count ?? 0)
-                    link(document, to: owner(horseID, as: Horse.self), \.documents)
+                    link(document, to: horseID, \Horse.documents)
                     return .inserted
                 }
             }
@@ -1190,7 +1192,7 @@ enum DataRestoreService {
                     document.typeRaw = type
                     document.createdAt = created
                     insert(document, bytes: data?.count ?? 0)
-                    link(document, to: owner(clientID, as: Client.self), \.documents)
+                    link(document, to: clientID, \Client.documents)
                     return .inserted
                 }
             }
