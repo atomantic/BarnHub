@@ -8,6 +8,7 @@ struct PaywallView: View {
     @State private var selectedProduct: Product?
     @State private var trialEligibleIDs: Set<String> = []
     @State private var toast = ToastState()
+    @State private var dismissAfterToast = false
 
     var body: some View {
         ScrollView {
@@ -32,6 +33,12 @@ struct PaywallView: View {
         .navigationTitle("BarnHub Pro")
         .inlineNavTitle()
         .toast(toast)
+        // Cancelled if the view goes away first, so it can't dismiss twice.
+        .task(id: dismissAfterToast) {
+            guard dismissAfterToast else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            dismiss()
+        }
         .task {
             if storeService.products.isEmpty {
                 await storeService.loadProducts()
@@ -266,10 +273,11 @@ struct PaywallView: View {
             )
         }
         .buttonStyle(.plain)
+        .disabled(storeService.isBusy)
     }
 
     private var canPurchase: Bool {
-        selectedProduct != nil && !storeService.purchaseInProgress
+        selectedProduct != nil && !storeService.isBusy
     }
 
     private var purchaseLabel: LocalizedStringKey {
@@ -310,6 +318,7 @@ struct PaywallView: View {
                 .font(.subheadline)
                 .foregroundStyle(.barnGreen)
         }
+        .disabled(storeService.isBusy)
     }
 
     private var subscriptionDisclosure: some View {
@@ -330,26 +339,30 @@ struct PaywallView: View {
     @MainActor
     private func handlePurchase() async {
         guard let product = selectedProduct else { return }
-        let success = await storeService.purchase(product)
-        if success {
-            await showToastAndDismiss(appLocalized("Welcome to BarnHub Pro!"))
+        switch await storeService.purchase(product) {
+        case .purchased:
+            showToastAndDismiss(appLocalized("Welcome to BarnHub Pro!", comment: "Purchase succeeded"))
+        case .cancelled:
+            break
+        case .pending:
+            toast.show(appLocalized("Your purchase is waiting for approval.", comment: "Purchase pending, e.g. Ask to Buy"))
+        case .failed:
+            toast.show(appLocalized("Purchase didn't complete", comment: "Purchase failed"), isError: true)
         }
     }
 
     @MainActor
     private func handleRestore() async {
-        let restored = await storeService.restorePurchases()
+        guard let restored = await storeService.restorePurchases() else { return }
         if restored {
-            await showToastAndDismiss(appLocalized("Pro restored!"))
+            showToastAndDismiss(appLocalized("Pro restored!", comment: "Restore purchases succeeded"))
         } else {
-            toast.show(appLocalized("No active subscription found"), isError: true)
+            toast.show(appLocalized("No active subscription found", comment: "Restore purchases found nothing"), isError: true)
         }
     }
 
-    @MainActor
-    private func showToastAndDismiss(_ message: String) async {
+    private func showToastAndDismiss(_ message: String) {
         toast.show(message)
-        try? await Task.sleep(for: .seconds(1))
-        dismiss()
+        dismissAfterToast = true
     }
 }
