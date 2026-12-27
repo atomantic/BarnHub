@@ -415,12 +415,9 @@ struct FirstLaunchSheet: View {
             name: trimmedName,
             breed: horseBreed.trimmingCharacters(in: .whitespaces)
         )
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return false }
         modelContext.insert(horse)
-        guard modelContext.saveWithLogging() else {
-            modelContext.delete(horse)
-            toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
-            return false
-        }
+        guard modelContext.saveEdit(reportingTo: toast) else { return false }
         BarnHubLogger.success("First horse added during onboarding")
         return true
     }
