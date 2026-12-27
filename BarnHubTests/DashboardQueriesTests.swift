@@ -601,16 +601,46 @@ final class DashboardQueriesTests: XCTestCase {
             Set(vet.filter { $0.nextDueDate.map { $0 >= now && $0 <= weekOut } ?? false }.map(\.persistentModelID))
         )
 
+        let dentist = try context.fetch(FetchDescriptor<DentistVisit>())
+        XCTAssertEqual(
+            Set(summary.upcomingDentist.map(\.persistentModelID)),
+            Set(dentist.filter { $0.nextDueDate.map { $0 >= now && $0 <= weekOut } ?? false }.map(\.persistentModelID))
+        )
+
         // Today & Tomorrow: lessons, vet, farrier, dentist and reminders in the next two days.
         let cutoff = calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now))!
         var expected = 0
         for lesson in lessons { expected += lesson.homeDates(from: now, before: cutoff).count }
         expected += vet.filter { $0.nextDueDate.map { $0 >= now && $0 < cutoff } ?? false }.count
         expected += try context.fetch(FetchDescriptor<FarrierVisit>()).filter { $0.nextDueDate.map { $0 >= now && $0 < cutoff } ?? false }.count
-        expected += try context.fetch(FetchDescriptor<DentistVisit>()).filter { $0.nextDueDate.map { $0 >= now && $0 < cutoff } ?? false }.count
+        expected += dentist.filter { $0.nextDueDate.map { $0 >= now && $0 < cutoff } ?? false }.count
         expected += reminders.filter { $0.dueDate >= now && $0.dueDate < cutoff }.count
         XCTAssertEqual(summary.upcoming.count, expected)
         XCTAssertEqual(summary.upcoming.map(\.date), summary.upcoming.map(\.date).sorted())
+    }
+
+    func testHomeDentistAlertsIncludeCurrentVisitsWithinSevenDays() throws {
+        let now = calendar.date(from: DateComponents(year: 2026, month: 5, day: 14, hour: 10))!
+        let weekOut = calendar.date(byAdding: .day, value: 7, to: now)!
+        let horse = Horse(name: "Storm")
+        context.insert(horse)
+        let superseded = DentistVisit(date: days(-60, from: now), nextDueDate: days(3, from: now))
+        let later = DentistVisit(date: days(-1, from: now), nextDueDate: weekOut.addingTimeInterval(1))
+        let dueNow = DentistVisit(nextDueDate: now)
+        let dueNextWeek = DentistVisit(nextDueDate: weekOut)
+        let overdue = DentistVisit(nextDueDate: now.addingTimeInterval(-1))
+        for visit in [superseded, later, dueNow, dueNextWeek, overdue] { context.insert(visit) }
+        superseded.horse = horse
+        later.horse = horse
+        try context.save()
+
+        let window = HomeSummary.Window(anchor: now, calendar: calendar)
+        let inputs = try HomeSummary.fetchInputs(in: context, window: window)
+        let summary = HomeSummary(inputs, now: now, calendar: calendar)
+        XCTAssertEqual(
+            Set(summary.upcomingDentist.map(\.persistentModelID)),
+            Set([dueNow.persistentModelID, dueNextWeek.persistentModelID])
+        )
     }
 }
 
