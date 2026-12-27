@@ -11,6 +11,7 @@ struct FarrierScheduleView: View {
         ScheduleListView(
             records: scheduledVisits,
             newest: \.farrier,
+            editRoute: HorseRoute.editFarrierVisit,
             providerName: { $0.farrierName },
             description: { $0.serviceDescription },
             navigationTitle: "Farrier Schedule",

@@ -17,6 +17,7 @@ struct ScheduleListView<Record: HorseCareRecord>: View {
     let records: [Record]
     /// Which kind's newest records supersede these.
     let newest: KeyPath<NewestCareRecords, [PersistentIdentifier: SupersedeKey]>
+    let editRoute: (PersistentIdentifier) -> HorseRoute
     let providerName: (Record) -> String
     let description: (Record) -> String
     let navigationTitle: LocalizedStringKey
@@ -41,9 +42,9 @@ struct ScheduleListView<Record: HorseCareRecord>: View {
             } else {
                 List {
                     ForEach(current) { record in
+                        let route = editRoute(record.persistentModelID)
                         Button {
-                            guard let id = record.horse?.persistentModelID else { return }
-                            router.navigate(to: HorseRoute.detail(id))
+                            router.navigate(to: route, tab: .schedule)
                         } label: {
                             ScheduleRecordRow(
                                 horseName: record.horse?.name ?? appLocalized("Unknown Horse", comment: "Fallback horse name"),
@@ -51,6 +52,16 @@ struct ScheduleListView<Record: HorseCareRecord>: View {
                                 description: description(record),
                                 nextDueDate: record.nextDueDate
                             )
+                        }
+                        .contextMenu {
+                            Button("Edit", systemImage: "pencil") {
+                                router.navigate(to: route, tab: .schedule)
+                            }
+                            if let horseID = record.horse?.persistentModelID {
+                                Button("View Horse", systemImage: "figure.equestrian.sports") {
+                                    router.navigate(to: HorseRoute.detail(horseID), tab: .schedule)
+                                }
+                            }
                         }
                         .foregroundStyle(.primary)  // not .tint(.primary): a hierarchical tint can loop endlessly on Mac Catalyst
                     }

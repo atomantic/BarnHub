@@ -11,6 +11,7 @@ struct DentistScheduleView: View {
         ScheduleListView(
             records: scheduledVisits,
             newest: \.dentist,
+            editRoute: HorseRoute.editDentistVisit,
             providerName: { $0.dentistName },
             description: { $0.serviceDescription },
             navigationTitle: "Dentist Schedule",
