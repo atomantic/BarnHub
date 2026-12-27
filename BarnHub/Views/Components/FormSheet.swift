@@ -9,6 +9,7 @@ struct FormSheet: View {
 
     var body: some View {
         @Bindable var router = router
+        let formID = form.id
         // Its own path, so screens opened from inside the form (the paywall from a
         // Pro lock) push here, in front of the user, instead of onto the tab
         // stack hidden behind the sheet (#46).
@@ -16,7 +17,7 @@ struct FormSheet: View {
             content
                 // Only the form at the root closes the whole sheet; screens pushed
                 // inside it (declared below) still just pop.
-                .environment(\.closeFormSheet, { router.presentedForm = nil })
+                .environment(\.closeFormSheet, { router.closeForm(id: formID) })
                 .withRouteDestinations()
                 .tint(.barnGreen)  // sheets don't inherit the root's tint
                 .toolbar {

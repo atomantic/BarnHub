@@ -625,4 +625,55 @@ final class FormSheetCloseTests: XCTestCase {
         try await Task.sleep(for: .seconds(0.8))
         XCTAssertTrue(usedFallback)
     }
+
+    func testCancelPendingClose_preventsLateDismissal() async throws {
+        let toast = ToastState()
+        var closes = 0
+        toast.closeAfterToast { closes += 1 }
+        toast.cancelPendingClose()
+        try await Task.sleep(for: .seconds(0.8))
+        XCTAssertEqual(closes, 0)
+    }
+
+    func testResumePendingClose_closesOnceWhenTheFormReturns() async throws {
+        let toast = ToastState()
+        var closes = 0
+        toast.closeAfterToast { closes += 1 }
+        toast.cancelPendingClose()
+        toast.resumePendingClose()
+        try await Task.sleep(for: .seconds(0.8))
+        toast.resumePendingClose()
+        try await Task.sleep(for: .seconds(0.8))
+        XCTAssertEqual(closes, 1)
+    }
+
+    func testCloseForm_fromAnEarlierSheetLeavesANewerFormOpen() {
+        let router = Router()
+        let first = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
+        let second = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
+        router.presentedForm = second
+        router.closeForm(id: first.id)
+        XCTAssertEqual(router.presentedForm?.id, second.id)
+        router.closeForm(id: second.id)
+        XCTAssertNil(router.presentedForm)
+    }
+
+    func testShow_givesEachToastANewPresentation() {
+        let toast = ToastState()
+        toast.show("First")
+        let first = toast.presentationID
+        toast.show("Second")
+        XCTAssertNotEqual(toast.presentationID, first)
+    }
+
+    func testAutoHide_cancelledTimerLeavesTheNewerToastUp() async {
+        let toast = ToastState()
+        toast.show("First")
+        let timer = Task { await toast.autoHide(after: .seconds(60)) }
+        timer.cancel()
+        await timer.value
+        XCTAssertTrue(toast.isPresented)
+        await toast.autoHide(after: .zero)
+        XCTAssertFalse(toast.isPresented)
+    }
 }
