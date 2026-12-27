@@ -20,6 +20,7 @@ struct LessonEditView: View {
     @State private var selectedHorseID: PersistentIdentifier?
     @State private var selectedClientID: PersistentIdentifier?
 
+    @State private var showDeleteConfirmation = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { lessonID == nil }
@@ -75,6 +76,15 @@ struct LessonEditView: View {
             if FeatureGate.canAccessClients(storeService.isPro) {
                 ClientPickerSection(selectedClientID: $selectedClientID)
             }
+
+            if !isNew && !wasDeletedElsewhere {
+                Section {
+                    Button("Delete Lesson", role: .destructive) {
+                        showDeleteConfirmation = true
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
         }
         .navigationTitle(navigationTitleKey)
         .inlineNavTitle()
@@ -91,6 +101,16 @@ struct LessonEditView: View {
             }
         }
         .task { loadExisting() }
+        .overlay {
+            ConfirmationDialog(
+                isPresented: $showDeleteConfirmation,
+                title: "Delete Lesson",
+                message: "Are you sure you want to delete this lesson?",
+                confirmTitle: "Delete",
+                confirmRole: .destructive,
+                onConfirm: deleteRecord
+            )
+        }
         .deletedRecordNotice(wasDeletedElsewhere)
         .toast(toast)
     }
@@ -108,6 +128,14 @@ struct LessonEditView: View {
         hasNextDate = lesson.nextDate != nil
         selectedHorseID = lesson.horse?.persistentModelID
         selectedClientID = lesson.client?.persistentModelID
+    }
+
+    private func deleteRecord() {
+        guard let lesson = existingLesson,
+              modelContext.prepareForEdit(reportingTo: toast) else { return }
+        modelContext.delete(lesson)
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        toast.showAndDismiss(appLocalized("Lesson deleted", comment: "Confirmation after deleting the record"), dismiss: dismiss)
     }
 
     private func save() {

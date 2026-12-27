@@ -15,6 +15,7 @@ struct FeedProductEditView: View {
     @State private var didLoad = false
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var showCamera = false
+    @State private var showDeleteConfirmation = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { productID == nil }
@@ -92,6 +93,14 @@ struct FeedProductEditView: View {
                     .frame(minHeight: 60)
             }
 
+            if !isNew && !wasDeletedElsewhere {
+                Section {
+                    Button("Delete Product", role: .destructive) {
+                        showDeleteConfirmation = true
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
         }
         #if os(macOS)
         .formStyle(.grouped)
@@ -106,6 +115,18 @@ struct FeedProductEditView: View {
             }
         }
         .inlineNavTitle()
+        .overlay {
+            if let product = existingProduct {
+                ConfirmationDialog(
+                    isPresented: $showDeleteConfirmation,
+                    title: "Delete Product",
+                    message: "Are you sure you want to delete \"\(product.name)\"? Feed plan entries using this product will lose their product reference.",
+                    confirmTitle: "Delete",
+                    confirmRole: .destructive,
+                    onConfirm: deleteRecord
+                )
+            }
+        }
         .deletedRecordNotice(wasDeletedElsewhere)
         .toast(toast)
         .task { loadExisting() }
@@ -142,6 +163,14 @@ struct FeedProductEditView: View {
         notes = product.notes
         defaultUnit = product.defaultUnit
         photo.load(product.photoData)
+    }
+
+    private func deleteRecord() {
+        guard let product = existingProduct,
+              modelContext.prepareForEdit(reportingTo: toast) else { return }
+        modelContext.delete(product)
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        toast.showAndDismiss(appLocalized("Product deleted", comment: "Confirmation after deleting the record"), dismiss: dismiss)
     }
 
     private func save() {

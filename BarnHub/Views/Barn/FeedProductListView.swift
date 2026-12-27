@@ -28,10 +28,21 @@ struct FeedProductListView: View {
                             productRow(product)
                         }
                         .foregroundStyle(.primary)  // not .tint(.primary): a hierarchical tint can loop endlessly on Mac Catalyst
+                        .contextMenu {
+                            Button {
+                                router.navigate(to: BarnRoute.feedProductEdit(product.persistentModelID))
+                            } label: {
+                                Label("Edit", systemImage: "pencil")
+                            }
+                            Button(role: .destructive) {
+                                confirmDeletion(of: product)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button("Delete", role: .destructive) {
-                                productToDelete = PendingDeletion(id: product.persistentModelID, name: product.name)
-                                showDeleteConfirmation = true
+                                confirmDeletion(of: product)
                             }
                         }
                     }
@@ -55,20 +66,24 @@ struct FeedProductListView: View {
                 confirmTitle: "Delete",
                 confirmRole: .destructive
             ) {
+                defer { productToDelete = nil }
                 guard let pending = productToDelete,
                       let product: FeedProduct = modelContext.existingModel(for: pending.id) else {
-                    productToDelete = nil
                     return
                 }
                 if modelContext.deleteWithLogging(product) {
-                    toast.show(appLocalized("Product deleted"))
+                    toast.show(appLocalized("Product deleted", comment: "Confirmation after deleting a feed product"))
                 } else {
                     toast.show(appLocalized("Failed to delete data"), isError: true)
                 }
-                productToDelete = nil
             }
         }
         .toast(toast)
+    }
+
+    private func confirmDeletion(of product: FeedProduct) {
+        productToDelete = PendingDeletion(id: product.persistentModelID, name: product.name)
+        showDeleteConfirmation = true
     }
 
     private func productRow(_ product: FeedProduct) -> some View {

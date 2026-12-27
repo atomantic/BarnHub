@@ -25,6 +25,7 @@
 
 ### Bug Fixes
 
+- Delete lessons, barn notes, feed products, and supplies from their edit forms. On Mac, right-click lessons, notes, or feed products to edit or delete them (#138).
 - White text on green buttons and the Home banner is easier to read in Dark Mode (#133).
 - One-off lessons appear on Home, the Schedule calendar, and the Lessons Upcoming list using their scheduled date, even when Next Date is unset (#135).
 - Supply categories appear in the sortable Supplies table and iPhone list, and supply search now matches category text (#139).

@@ -12,6 +12,7 @@ struct BarnNoteEditView: View {
     @State private var category: BarnNoteCategory = .general
     @State private var selectedHorseID: PersistentIdentifier?
 
+    @State private var showDeleteConfirmation = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { noteID == nil }
@@ -38,6 +39,15 @@ struct BarnNoteEditView: View {
             }
 
             HorsePickerSection(selectedHorseID: $selectedHorseID)
+
+            if !isNew && !wasDeletedElsewhere {
+                Section {
+                    Button("Delete Note", role: .destructive) {
+                        showDeleteConfirmation = true
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
         }
         .navigationTitle(navigationTitleKey)
         .inlineNavTitle()
@@ -55,6 +65,16 @@ struct BarnNoteEditView: View {
             }
         }
         .task { loadExisting() }
+        .overlay {
+            ConfirmationDialog(
+                isPresented: $showDeleteConfirmation,
+                title: "Delete Note",
+                message: "Are you sure you want to delete this note?",
+                confirmTitle: "Delete",
+                confirmRole: .destructive,
+                onConfirm: deleteRecord
+            )
+        }
         .deletedRecordNotice(wasDeletedElsewhere)
         .toast(toast)
     }
@@ -65,6 +85,14 @@ struct BarnNoteEditView: View {
         date = note.date
         category = note.category
         selectedHorseID = note.horse?.persistentModelID
+    }
+
+    private func deleteRecord() {
+        guard let note = existingNote,
+              modelContext.prepareForEdit(reportingTo: toast) else { return }
+        modelContext.delete(note)
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        toast.showAndDismiss(appLocalized("Note deleted", comment: "Confirmation after deleting the record"), dismiss: dismiss)
     }
 
     private func save() {
