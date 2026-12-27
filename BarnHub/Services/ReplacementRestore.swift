@@ -63,8 +63,10 @@ struct AllDataManifest: Codable {
             // Foundation may expand /var to /private/var while enumerating.
             // The enumerator's depth stays relative to the export directory.
             let path = url.pathComponents.suffix(items.level).joined(separator: "/")
-            let rows = try csvNames.contains(path) ? rows(in: url) : nil
-            let (bytes, digest) = try fingerprint(url)
+            let isCSV = csvNames.contains(path)
+            if !isCSV { try DocumentImport.checkSize(of: url) }
+            let rows = try isCSV ? rows(in: url) : nil
+            let (bytes, digest) = try fingerprint(url, limit: isCSV ? .max : Int64(DocumentImport.maxFileSize))
             files[path] = Entry(bytes: bytes, sha256: digest, rows: rows)
         }
         if let walkError { throw walkError }
@@ -93,7 +95,8 @@ struct AllDataManifest: Codable {
               manifest.version == 1, v1CSVNames.isSubset(of: manifest.files.keys),
               manifest.files.allSatisfy({ path, entry in
                   safePath(path) && entry.bytes >= 0 &&
-                  (csvNames.contains(path) ? (entry.rows ?? -1) >= 0 : entry.rows == nil && path.contains("/"))
+                  (csvNames.contains(path) ? (entry.rows ?? -1) >= 0 :
+                      entry.rows == nil && path.contains("/") && entry.bytes <= Int64(DocumentImport.maxFileSize))
               }) else { throw ReplacementRestore.Error.invalidBundle }
         return (manifest, data)
     }
@@ -213,7 +216,7 @@ struct AllDataManifest: Codable {
         return try FileCoordination.read(url) { resolved in
             let values = try resolved.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             guard values.isRegularFile == true, values.isSymbolicLink == false else { throw ReplacementRestore.Error.invalidBundle }
-            let handle = try FileHandle(forReadingFrom: resolved)
+            let handle = try RegularInputFile(url: resolved).handle
             defer { try? handle.close() }
             return try body(handle)
         }

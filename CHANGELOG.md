@@ -27,6 +27,7 @@
 
 ### Bug Fixes
 
+- CSV imports stop with an error when a row exceeds 4 MiB. All Data backups support attachments up to 25 MB. Restore rejects unsafe CSV paths, and replacement restore checks these limits before deleting records (#115).
 - Data transfers now share progress and results across windows. BarnHub prevents overlapping jobs and pauses editing while restoring or deleting barn data (#147).
 - The Week calendar shows all-day and midnight events above the hourly grid, and you can open them directly (#142).
 - Home Alerts now shows upcoming dentist visits and opens the Dentist Schedule when you select one (#140).
