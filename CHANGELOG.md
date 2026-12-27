@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Documentation
+
+- README now describes manual CI, local TestFlight deployment, supported Xcode targets, and the distinct test and screenshot simulator profiles (#145).
+
 ### Bug Fixes
 
 - One-off lessons appear on Home, the Schedule calendar, and the Lessons Upcoming list using their scheduled date, even when Next Date is unset (#135).
