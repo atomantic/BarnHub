@@ -3,7 +3,7 @@ import SwiftData
 
 struct ClientPickerSection: View {
     @Binding var selectedClientID: PersistentIdentifier?
-    var placeholder: String = "None"
+    var placeholder: LocalizedStringKey = "None"
 
     @Query(sort: \Client.lastName) private var clients: [Client]
 

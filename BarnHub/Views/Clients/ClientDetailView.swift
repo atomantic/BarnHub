@@ -67,7 +67,13 @@ struct ClientDetailView: View {
             if !client.phone.isEmpty {
                 contactRow("Phone", value: client.phone, link: .phone(client.phone))
             }
-            LabeledContent("Status") { Text(client.isActive ? "Active" : "Inactive") }
+            LabeledContent("Status") {
+                if client.isActive {
+                    Text("Active")
+                } else {
+                    Text("Inactive")
+                }
+            }
         }
     }
 

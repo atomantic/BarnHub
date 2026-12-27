@@ -3,7 +3,7 @@ import SwiftData
 
 struct HorsePickerSection: View {
     @Binding var selectedHorseID: PersistentIdentifier?
-    var placeholder: String = "None"
+    var placeholder: LocalizedStringKey = "None"
 
     @Query(sort: \Horse.name) private var horses: [Horse]
 
