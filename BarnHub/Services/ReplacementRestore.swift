@@ -60,7 +60,9 @@ struct AllDataManifest: Codable {
             guard values.isSymbolicLink == false else { throw ReplacementRestore.Error.invalidBundle }
             if values.isDirectory == true { continue }
             guard values.isRegularFile == true else { throw ReplacementRestore.Error.invalidBundle }
-            let path = url.pathComponents.dropFirst(root.pathComponents.count).joined(separator: "/")
+            // Foundation may expand /var to /private/var while enumerating.
+            // The enumerator's depth stays relative to the export directory.
+            let path = url.pathComponents.suffix(items.level).joined(separator: "/")
             let rows = try csvNames.contains(path) ? rows(in: url) : nil
             let (bytes, digest) = try fingerprint(url)
             files[path] = Entry(bytes: bytes, sha256: digest, rows: rows)

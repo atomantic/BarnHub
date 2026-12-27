@@ -952,6 +952,50 @@ final class AllDataRestoreTests: XCTestCase {
         return root
     }
 
+    func test_additiveAndReplacementRestore_preserveLastNameOnlyClientAndZeroAmountTransaction() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        let recordDate = date(2026, 3, 1)
+        let client = Client(firstName: "", lastName: "Meadow Stables")
+        let horse = Horse(name: "Juniper")
+        let transaction = Transaction(amount: 0, date: recordDate, memo: "Complimentary board", category: .boarding, type: .income)
+        let lesson = Lesson(date: recordDate, duration: 45)
+        let invoice = Invoice(startDate: recordDate, endDate: recordDate, totalAmount: 0, createdAt: recordDate,
+                              pdfData: Data("%PDF-1.4 invoice".utf8))
+        let contract = ClientDocument(title: "Contract", documentType: .pdf, fileData: Data("%PDF-1.4 contract".utf8))
+        contract.createdAt = recordDate
+        context.insert(client)
+        context.insert(horse)
+        context.insert(transaction)
+        context.insert(lesson)
+        context.insert(invoice)
+        context.insert(contract)
+        horse.clients = [client]
+        transaction.client = client
+        lesson.client = client
+        lesson.horse = horse
+        invoice.client = client
+        contract.client = client
+        try context.save()
+        let before = try snapshot()
+        let expected = try recordCount(before)
+        let folder = try await exportAllData()
+
+        try wipe()
+        let additive = try await restore(folder)
+        XCTAssertEqual(additive.imported, expected)
+        XCTAssertEqual(additive.skipped, 0)
+        XCTAssertEqual(try snapshot(), before)
+
+        context.insert(Horse(name: "Added after the export"))
+        try context.save()
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        let replacement = try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)
+        XCTAssertEqual(replacement.imported, expected)
+        XCTAssertEqual(replacement.skipped, 0)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     func test_replacementRejectsAnEmptyExportBeforeDeletion() async throws {
         let root = try makeRecoveryDirectory()
         try usePersistentStore(in: root)

@@ -82,7 +82,7 @@ struct VetRecordEditView: View {
             // reachable and sits next to Cancel when the form opens as a sheet.
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
-                    .disabled(vetName.trimmingCharacters(in: .whitespaces).isEmpty || resolvedHorseID == nil)
+                    .disabled(vetName.trimmingCharacters(in: .whitespaces).isEmpty || (isNew && resolvedHorseID == nil))
             }
         }
         .inlineNavTitle()
@@ -126,13 +126,13 @@ struct VetRecordEditView: View {
             toast.showAndDismiss(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true, dismiss: dismiss)
             return
         }
-        guard let horse else { return }
         let trimmedName = vetName.trimmingCharacters(in: .whitespaces)
         let record: VetRecord
         if let existing = existingRecord {
             record = existing
             BarnHubLogger.info("Updating vet record")
         } else {
+            guard isNew, let horse else { return }
             record = VetRecord()
             record.horse = horse
             modelContext.insert(record)

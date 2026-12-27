@@ -70,7 +70,7 @@ struct CareVisitEditView<Visit: CareVisit>: View {
             // reachable and sits next to Cancel when the form opens as a sheet.
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
-                    .disabled(providerName.trimmingCharacters(in: .whitespaces).isEmpty || resolvedHorseID == nil)
+                    .disabled(providerName.trimmingCharacters(in: .whitespaces).isEmpty || (isNew && resolvedHorseID == nil))
             }
         }
         .inlineNavTitle()
@@ -111,13 +111,13 @@ struct CareVisitEditView<Visit: CareVisit>: View {
             toast.showAndDismiss(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true, dismiss: dismiss)
             return
         }
-        guard let horse else { return }
         let trimmedName = providerName.trimmingCharacters(in: .whitespaces)
         let visit: Visit
         if let existing = existingVisit {
             visit = existing
             BarnHubLogger.info("Updating \(Visit.logName)")
         } else {
+            guard isNew, let horse else { return }
             visit = Visit.makeNew()
             visit.horse = horse
             modelContext.insert(visit)

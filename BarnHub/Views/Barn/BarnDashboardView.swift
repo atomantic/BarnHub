@@ -240,9 +240,9 @@ private struct ScheduleCalendar: View {
         switch event.type {
         case .reminder: router.navigate(to: BarnRoute.reminderEdit(id), tab: .schedule)
         case .lesson: router.navigate(to: BarnRoute.lessonEdit(id), tab: .schedule)
-        case .vet: router.navigate(to: BarnRoute.vetSchedule, tab: .schedule)
-        case .farrier: router.navigate(to: BarnRoute.farrierSchedule, tab: .schedule)
-        case .dentist: router.navigate(to: BarnRoute.dentistSchedule, tab: .schedule)
+        case .vet: router.navigate(to: HorseRoute.editVetRecord(id), tab: .schedule)
+        case .farrier: router.navigate(to: HorseRoute.editFarrierVisit(id), tab: .schedule)
+        case .dentist: router.navigate(to: HorseRoute.editDentistVisit(id), tab: .schedule)
         }
     }
 

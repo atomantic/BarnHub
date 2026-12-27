@@ -139,6 +139,17 @@ final class DataImportServiceTests: XCTestCase {
         XCTAssertEqual(clients.first?.email, "jane@example.com")
     }
 
+    func test_importClients_acceptsLastNameOnlyAndSkipsBlankNames() throws {
+        let csv = "First Name,Last Name,Email\n,Meadow Stables,\n , ,blank@example.com\n"
+        let result = DataImportService.importClients(from: csv, context: context)
+
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(result.skipped, 1)
+        let client = try XCTUnwrap(context.fetch(FetchDescriptor<Client>()).first)
+        XCTAssertEqual(client.firstName, "")
+        XCTAssertEqual(client.lastName, "Meadow Stables")
+    }
+
     // MARK: - importTransactions
 
     func test_importTransactions_emptyString_returnsEmptyFileError() throws {

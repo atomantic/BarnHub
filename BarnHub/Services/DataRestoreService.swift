@@ -840,7 +840,7 @@ enum DataRestoreService {
             }
             try each(.transactions, progress: progress) { row in
                 let fields: DataImportService.TransactionFields
-                switch DataImportService.parseTransaction(row, dates: dates, numbers: numbers) {
+                switch DataImportService.parseTransaction(row, dates: dates, numbers: numbers, allowZeroAmount: true) {
                 case .success(let parsed): fields = parsed
                 case .failure(let reason): return .skipped(reason)
                 }

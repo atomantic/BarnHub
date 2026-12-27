@@ -5,6 +5,7 @@ struct VetScheduleView: View {
         ScheduleListView<VetRecord>(
             kind: .vet,
             descriptor: DashboardQueries.vetScheduled,
+            editRoute: HorseRoute.editVetRecord,
             providerName: { $0.vetName },
             description: { $0.descriptionText },
             navigationTitle: "Vet Schedule",
