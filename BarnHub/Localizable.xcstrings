@@ -33332,6 +33332,162 @@
         }
       }
     },
+    "Discard Pending Backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausstehendes Backup verwerfen"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar la copia de seguridad pendiente"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar la copia de seguridad pendiente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la sauvegarde en attente"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina il backup in sospeso"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Openstaande reservekopie verwijderen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar backup pendente"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radera den väntande säkerhetskopian"
+          }
+        }
+      }
+    },
+    "Discard Pending Backup?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausstehendes Backup verwerfen?"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Descartar la copia de seguridad pendiente?"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Descartar la copia de seguridad pendiente?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la sauvegarde en attente ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminare il backup in sospeso?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Openstaande reservekopie verwijderen?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar backup pendente?"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radera den väntande säkerhetskopian?"
+          }
+        }
+      }
+    },
+    "This permanently deletes the local backup copy saved on this device and returns you to BarnHub without finishing the replacement. Data already deleted will stay deleted, and your store may be empty or incomplete." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dadurch wird die lokale Backup-Kopie auf diesem Gerät dauerhaft gelöscht. Du kehrst zu BarnHub zurück, ohne den Austausch abzuschließen. Bereits gelöschte Daten bleiben gelöscht. Dein Datenbestand kann leer oder unvollständig sein."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto elimina permanentemente la copia de seguridad local guardada en este dispositivo y te devuelve a BarnHub sin completar el reemplazo. Los datos que ya se hayan eliminado seguirán borrados. Es posible que tu base de datos quede vacía o incompleta."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto elimina de forma permanente la copia de seguridad local guardada en este dispositivo y te regresa a BarnHub sin completar el reemplazo. Los datos que ya se hayan eliminado seguirán borrados. Tu base de datos podría quedar vacía o incompleta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La copie locale de la sauvegarde enregistrée sur cet appareil sera définitivement supprimée. Tu reviendras dans BarnHub sans terminer le remplacement. Les données déjà supprimées resteront effacées. Ta base de données peut être vide ou incomplète."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La copia locale del backup salvata su questo dispositivo verrà eliminata definitivamente. Tornerai a BarnHub senza completare la sostituzione. I dati già eliminati resteranno cancellati. Il tuo archivio potrebbe essere vuoto o incompleto."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiermee verwijder je definitief de lokale reservekopie op dit apparaat en keer je terug naar BarnHub zonder de vervanging af te ronden. Gegevens die al zijn verwijderd, blijven verwijderd. Je gegevensbestand kan leeg of onvolledig zijn."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isso exclui permanentemente a cópia local do backup salva neste dispositivo e leva você de volta ao BarnHub sem concluir a substituição. Os dados já excluídos continuarão apagados. Seu banco de dados pode ficar vazio ou incompleto."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detta raderar permanent den lokala säkerhetskopian som sparats på den här enheten och tar dig tillbaka till BarnHub utan att slutföra ersättningen. Data som redan har raderats förblir raderade. Ditt datalager kan vara tomt eller ofullständigt."
+          }
+        }
+      }
+    },
     "Resume Replacement" : {
       "localizations" : {
         "de" : {

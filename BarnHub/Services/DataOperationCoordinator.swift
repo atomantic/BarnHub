@@ -24,6 +24,7 @@ final class DataOperationCoordinator {
     private(set) var active: Operation?
     private var generation: UUID?
     private(set) var hasPendingReplacement: Bool
+    private(set) var needsDiscardCleanup: Bool
     private(set) var bulkResult: BulkResult?
     private(set) var importResult: DataImportService.ImportResult?
     private(set) var exportFile: SharedFile?
@@ -38,7 +39,7 @@ final class DataOperationCoordinator {
 
     /// Both scenes show the same progress and completion until a bulk change is acknowledged.
     var blocksEditing: Bool {
-        active == .restore || active == .delete || active == .replacement || hasPendingReplacement || bulkResult != nil
+        active == .restore || active == .delete || active == .replacement || hasPendingReplacement || needsDiscardCleanup || bulkResult != nil
     }
 
     func dismissExport() {
@@ -63,11 +64,12 @@ final class DataOperationCoordinator {
     init(recovery: ReplacementRestore) {
         self.recovery = recovery
         hasPendingReplacement = recovery.hasPending
+        needsDiscardCleanup = recovery.needsDiscardCleanup
     }
 
     func startReplacement(from folder: URL? = nil, keepDocuments: Bool = false, context: ModelContext,
                           notifications: NotificationService? = nil) {
-        let canResume = folder == nil && hasPendingReplacement && active == nil
+        let canResume = folder == nil && hasPendingReplacement && !needsDiscardCleanup && active == nil
         guard canResume || (folder != nil && canStart) else { return }
         bulkResult = nil
         let container = context.container
@@ -93,6 +95,7 @@ final class DataOperationCoordinator {
                                                   progress: progress, step: step)
         } onSuccess: { result in
             self.hasPendingReplacement = false
+            self.needsDiscardCleanup = false
             self.bulkResult = .restored(result)
             self.purgeTemporaryData()
             (notifications ?? self.suspendedForReplacement)?.cancelAllNotifications()
@@ -100,6 +103,7 @@ final class DataOperationCoordinator {
             self.resumeReplacementNotifications()
         } onFailure: { error in
             self.hasPendingReplacement = recovery.hasPending
+            self.needsDiscardCleanup = recovery.needsDiscardCleanup
             let details = error as NSError
             BarnHubLogger.error("Replacement restore failed domain=\(details.domain) code=\(details.code)")
             if (error as? CocoaError)?.code == .fileWriteOutOfSpace {
@@ -107,7 +111,32 @@ final class DataOperationCoordinator {
             } else {
                 self.bulkResult = .replacementFailure(error.localizedDescription)
             }
-            if !self.hasPendingReplacement { self.resumeReplacementNotifications() }
+            if !self.hasPendingReplacement && !self.needsDiscardCleanup { self.resumeReplacementNotifications() }
+        }
+    }
+
+    @discardableResult
+    func discardPendingReplacement(context: ModelContext,
+                                   notifications: NotificationService? = nil) -> Task<Void, Never>? {
+        guard active == nil, hasPendingReplacement || needsDiscardCleanup else { return nil }
+        bulkResult = nil
+        let recovery = self.recovery
+        return run(.replacement, title: appLocalized("Deleting…", comment: "Delete All Data progress title"), isCancellable: false) { _, _ in
+            try recovery.discardPending()
+        } onSuccess: { _ in
+            self.hasPendingReplacement = false
+            self.needsDiscardCleanup = false
+            self.purgeTemporaryData()
+            (notifications ?? self.suspendedForReplacement)?.cancelAllNotifications()
+            self.dismissBulkResult()
+            NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: context)
+            self.resumeReplacementNotifications()
+        } onFailure: { error in
+            self.hasPendingReplacement = recovery.hasPending
+            self.needsDiscardCleanup = recovery.needsDiscardCleanup
+            BarnHubLogger.error("Discard pending replacement failed \(BarnHubLogger.errorSummary(error))")
+            self.bulkResult = .replacementFailure(error.localizedDescription)
+            if !self.hasPendingReplacement && !self.needsDiscardCleanup { self.resumeReplacementNotifications() }
         }
     }
 
@@ -137,7 +166,7 @@ final class DataOperationCoordinator {
         onSuccess: @escaping (T) -> Void,
         onFailure: @escaping (Error) -> Void
     ) -> Task<Void, Never>? {
-        guard active == nil, canStart || (operation == .replacement && hasPendingReplacement) else { return nil }
+        guard active == nil, canStart || (operation == .replacement && (hasPendingReplacement || needsDiscardCleanup)) else { return nil }
         active = operation
         let generation = UUID()
         self.generation = generation

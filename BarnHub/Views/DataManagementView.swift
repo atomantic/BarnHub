@@ -529,21 +529,36 @@ struct DataOperationStatusView: View {
     @Environment(\.modelContext) private var context
     @Environment(DataOperationCoordinator.self) private var jobs
     @Environment(NotificationService.self) private var notificationService
+    @State private var confirmingDiscard = false
 
     var body: some View {
         VStack(spacing: 16) {
             if jobs.active != nil {
                 DataOperationProgress()
-            } else if jobs.hasPendingReplacement {
+            } else if jobs.hasPendingReplacement || jobs.needsDiscardCleanup {
                 Text("Replacement Interrupted").font(.headline)
-                Text("Resume the replacement using the backup saved on this device.")
+                if jobs.hasPendingReplacement {
+                    Text("Resume the replacement using the backup saved on this device.")
+                }
                 if case .replacementFailure(let failure) = jobs.bulkResult {
                     Text(failure).foregroundStyle(.secondary)
                 }
-                Button("Resume Replacement") {
-                    jobs.startReplacement(context: context, notifications: notificationService)
+                if jobs.hasPendingReplacement {
+                    Button("Resume Replacement") {
+                        jobs.startReplacement(context: context, notifications: notificationService)
+                    }
+                        .buttonStyle(.borderedProminent)
                 }
-                    .buttonStyle(.borderedProminent)
+                Button("Discard Pending Backup", role: .destructive) { confirmingDiscard = true }
+                    .buttonStyle(.bordered)
+                    .confirmationDialog("Discard Pending Backup?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                        Button("Discard Pending Backup", role: .destructive) {
+                            jobs.discardPendingReplacement(context: context, notifications: notificationService)
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("This permanently deletes the local backup copy saved on this device and returns you to BarnHub without finishing the replacement. Data already deleted will stay deleted, and your store may be empty or incomplete.")
+                    }
             } else if let result = jobs.bulkResult {
                 switch result {
                 case .restored(let result):

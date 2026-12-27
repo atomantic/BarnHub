@@ -95,6 +95,8 @@ Before replacing anything, BarnHub verifies a private copy of the selected backu
 
 BarnHub keeps one pending copy in local Application Support, excluded from iCloud Backup and outside the synced barn database. Failed attempts retain the copy for retry. Successful attempts remove it, and the next launch removes any staging files left by an interruption before replacement started or during cleanup.
 
+To leave recovery without finishing the replacement, select **Discard Pending Backup** and confirm. BarnHub deletes the local recovery copy and opens with the data currently in the store. If file removal is interrupted, select **Discard Pending Backup** again to finish it. Any deletions or imports that already finished remain in effect. The original export folder is still available if you kept it.
+
 #### CloudKit acceptance check
 
 Prepare the dedicated signing and test devices using the [CloudKit convergence checklist](docs/cloudkit-release-checklist.md).
