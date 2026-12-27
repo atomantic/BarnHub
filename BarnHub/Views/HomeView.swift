@@ -48,6 +48,7 @@ private struct HomeDashboard: View {
     @Environment(StoreService.self) private var storeService
     @Environment(NotificationService.self) private var notificationService
     @Environment(SyncMonitor.self) private var syncMonitor
+    @Environment(NewestCareRecordsStore.self) private var careRecords
     @Environment(\.modelContext) private var modelContext
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -68,12 +69,10 @@ private struct HomeDashboard: View {
     @Query private var dentistVisits: [DentistVisit]
     @Query private var lowStockSupplies: [SupplyItem]
 
-    /// Bumped on every save (any context) and CloudKit import, so the counts, the
-    /// all-time balance and the newest care records, which aren't backed by a
-    /// `@Query`, refresh too.
+    /// Bumped on every save (any context) and CloudKit import, so the counts and
+    /// the all-time balance, which aren't backed by a `@Query`, refresh too.
     @State private var dataVersion = 0
     @State private var allTimeBalance = AllTimeBalanceCache()
-    @State private var newestCare = NewestCareRecordsCache()
 
     init(window: HomeSummary.Window) {
         _monthTransactions = Query(DashboardQueries.transactions(in: window.month))
@@ -131,7 +130,7 @@ private struct HomeDashboard: View {
             farrierVisits: farrierVisits,
             dentistVisits: dentistVisits,
             lowStock: lowStockSupplies,
-            newest: newestCare.value(version: version, context: modelContext)
+            newest: careRecords.newest
         ))
         let horseCount = (try? modelContext.fetchCount(FetchDescriptor<Horse>(predicate: #Predicate { $0.isActive }))) ?? 0
         let clientCount = (try? modelContext.fetchCount(FetchDescriptor<Client>(predicate: #Predicate { $0.isActive }))) ?? 0
