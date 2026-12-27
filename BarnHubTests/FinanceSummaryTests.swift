@@ -84,6 +84,27 @@ final class FinanceSummaryTests: XCTestCase {
         XCTAssertEqual(summary.monthlyTotals.map(\.expenses), [40, 60])
     }
 
+    func testMonthlyTotalIdIsTheMonthSoRebuildsKeepIdentity() {
+        let cal = auckland
+        let transactions = [
+            Transaction(amount: 10, date: date(cal, 2026, 4, 3), category: .feed, type: .expense),
+            Transaction(amount: 20, date: date(cal, 2026, 4, 9), category: .feed, type: .expense),
+        ]
+        let first = FinanceSummary(transactions: transactions, calendar: cal).monthlyTotals
+        let second = FinanceSummary(transactions: transactions, calendar: cal).monthlyTotals
+        XCTAssertEqual(first.map(\.id), [date(cal, 2026, 4, 1)])
+        XCTAssertEqual(first.map(\.id), second.map(\.id))
+    }
+
+    func testDescriptorFetchesOnlyTheColumnsSummaryReads() {
+        let cal = auckland
+        let now = date(cal, 2026, 6, 15)
+        for period in ReportPeriod.allCases {
+            let descriptor = FinanceSummary.descriptor(for: period, now: now, calendar: cal)
+            XCTAssertEqual(descriptor.propertiesToFetch.count, 4, "\(period)")
+        }
+    }
+
     func testPeriodLabelsAreLocalized() {
         for period in ReportPeriod.allCases {
             XCTAssertFalse(period.label.isEmpty)

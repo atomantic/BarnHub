@@ -4,6 +4,7 @@ import SwiftData
 struct ContentView: View {
     @Environment(Router.self) private var router
     @Environment(SyncMonitor.self) private var syncMonitor
+    @Environment(NewestCareRecordsStore.self) private var careRecords
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -15,12 +16,9 @@ struct ContentView: View {
     @Environment(\.openSettings) private var openSettings  // screenshot routes only
     #endif
     @AppStorage("net.shadowpuppet.BarnBook.hasCompletedFirstLaunch") private var hasCompletedFirstLaunch = false
-    @State private var showFirstLaunchSheet = false
-    /// The CloudKit store failed to open and the app is running on a throwaway
-    /// in-memory store: nothing entered now survives a relaunch, so say so (#30).
-    @State private var showStorageFailure = StorageMode.current == .inMemoryFallback
-    @State private var storageRetryRequested = false
-    @State private var showStorageBugReport = false
+    /// Whether the showing tab is wide enough for a list beside its detail. A
+    /// Bool, not the width, so resizing doesn't redraw on every point (#32).
+    @State private var detailFitsSplit = false
 
     @Environment(\.scenePhase) private var scenePhase
     private let notificationDelegate = NotificationDelegate.shared
@@ -45,8 +43,8 @@ struct ContentView: View {
             #endif
         }
         .task {
-            if !hasCompletedFirstLaunch && StorageMode.current != .inMemoryFallback {
-                showFirstLaunchSheet = true
+            if !hasCompletedFirstLaunch {
+                router.blockingSheet = .firstLaunch
             }
             // Neither sample data nor an empty fallback after a store failure
             // should replace the persistent store's pending notifications.
@@ -65,49 +63,27 @@ struct ContentView: View {
                 notificationService.requestSync()
             }
         }
+        // Initially too: the first read, and imports missed while no window was open.
+        .onChange(of: syncMonitor.importVersion, initial: true) { careRecords.invalidate() }
         .onChange(of: notificationDelegate.pendingDeepLink) { routeNotificationTap() }
         .onOpenURL { url in
             handleIncomingURL(url)
         }
-        .sheet(item: $router.presentedForm) { form in
-            FormSheet(form: form).withAppEnvironment(appEnvironment)
+        .sheet(item: $router.rootSheet) { sheet in
+            Group {
+                switch sheet {
+                case .blocking(.firstLaunch): FirstLaunchSheet()
+                case .form(let form): FormSheet(form: form)
+                }
+            }
+            .withAppEnvironment(appEnvironment)
         }
         .onAppear { updateFormPresentation() }
+        .onChange(of: showsSplit, initial: true) { _, split in
+            router.showsSplit = split
+        }
         #if os(iOS)
         .onChange(of: sizeClass) { updateFormPresentation() }
-        #endif
-        .sheet(isPresented: $showFirstLaunchSheet) {
-            FirstLaunchSheet().withAppEnvironment(appEnvironment)
-        }
-        .alert("Your Data Can't Be Saved", isPresented: $showStorageFailure) {
-            Button("Retry") { retryStorage() }
-            Button("Report a Bug") { showStorageBugReport = true }
-        } message: {
-            if storageRetryRequested {
-                Text("To retry, quit BarnHub completely and open it again. On iPhone or iPad, swipe BarnHub away in the app switcher, then reopen it. If this keeps happening, report a bug.")
-            } else {
-                Text("BarnHub couldn't open its data store, so nothing you add or change now will be saved. It will be gone when the app closes.")
-            }
-        }
-        .onChange(of: showStorageFailure) { _, isShown in
-            // Blocking: the alert comes back until the app is relaunched, except
-            // while the bug report is open.
-            if !isShown && !showStorageBugReport {
-                DispatchQueue.main.async { showStorageFailure = true }
-            }
-        }
-        .sheet(isPresented: $showStorageBugReport, onDismiss: { showStorageFailure = true }) {
-            BugReportView().withAppEnvironment(appEnvironment)
-        }
-    }
-
-    /// A new store can only be opened by relaunching: quit on the Mac, and explain
-    /// how to relaunch where an app can't quit itself.
-    private func retryStorage() {
-        #if os(macOS)
-        NSApplication.shared.terminate(nil)
-        #else
-        storageRetryRequested = true
         #endif
     }
 
@@ -118,8 +94,17 @@ struct ContentView: View {
             storeService: storeService,
             appearanceManager: appearanceManager,
             notificationService: notificationService,
-            syncMonitor: syncMonitor
+            syncMonitor: syncMonitor,
+            careRecords: careRecords
         )
+    }
+
+    /// List beside detail when there's room; a pushed detail otherwise.
+    private var showsSplit: Bool {
+        #if os(iOS)
+        guard sizeClass == .regular else { return false }
+        #endif
+        return detailFitsSplit
     }
 
     /// Forms open as sheets on the Mac and in iPad-sized windows, and push on iPhone.
@@ -297,48 +282,103 @@ struct ContentView: View {
     @ViewBuilder
     private func tabStack(for tab: Router.AppTab) -> some View {
         @Bindable var router = router
-        switch tab {
-        case .home:
-            NavigationStack(path: $router.homePath) {
-                HomeView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router, onBrandHeader: true)
-                    #endif
-            }
-        case .horses:
-            NavigationStack(path: $router.horsesPath) {
-                HorseListView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
-            }
-        case .clients:
-            NavigationStack(path: $router.clientsPath) {
-                ClientListView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
-            }
-        case .schedule:
-            NavigationStack(path: $router.schedulePath) {
-                BarnDashboardView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
-            }
-        case .accounting:
-            NavigationStack(path: $router.accountingPath) {
-                AccountingDashboardView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
+        // Measured on every tab, not by the Horses and Clients lists, which
+        // are unmounted or off screen while another tab is showing.
+        Group {
+            switch tab {
+            case .home:
+                NavigationStack(path: $router.homePath) {
+                    HomeView()
+                        .withRouteDestinations()
+                        #if os(iOS)
+                        .withNavControls(router: router, onBrandHeader: true)
+                        #endif
+                }
+            case .horses:
+                NavigationStack(path: $router.horsesPath) {
+                    HorseListView()
+                        .withRouteDestinations()
+                        #if os(iOS)
+                        .withNavControls(router: router)
+                        #endif
+                }
+            case .clients:
+                NavigationStack(path: $router.clientsPath) {
+                    ClientListView()
+                        .withRouteDestinations()
+                        #if os(iOS)
+                        .withNavControls(router: router)
+                        #endif
+                }
+            case .schedule:
+                NavigationStack(path: $router.schedulePath) {
+                    BarnDashboardView()
+                        .withRouteDestinations()
+                        #if os(iOS)
+                        .withNavControls(router: router)
+                        #endif
+                }
+            case .accounting:
+                NavigationStack(path: $router.accountingPath) {
+                    AccountingDashboardView()
+                        .withRouteDestinations()
+                        #if os(iOS)
+                        .withNavControls(router: router)
+                        #endif
+                }
             }
         }
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width >= ListDetailSplit<EmptyView, EmptyView>.minimumWidth
+        } action: { detailFitsSplit = $0 }
+    }
+}
+
+/// Shown instead of `ContentView` when the persistent store failed to open and
+/// the app is running on a throwaway in-memory store: nothing entered now would
+/// survive a relaunch, so there's no way past this screen (#30, #166).
+struct StorageFailureView: View {
+    @State private var retryRequested = false
+    @State private var showBugReport = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text("Your Data Can't Be Saved")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                if retryRequested {
+                    Text("To retry, quit BarnHub completely and open it again. On iPhone or iPad, swipe BarnHub away in the app switcher, then reopen it. If this keeps happening, report a bug.")
+                } else {
+                    Text("BarnHub couldn't open its data store, so nothing you add or change now will be saved. It will be gone when the app closes.")
+                }
+                Button("Retry") { retry() }
+                    .buttonStyle(.borderedProminent)
+                Button("Report a Bug") { showBugReport = true }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 420)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+        // Centered when it fits, scrollable with large text.
+        .defaultScrollAnchor(.center)
+        .tint(.barnGreen)
+        .sheet(isPresented: $showBugReport) { BugReportView() }
+    }
+
+    /// A new store can only be opened by relaunching: quit on the Mac, and explain
+    /// how to relaunch where an app can't quit itself.
+    private func retry() {
+        #if os(macOS)
+        NSApplication.shared.terminate(nil)
+        #else
+        retryRequested = true
+        #endif
     }
 }
 

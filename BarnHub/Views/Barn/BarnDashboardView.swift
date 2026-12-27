@@ -80,29 +80,40 @@ struct ScheduleEvent: Identifiable {
     let durationMinutes: Int
 }
 
+// MARK: - Calendar Selection
+
+/// The calendar's selected day, and the fetch window that follows it. `window`
+/// is only written when the selection leaves its month, so a view that reads it
+/// alone isn't invalidated by taps within the month (#185).
+@Observable
+final class ScheduleCalendarSelection {
+    var selectedDate: Date {
+        didSet {
+            let next = ScheduleEventIndex.window(around: selectedDate)
+            if next != window { window = next }
+        }
+    }
+    private(set) var window: DateInterval
+
+    init(selectedDate: Date = .now) {
+        self.selectedDate = selectedDate
+        window = ScheduleEventIndex.window(around: selectedDate)
+    }
+}
+
 // MARK: - Dashboard View
 
 struct BarnDashboardView: View {
-    @Environment(\.modelContext) private var modelContext
     @Environment(Router.self) private var router
-    @Environment(\.locale) private var locale
-
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
-    // Remembered across launches (and settable via launch argument for screenshots).
-    @AppStorage("net.shadowpuppet.BarnBook.schedule.viewMode") private var viewMode: CalendarViewMode = .week
-    @State private var selectedDate: Date = .now
+    // Held here, but only `window` is read: the selected day and view mode are
+    // observed by `ScheduleCalendar`, below the event query.
+    @State private var selection = ScheduleCalendarSelection()
 
     var body: some View {
-        // Events are fetched for the visible month (plus a week either side) and
-        // built once per render, not from every record in the store (#32).
-        ScheduleEventsQuery(window: ScheduleEventIndex.window(around: selectedDate)) { index in
-            #if os(macOS)
-            macOSCalendar(index)
-            #else
-            iOSCalendar(index)
-            #endif
+        // Events are fetched for the visible month (plus a week either side), not
+        // from every record in the store (#32).
+        ScheduleEventsQuery(window: selection.window) { index in
+            ScheduleCalendar(index: index, selection: selection)
         }
         .navigationTitle("Schedule")
         #if !os(macOS)
@@ -111,6 +122,90 @@ struct BarnDashboardView: View {
             ToolbarItem(placement: .trailingBar) { categoriesMenu }
         }
         .prioritizedToolbarItem(.high, placement: .trailingBar) { addEventMenu }
+        #endif
+    }
+
+    #if os(iOS)
+
+    private var categoriesMenu: some View {
+        Menu {
+            Button { router.navigate(to: BarnRoute.reminders, tab: .schedule) } label: {
+                Label("Reminders", systemImage: "bell.fill")
+            }
+            Button { router.navigate(to: BarnRoute.vetSchedule, tab: .schedule) } label: {
+                Label("Vet Schedule", systemImage: "cross.case.fill")
+            }
+            Button { router.navigate(to: BarnRoute.farrierSchedule, tab: .schedule) } label: {
+                Label("Farrier Schedule", systemImage: "hammer.fill")
+            }
+            Button { router.navigate(to: BarnRoute.dentistSchedule, tab: .schedule) } label: {
+                Label("Dentist Schedule", systemImage: "mouth.fill")
+            }
+            Button { router.navigate(to: BarnRoute.barnNotes, tab: .schedule) } label: {
+                Label("Barn Notes", systemImage: "note.text")
+            }
+            Button { router.navigate(to: BarnRoute.lessons, tab: .schedule) } label: {
+                Label("Lessons", systemImage: "book.fill")
+            }
+            Button { router.navigate(to: BarnRoute.feedProducts, tab: .schedule) } label: {
+                Label("Feed Products", systemImage: "leaf.fill")
+            }
+        } label: {
+            Label("Browse", systemImage: "line.3.horizontal")
+        }
+    }
+
+    private var addEventMenu: some View {
+        Menu {
+            Button { router.navigate(to: BarnRoute.reminderEdit(nil), tab: .schedule) } label: {
+                Label("Reminder", systemImage: "bell.fill")
+            }
+            Button { router.navigate(to: BarnRoute.addVetRecord, tab: .schedule) } label: {
+                Label("Vet Appointment", systemImage: "cross.case.fill")
+            }
+            Button { router.navigate(to: BarnRoute.addFarrierVisit, tab: .schedule) } label: {
+                Label("Farrier Visit", systemImage: "hammer.fill")
+            }
+            Button { router.navigate(to: BarnRoute.addDentistVisit, tab: .schedule) } label: {
+                Label("Dentist Visit", systemImage: "mouth.fill")
+            }
+            Button { router.navigate(to: BarnRoute.lessonEdit(nil), tab: .schedule) } label: {
+                Label("Lesson", systemImage: "book.fill")
+            }
+        } label: {
+            Label("Add Event", systemImage: "plus")
+        }
+    }
+
+    #endif
+}
+
+// MARK: - Calendar
+
+/// The Day, Week and Month calendar over an already built event index.
+private struct ScheduleCalendar: View {
+    let index: ScheduleEventIndex
+    let selection: ScheduleCalendarSelection
+
+    @Environment(Router.self) private var router
+    @Environment(\.locale) private var locale
+
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+    // Remembered across launches (and settable via launch argument for screenshots).
+    @AppStorage("net.shadowpuppet.BarnBook.schedule.viewMode") private var viewMode: CalendarViewMode = .week
+
+    private var selectedDate: Date {
+        get { selection.selectedDate }
+        nonmutating set { selection.selectedDate = newValue }
+    }
+
+    var body: some View {
+        #if os(macOS)
+        macOSCalendar
+        #else
+        iOSCalendar
         #endif
     }
 
@@ -188,7 +283,7 @@ struct BarnDashboardView: View {
     }
 
     @ViewBuilder
-    private func iOSCalendar(_ index: ScheduleEventIndex) -> some View {
+    private var iOSCalendar: some View {
         if showsDayPanel, #available(iOS 27.1, *) {
             // ArrangementView places the split on the hinge (and accounts for the
             // vertical tab bar), which a plain HStack of equal halves can't do.
@@ -196,20 +291,20 @@ struct BarnDashboardView: View {
             // panel when tall (inner display in portrait). Limiting it to the
             // horizontal axis hid the day panel in portrait (#19).
             ArrangementView {
-                calendarColumn(index)
+                calendarColumn
             } secondary: {
-                dayDetailPanel(index)
+                dayDetailPanel
             }
             .arrangementViewStyle(.split)
             .background(Color.barnOffWhite)
         } else {
             HStack(spacing: 0) {
-                calendarColumn(index)
+                calendarColumn
                     .frame(maxWidth: .infinity)
 
                 if showsDayPanel {
                     Divider()
-                    dayDetailPanel(index)
+                    dayDetailPanel
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -217,11 +312,11 @@ struct BarnDashboardView: View {
         }
     }
 
-    private func calendarColumn(_ index: ScheduleEventIndex) -> some View {
+    private var calendarColumn: some View {
         VStack(spacing: 0) {
             calendarControlBar
             Divider()
-            calendarContent(index)
+            calendarContent
                 .frame(maxHeight: .infinity)
         }
     }
@@ -267,7 +362,7 @@ struct BarnDashboardView: View {
     }
 
     @ViewBuilder
-    private func calendarContent(_ index: ScheduleEventIndex) -> some View {
+    private var calendarContent: some View {
         switch viewMode {
         case .month:
             CalendarMonthView(
@@ -298,67 +393,17 @@ struct BarnDashboardView: View {
         }
     }
 
-    private var categoriesMenu: some View {
-        Menu {
-            Button { router.navigate(to: BarnRoute.reminders, tab: .schedule) } label: {
-                Label("Reminders", systemImage: "bell.fill")
-            }
-            Button { router.navigate(to: BarnRoute.vetSchedule, tab: .schedule) } label: {
-                Label("Vet Schedule", systemImage: "cross.case.fill")
-            }
-            Button { router.navigate(to: BarnRoute.farrierSchedule, tab: .schedule) } label: {
-                Label("Farrier Schedule", systemImage: "hammer.fill")
-            }
-            Button { router.navigate(to: BarnRoute.dentistSchedule, tab: .schedule) } label: {
-                Label("Dentist Schedule", systemImage: "mouth.fill")
-            }
-            Button { router.navigate(to: BarnRoute.barnNotes, tab: .schedule) } label: {
-                Label("Barn Notes", systemImage: "note.text")
-            }
-            Button { router.navigate(to: BarnRoute.lessons, tab: .schedule) } label: {
-                Label("Lessons", systemImage: "book.fill")
-            }
-            Button { router.navigate(to: BarnRoute.feedProducts, tab: .schedule) } label: {
-                Label("Feed Products", systemImage: "leaf.fill")
-            }
-        } label: {
-            Label("Browse", systemImage: "line.3.horizontal")
-        }
-    }
-
-    private var addEventMenu: some View {
-        Menu {
-            Button { router.navigate(to: BarnRoute.reminderEdit(nil), tab: .schedule) } label: {
-                Label("Reminder", systemImage: "bell.fill")
-            }
-            Button { router.navigate(to: BarnRoute.addVetRecord, tab: .schedule) } label: {
-                Label("Vet Appointment", systemImage: "cross.case.fill")
-            }
-            Button { router.navigate(to: BarnRoute.addFarrierVisit, tab: .schedule) } label: {
-                Label("Farrier Visit", systemImage: "hammer.fill")
-            }
-            Button { router.navigate(to: BarnRoute.addDentistVisit, tab: .schedule) } label: {
-                Label("Dentist Visit", systemImage: "mouth.fill")
-            }
-            Button { router.navigate(to: BarnRoute.lessonEdit(nil), tab: .schedule) } label: {
-                Label("Lesson", systemImage: "book.fill")
-            }
-        } label: {
-            Label("Add Event", systemImage: "plus")
-        }
-    }
-
     #endif
 
     // MARK: - macOS Calendar
 
     #if os(macOS)
 
-    private func macOSCalendar(_ index: ScheduleEventIndex) -> some View {
+    private var macOSCalendar: some View {
         VStack(spacing: 0) {
             macOSCalendarHeader
             Divider()
-            macOSCalendarContent(index)
+            macOSCalendarContent
         }
         .background(Color.barnOffWhite)
     }
@@ -412,7 +457,7 @@ struct BarnDashboardView: View {
     }
 
     @ViewBuilder
-    private func macOSCalendarContent(_ index: ScheduleEventIndex) -> some View {
+    private var macOSCalendarContent: some View {
         HStack(spacing: 0) {
             Group {
                 switch viewMode {
@@ -445,7 +490,7 @@ struct BarnDashboardView: View {
 
             Divider()
 
-            dayDetailPanel(index)
+            dayDetailPanel
                 .frame(width: 280)
         }
     }
@@ -454,7 +499,7 @@ struct BarnDashboardView: View {
 
     // MARK: Day Detail Panel (macOS, and iOS at regular width — e.g. iPhone Duo inner display)
 
-    private func dayDetailPanel(_ index: ScheduleEventIndex) -> some View {
+    private var dayDetailPanel: some View {
         let dayEvents = index.events(on: selectedDate)
 
         return VStack(alignment: .leading, spacing: 0) {
@@ -535,18 +580,15 @@ struct BarnDashboardView: View {
 // MARK: - Event Query
 
 /// Fetches the calendar's records for `window` only and builds the event index
-/// once per render. Superseded vet, farrier and dentist due dates (an older
-/// visit whose horse has had a newer one) are left out, as in notifications.
+/// when the window or the data changes; the calendar's own state lives below it.
+/// Superseded vet, farrier and dentist due dates (an older visit whose horse has
+/// had a newer one) are left out, as in notifications.
 private struct ScheduleEventsQuery<Content: View>: View {
     let window: DateInterval
     private let content: (ScheduleEventIndex) -> Content
 
-    @Environment(\.modelContext) private var modelContext
-    @Environment(SyncMonitor.self) private var syncMonitor
-    /// Bumped on every save and CloudKit import, so the newest-record map (not a
-    /// `@Query`) is rebuilt only when the data changes, not on every render.
-    @State private var dataVersion = 0
-    @State private var newestCare = NewestCareRecordsCache()
+    @Environment(NewestCareRecordsStore.self) private var careRecords
+    @Environment(\.locale) private var locale
 
     @Query private var reminders: [Reminder]
     @Query private var vetRecords: [VetRecord]
@@ -565,20 +607,19 @@ private struct ScheduleEventsQuery<Content: View>: View {
     }
 
     var body: some View {
-        content(ScheduleEventIndex(
+        // Event titles are localized as the index is built, so rebuild it when
+        // the in-app language changes.
+        _ = locale
+        return content(ScheduleEventIndex(
             ScheduleEventIndex.Inputs(
                 reminders: reminders,
                 vetRecords: vetRecords,
                 farrierVisits: farrierVisits,
                 dentistVisits: dentistVisits,
                 lessons: lessons,
-                newest: newestCare.value(version: dataVersion, context: modelContext)
+                newest: careRecords.newest
             ),
             window: window
         ))
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
-            dataVersion &+= 1
-        }
-        .onChange(of: syncMonitor.importVersion) { dataVersion &+= 1 }
     }
 }

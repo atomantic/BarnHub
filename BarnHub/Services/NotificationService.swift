@@ -13,6 +13,8 @@ protocol NotificationCenterScheduling: AnyObject {
     func pendingNotificationRequests() async -> [UNNotificationRequest]
     func add(_ request: UNNotificationRequest) async throws
     func removePendingNotificationRequests(withIdentifiers identifiers: [String])
+    func removeAllPendingNotificationRequests()
+    func removeAllDeliveredNotifications()
 }
 
 extension UNUserNotificationCenter: NotificationCenterScheduling {
@@ -95,7 +97,8 @@ enum NotificationPlanner {
         now: Date,
         calendar: Calendar = .current,
         scheduledIdentifiers: Set<String> = [],
-        pendingIdentifiers: Set<String> = []
+        pendingIdentifiers: Set<String> = [],
+        maxItemRequests: Int = NotificationPlanner.maxItemRequests
     ) -> NotificationPlan {
         let today = calendar.startOfDay(for: now)
         var planned: [PlannedNotification] = []
@@ -206,7 +209,8 @@ enum NotificationPlanner {
 /// vet/farrier/dentist record per horse), caps it below iOS's 64-request limit,
 /// and diffs it against what is pending: stale requests are removed and missing
 /// or changed ones added. Syncs run on launch, on scene activation, after
-/// `saveWithLogging()`, and after CloudKit imports (`NSPersistentStoreRemoteChange`).
+/// `saveWithLogging()`, after CloudKit imports (`NSPersistentStoreRemoteChange`),
+/// and on time-zone or calendar-day changes.
 @MainActor
 @Observable
 final class NotificationService {
@@ -224,13 +228,20 @@ final class NotificationService {
     @ObservationIgnored private var isSyncing = false
     @ObservationIgnored private var queuedSync: (context: ModelContext, revision: Int)?
     @ObservationIgnored private var revision = 0
+    @ObservationIgnored private var bulkOperationCount = 0
+    /// Bumped by `cancelAllNotifications()`, so a pass that started before it
+    /// doesn't write its delivery history back.
+    @ObservationIgnored private var clearedGeneration = 0
+
+    /// True between `beginBulkStoreOperation()` and its matching end.
+    var isSuspended: Bool { bulkOperationCount > 0 }
 
     private static let scheduledIdentifiersKey = "net.shadowpuppet.BarnBook.notifications.lateIdentifiers"
 
     init(
         center: NotificationCenterScheduling = UNUserNotificationCenter.current(),
         defaults: UserDefaults = .standard,
-        calendar: Calendar = .current,
+        calendar: Calendar = .autoupdatingCurrent,
         now: @escaping () -> Date = { .now },
         scanCandidates: @escaping @MainActor (ModelContainer) async throws -> NotificationCandidateSnapshot = NotificationCandidates.scan
     ) {
@@ -266,19 +277,42 @@ final class NotificationService {
     /// Data. The save hook's sync would drop pending requests for deleted records
     /// too, but only when authorized and attached; this also clears delivered
     /// ones and the morning summary.
-    static func cancelAllNotifications() {
+    func cancelAllNotifications() {
         guard StorageMode.current == .cloudKit else { return }
-        let center = UNUserNotificationCenter.current()
+        revision &+= 1
+        clearedGeneration &+= 1
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
-        UserDefaults.standard.removeObject(forKey: scheduledIdentifiersKey)
+        defaults.removeObject(forKey: Self.scheduledIdentifiersKey)
         BarnHubLogger.info("Cancelled all notifications")
+    }
+
+    // MARK: Bulk store operations
+
+    /// Stops syncing while a background job deletes or inserts in bulk, so the
+    /// app context isn't reconciled against a half-written store. A pass already
+    /// in flight gives up at its next check. Calls nest; balance each with
+    /// `endBulkStoreOperation`.
+    func beginBulkStoreOperation() {
+        bulkOperationCount += 1
+        revision &+= 1
+        pendingSync?.cancel()
+        pendingSync = nil
+        queuedSync = nil
+    }
+
+    /// Ends one bulk operation. The last one to end syncs once, if `syncAfter`,
+    /// covering the saves and imports ignored meanwhile.
+    func endBulkStoreOperation(syncAfter: Bool = true) {
+        guard isSuspended else { return }
+        bulkOperationCount -= 1
+        if !isSuspended && syncAfter { requestSync(delay: .zero) }
     }
 
     // MARK: Triggers
 
-    /// Binds the service to the app's store and starts following saves
-    /// and CloudKit imports. Safe to call more than once.
+    /// Binds the service to the app's store and starts following saves,
+    /// CloudKit imports, time-zone changes and day rollover. Safe to call more than once.
     func attach(to context: ModelContext) {
         if modelContext !== context {
             modelContext = context
@@ -289,6 +323,9 @@ final class NotificationService {
             (.barnHubModelContextDidSave, .milliseconds(300)),
             // CloudKit imports arrive in bursts; let them settle first.
             (.NSPersistentStoreRemoteChange, .seconds(2)),
+            // Fire dates and the single-shot morning summary depend on both.
+            (.NSSystemTimeZoneDidChange, .seconds(1)),
+            (.NSCalendarDayChanged, .seconds(1)),
         ]
         // The service lives as long as the app; the observers hold it weakly.
         observers = triggers.map { name, delay in
@@ -301,6 +338,7 @@ final class NotificationService {
     /// Invalidate immediately so a result can never outlive a save during the
     /// debounce window. Only the replacement scan waits for the burst to settle.
     func requestSync(delay: Duration = .milliseconds(300)) {
+        guard !isSuspended else { return }
         revision &+= 1
         pendingSync?.cancel()
         pendingSync = Task { [weak self] in
@@ -314,7 +352,7 @@ final class NotificationService {
     /// Allow only one scan and diff at a time. Overlapping calls keep just the
     /// latest queued pass, including when a debounce expires mid-scan.
     func sync(context explicitContext: ModelContext? = nil) async {
-        guard let context = explicitContext ?? modelContext else { return }
+        guard !isSuspended, let context = explicitContext ?? modelContext else { return }
         pendingSync?.cancel()
         pendingSync = nil
         revision &+= 1
@@ -367,18 +405,27 @@ final class NotificationService {
             pending.map { ($0.identifier, $0.content.userInfo["fingerprint"] as? String) },
             uniquingKeysWith: { first, _ in first }
         )
+        let generation = clearedGeneration
         var scheduled = Set(defaults.stringArray(forKey: Self.scheduledIdentifiersKey) ?? [])
-        let plan = NotificationPlanner.plan(
+        // Deferred reminders keep their pending requests, which use up part of
+        // the cap, and the scan can't count them for the morning summary.
+        let preservedReminders = includeReminders ? 0 : pendingFingerprints.keys.filter { $0.hasPrefix("reminder-") }.count
+        var plan = NotificationPlanner.plan(
             items: items,
             now: currentDate,
             calendar: calendar,
             scheduledIdentifiers: scheduled,
-            pendingIdentifiers: Set(pendingFingerprints.keys)
+            pendingIdentifiers: Set(pendingFingerprints.keys),
+            maxItemRequests: max(0, NotificationPlanner.maxItemRequests - preservedReminders)
         )
+        if !includeReminders { plan.summary = nil }
         let wanted = Dictionary(plan.all.map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first })
 
         let stale = pendingFingerprints.compactMap { identifier, fingerprint -> String? in
-            if !includeReminders && identifier.hasPrefix("reminder-") { return nil }
+            if !includeReminders,
+               identifier.hasPrefix("reminder-") || identifier == NotificationPlanner.summaryIdentifier {
+                return nil
+            }
             return wanted[identifier]?.fingerprint == fingerprint ? nil : identifier
         }
         if !stale.isEmpty {
@@ -398,10 +445,13 @@ final class NotificationService {
         }
         // An add can suspend while a save arrives. Record successfully-added
         // requests even then, and let the replacement pass reconcile them.
+        // Unless everything was cancelled meanwhile.
         defer {
-            let stored = defaults.stringArray(forKey: Self.scheduledIdentifiersKey) ?? []
-            if Set(stored) != scheduled {
-                defaults.set(scheduled.sorted(), forKey: Self.scheduledIdentifiersKey)
+            if generation == clearedGeneration {
+                let stored = defaults.stringArray(forKey: Self.scheduledIdentifiersKey) ?? []
+                if Set(stored) != scheduled {
+                    defaults.set(scheduled.sorted(), forKey: Self.scheduledIdentifiersKey)
+                }
             }
         }
         var added = 0
@@ -564,9 +614,11 @@ enum NotificationCandidates {
     }
 
     /// Backfill in the app context after revision validation, so registered
-    /// records and the detached candidate snapshot see the same keys.
+    /// records and the detached candidate snapshot see the same keys. Does
+    /// nothing while `context` has other edits, so a failed save can roll back.
     @MainActor
     static func backfill(_ keys: [NotificationCandidateSnapshot.MissingKey], in context: ModelContext) throws {
+        guard !context.hasChanges else { return }
         func assign<Record: NotificationKeyedRecord>(_ type: Record.Type, id: PersistentIdentifier) {
             guard let record: Record = context.existingModel(for: id), record.notificationKey == nil else { return }
             record.notificationKey = UUID()
@@ -579,7 +631,13 @@ enum NotificationCandidates {
             case .dentist: assign(DentistVisit.self, id: key.id)
             }
         }
-        if context.hasChanges { try context.save() }
+        guard context.hasChanges else { return }
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     /// The most recent record (by visit date, then next due date) for each horse.

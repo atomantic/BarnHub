@@ -115,7 +115,7 @@ struct DataExportService {
     static let feedPlanHeader = ["Horse", "Feed Time", "Product", "Brand", "Amount", "Unit", "Assigned To", "Notes"]
     static let remindersHeader = ["Due Date", "Time", "Title", "Horse", "Repeats", "Completed", "Notes"]
     static let lessonsHeader = ["Date", "Time", "Duration (min)", "Type", "Client", "Horse", "Cost", "Paid", "Repeats", "Next Date", "Notes"]
-    static let barnNotesHeader = ["Date", "Category", "Horse", "Content"]
+    static let barnNotesHeader = ["Date", "Time", "Category", "Horse", "Content"]
     static let suppliesHeader = ["Name", "Category", "Quantity", "Unit", "Reorder At", "Last Ordered"]
     static let invoicesHeader = ["Created", "Client", "Start Date", "End Date", "Total"]
     static let horseDocumentsHeader = ["Created", "Horse", "Title", "Type"]
@@ -156,7 +156,7 @@ struct DataExportService {
         case .reminders: return ["Horse ID", "Notification Key", "Recurrence"]
         case .feedProducts: return ["Photo"]
         case .feedPlan: return ["Horse ID", "Product ID"]
-        case .lessons: return ["Client ID", "Horse ID"]
+        case .lessons: return ["Client ID", "Horse ID", "Next Time"]
         case .invoices: return ["Client ID", "File"]
         case .horseDocuments: return ["Horse ID", "File"]
         case .clientDocuments: return ["Client ID", "File"]
@@ -195,9 +195,9 @@ struct DataExportService {
 
     /// Writes one model type to `writer`, fetching in batches of 500 so memory
     /// stays flat, and throwing `CancellationError` if the task is cancelled.
-    /// Dates are `yyyy-MM-dd` (plus a 24-hour `HH:mm` column for lessons and
-    /// reminders) in `options.timeZone`; numbers use "." as the decimal mark
-    /// regardless of locale, so files re-import anywhere. Enum columns hold the
+    /// Dates are `yyyy-MM-dd` (plus a 24-hour `HH:mm` column for lessons,
+    /// reminders and barn notes) in `options.timeZone`; numbers use "." as the
+    /// decimal mark regardless of locale, so files re-import anywhere. Enum columns hold the
     /// stored raw value, not the localized label.
     ///
     /// Related records name their horse ("Horse") or client ("Client", first and
@@ -311,12 +311,15 @@ struct DataExportService {
             try paged(descriptor, context, progress) { l in
                 try row(id: nextID(), [day(l.date), dates.timeString(from: l.date), "\(l.duration)", l.lessonTypeRaw,
                                        l.client?.fullName ?? "", l.horse?.name ?? "", num(l.cost), "\(l.isPaid)",
-                                       l.frequencyRaw, day(l.nextDate), l.notes]) { [clientID(l.client), horseID(l.horse)] }
+                                       l.frequencyRaw, day(l.nextDate), l.notes]) {
+                    [clientID(l.client), horseID(l.horse), l.nextDate.map(dates.timeString(from:)) ?? ""]
+                }
             }
         case .barnNotes:
             try paged(prefetching(FetchDescriptor<BarnNote>(sortBy: [SortDescriptor(\.date, order: .reverse)]), \.horse),
                       context, progress) { n in
-                try row(id: nextID(), [day(n.date), n.categoryRaw, n.horse?.name ?? "", n.content]) { [horseID(n.horse)] }
+                try row(id: nextID(), [day(n.date), dates.timeString(from: n.date), n.categoryRaw,
+                                       n.horse?.name ?? "", n.content]) { [horseID(n.horse)] }
             }
         case .supplies:
             try paged(FetchDescriptor<SupplyItem>(sortBy: [SortDescriptor(\.name)]), context, progress) { s in

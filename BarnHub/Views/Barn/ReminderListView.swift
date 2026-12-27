@@ -5,14 +5,12 @@ struct ReminderListView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(Router.self) private var router
 
-    @Query(sort: \Reminder.dueDate) private var reminders: [Reminder]
-
     @State private var showCompleted = false
     @State private var showDeleteConfirmation = false
     @State private var reminderToDelete: PersistentIdentifier?
     @State private var toast = ToastState()
 
-    private var categorizedReminders: (overdue: [Reminder], upcoming: [Reminder], completed: [Reminder]) {
+    private func categorize(_ reminders: [Reminder]) -> (overdue: [Reminder], upcoming: [Reminder], completed: [Reminder]) {
         var overdue: [Reminder] = []
         var upcoming: [Reminder] = []
         var completed: [Reminder] = []
@@ -28,9 +26,9 @@ struct ReminderListView: View {
         return (overdue, upcoming, completed)
     }
 
-    var body: some View {
-        let categorized = categorizedReminders
-        List {
+    private func reminderList(_ reminders: [Reminder]) -> some View {
+        let categorized = categorize(reminders)
+        return List {
             if !categorized.overdue.isEmpty {
                 Section("Overdue") {
                     ForEach(categorized.overdue) { reminder in
@@ -60,6 +58,12 @@ struct ReminderListView: View {
                     }
                 }
             }
+        }
+    }
+
+    var body: some View {
+        QueryContent(DashboardQueries.reminderList(includeCompleted: showCompleted)) { reminders in
+            reminderList(reminders)
         }
         .navigationTitle("Reminders")
         .inlineNavTitle()

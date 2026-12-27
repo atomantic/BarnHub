@@ -15,6 +15,12 @@ enum ContractType: String, CaseIterable, Identifiable {
         }
     }
 
+    /// A liability waiver covers the person, so lesson students and visitors
+    /// without a horse can sign one.
+    var requiresHorse: Bool {
+        self != .liabilityWaiver
+    }
+
     var icon: String {
         switch self {
         case .boardingAgreement: return "house.fill"
@@ -45,8 +51,9 @@ struct ContractPDFService {
         let dateLine: String
     }
 
-    /// Resolves the contract's text. Main actor because currency formatting uses
-    /// a shared formatter.
+    /// Resolves the contract's text. Without a `horseName` the horse and stall
+    /// rows are left out. Main actor because currency formatting uses a shared
+    /// formatter.
     @MainActor
     static func document(
         type: ContractType,
@@ -55,7 +62,7 @@ struct ContractPDFService {
         clientEmail: String,
         emergencyContact: String,
         emergencyPhone: String,
-        horseName: String,
+        horseName: String?,
         horseBreed: String,
         stallNumber: String,
         startDate: Date,
@@ -63,14 +70,18 @@ struct ContractPDFService {
         generatedAt: Date = .now
     ) -> Document {
         let na = appLocalized("N/A", comment: "Not available placeholder in contract PDF")
-        let partyRows: [Document.PartyRow] = [
+        var partyRows: [Document.PartyRow] = [
             .init(label: appLocalized("Client:", comment: "Contract PDF label, followed by the client's name"), value: clientName),
             .init(label: appLocalized("Phone:", comment: "Contract PDF label, followed by the client's phone number"), value: clientPhone.isEmpty ? na : clientPhone),
             .init(label: appLocalized("Email:", comment: "Contract PDF label, followed by the client's email address"), value: clientEmail.isEmpty ? na : clientEmail),
             .init(label: appLocalized("Emergency Contact:", comment: "Contract PDF label, followed by the emergency contact's name and phone"), value: emergencyContact.isEmpty ? na : "\(emergencyContact) \(emergencyPhone)"),
-            .init(label: appLocalized("Horse:", comment: "Contract PDF label, followed by the horse's name and breed"), value: "\(horseName) (\(horseBreed.isEmpty ? appLocalized("Breed not specified", comment: "Fallback when horse breed is empty") : horseBreed))"),
-            .init(label: appLocalized("Stall:", comment: "Contract PDF label, followed by the stall number"), value: stallNumber.isEmpty ? appLocalized("TBD", comment: "To be determined placeholder") : stallNumber),
         ]
+        if let horseName {
+            partyRows += [
+                .init(label: appLocalized("Horse:", comment: "Contract PDF label, followed by the horse's name and breed"), value: "\(horseName) (\(horseBreed.isEmpty ? appLocalized("Breed not specified", comment: "Fallback when horse breed is empty") : horseBreed))"),
+                .init(label: appLocalized("Stall:", comment: "Contract PDF label, followed by the stall number"), value: stallNumber.isEmpty ? appLocalized("TBD", comment: "To be determined placeholder") : stallNumber),
+            ]
+        }
 
         let terms: [String]
         switch type {
@@ -79,7 +90,7 @@ struct ContractPDFService {
         case .liabilityWaiver:
             terms = liabilityTerms()
         case .careAgreement:
-            terms = careTerms(horseName: horseName)
+            terms = careTerms(horseName: horseName ?? na)
         }
 
         return Document(
