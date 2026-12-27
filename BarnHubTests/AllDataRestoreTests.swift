@@ -534,6 +534,19 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    func test_negativeEntry_storedAsMagnitude_keepsTypeAndAddsNothingOnRestore() async throws {
+        context.insert(Transaction(amount: (-50.0).storedMagnitude, memo: "Hay", type: .expense))
+        try context.save()
+        let folder = try await exportAllData()
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(result.imported, 0)
+        let stored = try ModelContext(container).fetch(FetchDescriptor<Transaction>())
+        XCTAssertEqual(stored.map(\.amount), [50])
+        XCTAssertEqual(stored.map(\.type), [.expense])
+    }
+
     func test_restoringIntoAnEditedStore_addsOnlyWhatIsMissing() async throws {
         try seed()
         let folder = try await exportAllData()
