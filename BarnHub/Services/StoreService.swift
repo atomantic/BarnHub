@@ -48,7 +48,9 @@ final class StoreService {
         || UserDefaults.standard.bool(forKey: "ForceProMode")
     #endif
 
-    init() {
+    /// `autoStart: false` skips the initial load and entitlement check, so tests
+    /// can set up StoreKit first. Transaction updates are always observed.
+    init(autoStart: Bool = true) {
         #if DEBUG
         if forceProMode {
             isPro = true
@@ -63,6 +65,7 @@ final class StoreService {
                 await self.handleUpdate(result)
             }
         }
+        guard autoStart else { return }
         setupTask = Task { [weak self] in
             await self?.loadProducts()
             await self?.refreshEntitlements()
