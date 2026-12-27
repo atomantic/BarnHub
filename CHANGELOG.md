@@ -26,6 +26,7 @@
 - CSV imports and All Data restores report file read errors, including iCloud Drive failures. An additive restore rolls back the records it added if a file cannot be read (#148).
 - Deleting records or marking a horse or client inactive now shows an error if saving fails and restores any records affected by the failed action (#149).
 - On Mac, reopen the main window from the Dock, Window menu, Go menu or File menu, even while Settings is open (#161).
+- Reminder alerts and the morning summary now follow a time-zone change or a new day while BarnHub stays open, instead of waiting for you to edit something or return to the app (#171).
 
 ## 1.7.2
 
