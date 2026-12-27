@@ -13,6 +13,7 @@
 
 ### Bug Fixes
 
+- If saving fails while BarnHub merges synced reminders, the unsaved changes are now undone instead of blocking later reminder updates. While reminders are waiting to be processed, the morning summary is left as it was and scheduled alerts stay within the system limit (#170).
 - Clients: the search bar no longer appears on the free upgrade screen, search matches phone numbers, and empty results and all-inactive lists say so. Show Inactive appears only when there are inactive clients. Manage Horses explains an empty list, hides inactive horses unless already assigned, and labels them (#198).
 - If saving fails while assigning a horse to a client, generating an invoice, or adding your first horse, BarnHub now undoes the change and shows an error instead of reporting success or saving it later (#177).
 - Health Timeline accepts decimal weights using comma or period separators and shows a translated error for invalid or nonpositive entries (#156).
