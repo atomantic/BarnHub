@@ -520,7 +520,7 @@ final class CSVExportBundle {
                                       fileExtension: (Data) -> String) throws -> String {
         try Task.checkCancellation()
         return try autoreleasepool {
-            guard let data = blob(of: model, keyPath), !data.isEmpty else { return "" }
+            guard let data = try blob(of: model, keyPath), !data.isEmpty else { return "" }
             let ext = fileExtension(data)
             // Sanitize with the extension so a title ending in ".pdf" isn't doubled.
             let base = String(ShareTempFiles.sanitizedFileName(name, fileExtension: ext).dropLast(ext.count + 1))
@@ -533,13 +533,13 @@ final class CSVExportBundle {
         }
     }
 
-    private func blob<T: PersistentModel>(of model: T, _ keyPath: KeyPath<T, Data?>) -> Data? {
+    private func blob<T: PersistentModel>(of model: T, _ keyPath: KeyPath<T, Data?>) throws -> Data? {
         if scratch == nil || scratchReads >= Self.readsPerScratchContext {
             scratch = ModelContext(container)
             scratchReads = 0
         }
         scratchReads += 1
-        guard let copy: T = scratch?.existingModel(for: model.persistentModelID) else { return nil }
+        guard let copy: T = try scratch?.fetchExistingModel(for: model.persistentModelID) else { return nil }
         return copy[keyPath: keyPath]
     }
 

@@ -73,13 +73,18 @@ extension ModelContext {
     /// ID: reading any property of it traps (`_InvalidFutureBackingData`), e.g. a
     /// detail view re-rendering right after its horse was deleted.
     func existingModel<T: PersistentModel>(for id: PersistentIdentifier?) -> T? {
+        try? fetchExistingModel(for: id)
+    }
+
+    /// Bulk jobs must distinguish a missing row from a failed store read.
+    func fetchExistingModel<T: PersistentModel>(for id: PersistentIdentifier?) throws -> T? {
         guard let id else { return nil }
         if let registered: T = registeredModel(for: id) {
             return registered.isDeleted ? nil : registered
         }
         var descriptor = FetchDescriptor<T>(predicate: #Predicate { $0.persistentModelID == id })
         descriptor.fetchLimit = 1
-        return try? fetch(descriptor).first
+        return try fetch(descriptor).first
     }
 
     /// Fetches only surviving rows. Keep each ID batch at 500 or fewer.
