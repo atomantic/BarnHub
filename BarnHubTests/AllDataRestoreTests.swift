@@ -864,6 +864,83 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(additive.imported, 0)
     }
 
+    func test_validation_countsAttachmentsLikeARestoreWithoutReadingThem() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        let trial = try ModelContainer(for: BarnHubSchema.schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let restorer = DataRestoreService.Restorer(root: folder, container: trial, options: options,
+                                                   replacement: true, validateOnly: true)
+        let result = try restorer.run(progress: nil, step: nil)
+
+        XCTAssertEqual(result.filesRestored, seededFiles)
+        XCTAssertEqual(result.filesMissing, 0)
+        XCTAssertEqual(result.imported, try recordCount(snapshot()))
+        let check = ModelContext(trial)
+        XCTAssertTrue(try check.fetch(FetchDescriptor<Horse>()).allSatisfy { $0.photoData == nil && $0.thumbnailData == nil })
+        XCTAssertTrue(try check.fetch(FetchDescriptor<FeedProduct>()).allSatisfy { $0.photoData == nil && $0.thumbnailData == nil })
+        XCTAssertTrue(try check.fetch(FetchDescriptor<Invoice>()).allSatisfy { $0.pdfData == nil })
+        XCTAssertTrue(try check.fetch(FetchDescriptor<HorseDocument>()).allSatisfy { $0.fileData == nil })
+        XCTAssertTrue(try check.fetch(FetchDescriptor<ClientDocument>()).allSatisfy { $0.fileData == nil })
+        XCTAssertNoThrow(try DataRestoreService.validateReplacement(in: folder, options: options))
+    }
+
+    func test_validation_rejectsSkippedRowsAndMissingOrUnsafeAttachments() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        let manager = FileManager.default
+        func assertRejected(_ label: String) {
+            XCTAssertThrowsError(try DataRestoreService.validateReplacement(in: folder, options: options), label) {
+                XCTAssertEqual($0 as? DataRestoreService.RestoreError, .incompleteExport, label)
+            }
+        }
+        func edit(_ name: String, _ change: (String) -> String, then check: () -> Void) throws {
+            let url = folder.appendingPathComponent(name)
+            let original = try String(contentsOf: url, encoding: .utf8)
+            let changed = change(original)
+            XCTAssertNotEqual(changed, original, name)
+            try changed.write(to: url, atomically: true, encoding: .utf8)
+            check()
+            try original.write(to: url, atomically: true, encoding: .utf8)
+        }
+        let photo = "Photos/Feed/Senior_Feed.jpg"
+        try edit("weight_entries.csv", { $0 + "bad,row\n" }) { assertRejected("malformed row") }
+        try edit("feed_products.csv", { $0.replacingOccurrences(of: photo, with: "../../outside.jpg") }) {
+            assertRejected("path outside the folder")
+        }
+
+        let url = folder.appendingPathComponent(photo)
+        let aside = folder.appendingPathComponent("aside.jpg")
+        try manager.moveItem(at: url, to: aside)
+        assertRejected("missing file")
+        try manager.createSymbolicLink(at: url, withDestinationURL: aside)
+        assertRejected("symbolic link")
+        try manager.removeItem(at: url)
+        try manager.createDirectory(at: url, withIntermediateDirectories: false)
+        assertRejected("directory")
+        try manager.removeItem(at: url)
+        try manager.moveItem(at: aside, to: url)
+
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        XCTAssertThrowsError(try DataRestoreService.validateReplacement(in: folder, options: options), "unreadable file")
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        XCTAssertNoThrow(try DataRestoreService.validateReplacement(in: folder, options: options))
+    }
+
+    func test_replacement_stopsBeforeDeletionWithoutRoomForTheRestore() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        try seed()
+        let before = try snapshot()
+        let folder = try await exportAllData()
+        var recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        recovery.availableCapacity = { _ in 1 }
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)) {
+            XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteOutOfSpace)
+        }
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     /// Rewrites one CSV of an export and lists its new bytes in the manifest,
     /// so only the checks on its contents can object.
     private func rewrite(_ kind: CSVExportKind, in folder: URL, _ change: (inout [[String]]) -> Void) throws {

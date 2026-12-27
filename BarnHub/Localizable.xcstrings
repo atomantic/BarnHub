@@ -4656,6 +4656,59 @@
         }
       }
     },
+    "Back" : {
+      "comment" : "Returns to the previous welcome screen",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atrás"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atrás"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retour"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indietro"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terug"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voltar"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tillbaka"
+          }
+        }
+      }
+    },
     "Cost" : {
       "comment" : "Cost field on lesson, vet, farrier and dentist forms",
       "localizations" : {
@@ -14737,6 +14790,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Steg %1$lld av %2$lld: %3$@"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld" : {
+      "comment" : "Welcome screens progress",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritt %1$lld von %2$lld"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paso %1$lld de %2$lld"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paso %1$lld de %2$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étape %1$lld sur %2$lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passaggio %1$lld di %2$lld"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stap %1$lld van %2$lld"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Etapa %1$lld de %2$lld"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steg %1$lld av %2$lld"
           }
         }
       }
@@ -29814,6 +29920,59 @@
         }
       }
     },
+    "One-time purchase that unlocks Pro features permanently. Nothing renews." : {
+      "comment" : "Disclosure for the Lifetime plan",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einmaliger Kauf, der die Pro-Funktionen dauerhaft freischaltet. Nichts verlängert sich."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra única que desbloquea las funciones Pro para siempre. Nada se renueva."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra única que desbloquea las funciones Pro para siempre. Nada se renueva."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achat unique qui débloque définitivement les fonctions Pro. Rien n’est renouvelé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acquisto una tantum che sblocca per sempre le funzioni Pro. Nulla si rinnova."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eenmalige aankoop die de Pro-functies permanent ontgrendelt. Niets wordt verlengd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra única que libera os recursos Pro permanentemente. Nada é renovado."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Engångsköp som låser upp Pro-funktionerna permanent. Ingenting förnyas."
+          }
+        }
+      }
+    },
     "Other" : {
       "comment" : "Transaction category",
       "localizations" : {
@@ -32822,56 +32981,55 @@
         }
       }
     },
-    "Reminders are scheduled by iOS itself. Nothing leaves your device." : {
-      "comment" : "Privacy bullet description for the \"Stays on your device\" section of the first launch sheet.",
-      "isCommentAutoGenerated" : true,
+    "Reminders are scheduled directly on your device. Nothing leaves it." : {
+      "comment" : "Privacy bullet on the welcome notification screen.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erinnerungen werden von iOS selbst geplant. Nichts verlässt Ihr Gerät."
+            "value" : "Erinnerungen werden direkt auf Ihrem Gerät geplant. Nichts verlässt es."
           }
         },
         "es-ES" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los recordatorios son programados por iOS. Nada sale de tu dispositivo."
+            "value" : "Los recordatorios se programan directamente en tu dispositivo. Nada sale de él."
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los recordatorios son programados por iOS. Nada sale de tu dispositivo."
+            "value" : "Los recordatorios se programan directamente en tu dispositivo. Nada sale de él."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les rappels sont programmés par iOS lui-même. Rien ne quitte votre appareil."
+            "value" : "Les rappels sont programmés directement sur votre appareil. Rien ne le quitte."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I promemoria sono programmati da iOS stesso. Nulla lascia il tuo dispositivo."
+            "value" : "I promemoria sono programmati direttamente sul tuo dispositivo. Nulla lo lascia."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Herinneringen worden gepland door iOS zelf. Niets verlaat je apparaat."
+            "value" : "Herinneringen worden rechtstreeks op je apparaat gepland. Niets verlaat het."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Os lembretes são agendados pelo próprio iOS. Nada sai do seu dispositivo."
+            "value" : "Os lembretes são agendados diretamente no seu dispositivo. Nada sai dele."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Påminnelser schemaläggs av iOS själv. Inget lämnar din enhet."
+            "value" : "Påminnelser schemaläggs direkt på din enhet. Ingenting lämnar den."
           }
         }
       }
@@ -35923,60 +36081,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lagra kunddokument och foton"
-          }
-        }
-      }
-    },
-    "Subscribe" : {
-      "comment" : "Label for a button that subscribes the user to a product.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abonnieren"
-          }
-        },
-        "es-ES" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suscribirse"
-          }
-        },
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suscribirse"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "S'abonner"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abbonati"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abonneren"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assinar"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prenumerera"
           }
         }
       }

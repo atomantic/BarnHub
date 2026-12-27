@@ -1,4 +1,5 @@
 import StoreKit
+import SwiftData
 import XCTest
 @testable import BarnHub
 
@@ -27,6 +28,31 @@ final class StoreServiceTests: XCTestCase {
         XCTAssertFalse(service.isPro)
         XCTAssertFalse(service.hasLifetime)
         XCTAssertFalse(service.hasActiveSubscription)
+    }
+
+    func testProPlanKind_offersTrialOnlyWhenEligible() {
+        let annual = StoreService.annualID
+        XCTAssertEqual(ProPlanKind(productID: annual, trialEligibleIDs: [annual]), .freeTrial)
+        XCTAssertEqual(ProPlanKind(productID: annual, trialEligibleIDs: []), .subscription)
+        XCTAssertEqual(ProPlanKind(productID: StoreService.lifetimeID, trialEligibleIDs: [annual]), .lifetime)
+    }
+
+    /// Going Back and submitting again must edit the added horse, not add a second.
+    func testFirstHorse_resubmittingUpdatesTheSameHorse() throws {
+        let container = try ModelContainer(
+            for: Schema(BarnHubSchema.models),
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        )
+        let context = container.mainContext
+        let toast = ToastState()
+
+        let id = FirstLaunchSheet.saveFirstHorse(nil, name: "Star", breed: "", in: context, toast: toast)
+        let again = FirstLaunchSheet.saveFirstHorse(id, name: "Starfire ", breed: "Arabian", in: context, toast: toast)
+
+        XCTAssertEqual(again, id)
+        let horses = try context.fetch(FetchDescriptor<Horse>())
+        XCTAssertEqual(horses.map(\.name), ["Starfire"])
+        XCTAssertEqual(horses.map(\.breed), ["Arabian"])
     }
 
     // MARK: - Purchase and restore

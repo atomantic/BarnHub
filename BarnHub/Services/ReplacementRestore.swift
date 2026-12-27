@@ -254,6 +254,11 @@ struct ReplacementRestore: Sendable {
     private static let lock = NSLock()
     let directory: URL
     var budget: Int64 = Self.byteBudget
+    /// Free bytes on the volume holding a URL, or nil if unknown.
+    var availableCapacity: @Sendable (URL) -> Int64? = { url in
+        (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage
+    }
 
     static var deviceLocal: Self {
         Self(directory: URL.applicationSupportDirectory.appendingPathComponent("BarnHubReplacement", isDirectory: true))
@@ -293,6 +298,12 @@ struct ReplacementRestore: Sendable {
         try manifest.verify(in: source, copyingTo: bundle, budget: budget - Self.metadataReserve)
         let options = CSVOptions(timeZone: manifest.timeZone, locale: manifest.locale)
         try DataRestoreService.validateReplacement(in: bundle, options: options)
+        // The replay writes another copy of the backup into the store, so
+        // don't delete anything without room for it. Zero can mean unknown.
+        let restoredBytes = manifest.files.values.reduce(0) { $0 + $1.bytes }
+        if let free = availableCapacity(directory), free > 0, free < restoredBytes {
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
         try data.write(to: bundle.appendingPathComponent(AllDataManifest.fileName), options: .atomic)
         let journal = Journal(version: 1, storeURL: storeURL, retention: try RecordRemoval.retention(in: container, keepDocuments: keepDocuments))
         let journalData = try JSONEncoder().encode(journal)

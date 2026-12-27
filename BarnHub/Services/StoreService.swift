@@ -106,6 +106,19 @@ final class StoreService {
         }
     }
 
+    /// Products whose introductory trial this Apple ID can still use. An offer on
+    /// the product alone doesn't mean that.
+    func trialEligibleProductIDs() async -> Set<String> {
+        var eligible: Set<String> = []
+        for product in products {
+            if let subscription = product.subscription, subscription.introductoryOffer != nil,
+               await subscription.isEligibleForIntroOffer {
+                eligible.insert(product.id)
+            }
+        }
+        return eligible
+    }
+
     func purchase(_ product: Product) async -> PurchaseOutcome {
         await purchase(productID: product.id) { try await product.purchase() }
     }

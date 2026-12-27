@@ -74,19 +74,18 @@ struct CalendarMonthView: View {
     /// Weeks start on the locale's first weekday (Monday in most of Europe).
     private var cal: Calendar { .weeks(startingAsIn: locale) }
 
-    private var dayLabels: [String] {
+    private func dayLabels(_ calendar: Calendar) -> [String] {
         var c = Calendar(identifier: .gregorian)
         c.locale = locale
-        return cal.weekdaySymbolsStartingOnFirstWeekday(c.shortWeekdaySymbols)
+        return calendar.weekdaySymbolsStartingOnFirstWeekday(c.shortWeekdaySymbols)
     }
 
-    private var monthWeeks: [[Date?]] {
-        let cal = cal
-        guard let range = cal.range(of: .day, in: .month, for: monthStart) else { return [] }
+    private func monthWeeks(_ calendar: Calendar) -> [[Date?]] {
+        guard let range = calendar.range(of: .day, in: .month, for: monthStart) else { return [] }
         var weeks: [[Date?]] = []
-        var week: [Date?] = Array(repeating: nil, count: cal.leadingBlankDays(forMonthStartingOn: monthStart))
+        var week: [Date?] = Array(repeating: nil, count: calendar.leadingBlankDays(forMonthStartingOn: monthStart))
         for day in range {
-            guard let date = cal.date(byAdding: .day, value: day - 1, to: monthStart) else { continue }
+            guard let date = calendar.date(byAdding: .day, value: day - 1, to: monthStart) else { continue }
             week.append(date)
             if week.count == 7 { weeks.append(week); week = [] }
         }
@@ -98,10 +97,16 @@ struct CalendarMonthView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        // Built once per render, not once per day cell.
+        let calendar = cal
+        let today = calendar.startOfDay(for: .now)
+        let selectedDay = calendar.startOfDay(for: selectedDate)
+        let labels = dayLabels(calendar)
+
+        return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
-                    Text(dayLabels[i])
+                    Text(labels[i])
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -111,11 +116,11 @@ struct CalendarMonthView: View {
 
             Divider()
 
-            ForEach(Array(monthWeeks.enumerated()), id: \.offset) { _, week in
+            ForEach(Array(monthWeeks(calendar).enumerated()), id: \.offset) { _, week in
                 HStack(spacing: 0) {
                     ForEach(Array(week.enumerated()), id: \.offset) { _, day in
                         if let day {
-                            monthDayCell(day)
+                            monthDayCell(day, calendar: calendar, today: today, selectedDay: selectedDay)
                         } else {
                             Color.clear.frame(maxWidth: .infinity).frame(height: 52)
                         }
@@ -126,24 +131,23 @@ struct CalendarMonthView: View {
 
             if showEventsList {
                 Divider()
-                selectedDayList
+                selectedDayList(selectedDay)
             } else {
                 Spacer()
             }
         }
     }
 
-    private func monthDayCell(_ date: Date) -> some View {
-        let today = cal.startOfDay(for: .now)
-        let day = cal.startOfDay(for: date)
+    private func monthDayCell(_ date: Date, calendar: Calendar, today: Date, selectedDay: Date) -> some View {
+        let day = calendar.startOfDay(for: date)
         let isToday = day == today
-        let isSelected = day == cal.startOfDay(for: selectedDate)
+        let isSelected = day == selectedDay
         let dayEvents = eventsByDay[day] ?? []
         let uniqueTypes = Array(Set(dayEvents.map(\.type))).sorted { $0.rawValue < $1.rawValue }
 
         return Button { onDateSelected(date) } label: {
             VStack(spacing: 3) {
-                Text("\(cal.component(.day, from: date))")
+                Text("\(calendar.component(.day, from: date))")
                     .font(.subheadline.weight(isToday ? .bold : .regular))
                     .foregroundStyle(isToday ? .white : isSelected ? Color.barnGreen : .primary)
                     .frame(width: 28, height: 28)
@@ -167,9 +171,9 @@ struct CalendarMonthView: View {
         .buttonStyle(.plain)
     }
 
-    private var selectedDayList: some View {
-        let day = cal.startOfDay(for: selectedDate)
-        let dayEvents = (eventsByDay[day] ?? []).sorted { $0.date < $1.date }
+    private func selectedDayList(_ day: Date) -> some View {
+        // `ScheduleEventIndex` already sorts each day by time.
+        let dayEvents = eventsByDay[day] ?? []
 
         return VStack(alignment: .leading, spacing: 0) {
             Text(selectedDate, format: .dateTime.weekday(.wide).month(.wide).day())
