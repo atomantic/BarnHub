@@ -60,8 +60,11 @@ struct FeedProductListView: View {
                     productToDelete = nil
                     return
                 }
-                modelContext.deleteWithLogging(product)
-                toast.show(appLocalized("Product deleted"))
+                if modelContext.deleteWithLogging(product) {
+                    toast.show(appLocalized("Product deleted"))
+                } else {
+                    toast.show(appLocalized("Failed to delete data"), isError: true)
+                }
                 productToDelete = nil
             }
         }
