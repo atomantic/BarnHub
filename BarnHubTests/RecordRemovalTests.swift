@@ -421,4 +421,28 @@ final class RecordRemovalTests: XCTestCase {
         let freshContext = ModelContext(container)
         XCTAssertTrue(freshContext.isDeletedRecord(id, as: BarnNote.self))
     }
+
+    /// #157: the feed form holds its horse and product by ID, in a context that
+    /// has already loaded both, while another context deletes them.
+    func test_isDeletedRecord_detectsDeleteOfAnAlreadyLoadedHorseAndProduct() throws {
+        let horse = Horse(name: "Blaze")
+        let product = FeedProduct(name: "Oats")
+        context.insert(horse)
+        context.insert(product)
+        XCTAssertFalse(context.isDeletedRecord(horse.persistentModelID, as: Horse.self), "unsaved")
+        try context.save()
+        let horseID = horse.persistentModelID
+        let productID = product.persistentModelID
+        XCTAssertFalse(context.isDeletedRecord(productID, as: FeedProduct.self))
+
+        let otherContext = ModelContext(container)
+        let otherHorse: Horse? = otherContext.existingModel(for: horseID)
+        let otherProduct: FeedProduct? = otherContext.existingModel(for: productID)
+        otherContext.delete(try XCTUnwrap(otherHorse))
+        otherContext.delete(try XCTUnwrap(otherProduct))
+        try otherContext.save()
+
+        XCTAssertTrue(context.isDeletedRecord(horseID, as: Horse.self))
+        XCTAssertTrue(context.isDeletedRecord(productID, as: FeedProduct.self))
+    }
 }

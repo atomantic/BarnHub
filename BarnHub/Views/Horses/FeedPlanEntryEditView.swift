@@ -11,7 +11,7 @@ struct FeedPlanEntryEditView: View {
 
     @Query(sort: \FeedProduct.name) private var products: [FeedProduct]
 
-    @State private var selectedProduct: FeedProduct?
+    @State private var selectedProductID: PersistentIdentifier?
     @State private var amount: Double = 1.0
     @State private var unit: FeedUnit = .scoops
     @State private var feedTime: FeedTime = .morning
@@ -23,9 +23,14 @@ struct FeedPlanEntryEditView: View {
 
     private var isNew: Bool { entryID == nil }
     private var existingEntry: FeedPlanEntry? { modelContext.existingModel(for: entryID) }
-    /// Editing a record that was deleted meanwhile (here or on another device).
-    private var wasDeletedElsewhere: Bool { modelContext.isDeletedRecord(entryID, as: FeedPlanEntry.self) }
+    /// The entry being edited, or the horse it belongs to, was deleted meanwhile (here or on another device).
+    private var wasDeletedElsewhere: Bool {
+        modelContext.isDeletedRecord(entryID, as: FeedPlanEntry.self)
+            || modelContext.isDeletedRecord(horseID, as: Horse.self)
+    }
     private var horse: Horse? { modelContext.existingModel(for: horseID) }
+    /// Held by ID: nil once the chosen product is deleted, so it is never read or linked.
+    private var selectedProduct: FeedProduct? { modelContext.existingModel(for: selectedProductID) }
 
     var body: some View {
         Form {
@@ -38,8 +43,8 @@ struct FeedPlanEntryEditView: View {
                             .foregroundStyle(.barnGreen)
                     }
                 } else {
-                    Picker("Product", selection: $selectedProduct) {
-                        Text("Select a product").tag(nil as FeedProduct?)
+                    Picker("Product", selection: $selectedProductID) {
+                        Text("Select a product").tag(nil as PersistentIdentifier?)
                         ForEach(products, id: \.persistentModelID) { product in
                             HStack {
                                 Text(product.name)
@@ -48,7 +53,7 @@ struct FeedPlanEntryEditView: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
-                            .tag(product as FeedProduct?)
+                            .tag(product.persistentModelID as PersistentIdentifier?)
                         }
                     }
                     Button {
@@ -139,13 +144,13 @@ struct FeedPlanEntryEditView: View {
     private func autoSelectNewProduct() {
         // Find any product inserted while the sheet was open and auto-select it
         if let newProduct = products.first(where: { !productIDsBeforeCreation.contains($0.persistentModelID) }) {
-            selectedProduct = newProduct
+            selectedProductID = newProduct.persistentModelID
         }
     }
 
     private func loadExisting() {
         if let entry = existingEntry {
-            selectedProduct = entry.product
+            selectedProductID = entry.product?.persistentModelID
             amount = entry.amount
             unit = entry.unit
             feedTime = entry.feedTime
@@ -163,7 +168,11 @@ struct FeedPlanEntryEditView: View {
             toast.showAndDismiss(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true, dismiss: dismiss)
             return
         }
-        guard let product = selectedProduct else { return }
+        // A product deleted meanwhile is deselected, never linked.
+        guard !modelContext.isDeletedRecord(selectedProductID, as: FeedProduct.self), let product = selectedProduct else {
+            selectedProductID = nil
+            return
+        }
 
         if let entry = existingEntry {
             entry.product = product
