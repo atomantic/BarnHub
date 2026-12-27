@@ -83,7 +83,7 @@ final class AllDataExportTests: XCTestCase {
         lesson.horse = storm
         context.insert(lesson)
 
-        context.insert(BarnNote(content: "Fence fixed", date: date(2026, 5, 3), category: .general, horse: storm))
+        context.insert(BarnNote(content: "Fence fixed", date: date(2026, 5, 3, hour: 18, minute: 5), category: .general, horse: storm))
         context.insert(SupplyItem(name: "Shavings", categoryRaw: "Bedding", quantity: 12, unit: "bags", reorderThreshold: 4))
 
         let invoice = Invoice(startDate: date(2026, 4, 1), endDate: date(2026, 4, 30), totalAmount: 700, createdAt: date(2026, 5, 1))
@@ -173,7 +173,7 @@ final class AllDataExportTests: XCTestCase {
         XCTAssertEqual(try rows(.feedProducts)[1], ["Senior Feed", "Acme", FeedUnit.lbs.rawValue, ""])
         XCTAssertEqual(try rows(.feedPlan)[1], ["Storm", FeedTime.evening.rawValue, "Senior Feed", "Acme", "2.5",
                                                 FeedUnit.lbs.rawValue, "Kim", ""])
-        XCTAssertEqual(try rows(.barnNotes)[1], ["2026-05-03", BarnNoteCategory.general.rawValue, "Storm", "Fence fixed"])
+        XCTAssertEqual(try rows(.barnNotes)[1], ["2026-05-03", "18:05", BarnNoteCategory.general.rawValue, "Storm", "Fence fixed"])
         XCTAssertEqual(try rows(.supplies)[1], ["Shavings", "Bedding", "12.0", "bags", "4.0", ""])
         XCTAssertEqual(try rows(.invoices)[1], ["2026-05-01", "Jane Doe", "2026-04-01", "2026-04-30", "700.0"])
         XCTAssertEqual(try rows(.horseDocuments)[1].dropFirst().map { $0 }, ["Storm", "Coggins", DocumentType.pdf.rawValue])

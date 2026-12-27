@@ -133,6 +133,75 @@ final class DashboardQueriesTests: XCTestCase {
         XCTAssertEqual(try amounts(.allTime), [1, 2, 3, 4, 5])
     }
 
+    // MARK: - Barn and Schedule lists (#186)
+
+    func testReminderListFetchesCompletedOnlyWhenShown() throws {
+        context.insert(Reminder(title: "later", dueDate: days(2)))
+        context.insert(Reminder(title: "done", dueDate: days(-3), isCompleted: true))
+        context.insert(Reminder(title: "overdue", dueDate: days(-1)))
+        try context.save()
+
+        func titles(_ includeCompleted: Bool) throws -> [String] {
+            try context.fetch(DashboardQueries.reminderList(includeCompleted: includeCompleted)).map(\.title)
+        }
+        XCTAssertEqual(try titles(false), ["overdue", "later"])
+        XCTAssertEqual(try titles(true), ["done", "overdue", "later"])
+    }
+
+    func testUpcomingLessonListSkipsOnlyLessonsWithoutAScheduledDate() throws {
+        let unknown = Lesson(date: days(-4), notes: "unknown")
+        unknown.frequencyRaw = "fortnightly"
+        for lesson in [
+            Lesson(date: days(-1), notes: "past one-off"),
+            Lesson(date: days(-2), notes: "one-off with next", nextDate: days(3)),
+            Lesson(date: days(-3), notes: "weekly", frequency: .weekly),
+            unknown,
+        ] { context.insert(lesson) }
+        try context.save()
+
+        let all = try context.fetch(DashboardQueries.lessonList(upcomingOnly: false))
+        XCTAssertEqual(all.map(\.notes), ["past one-off", "one-off with next", "weekly", "unknown"])
+        let upcoming = try context.fetch(DashboardQueries.lessonList(upcomingOnly: true))
+        XCTAssertEqual(upcoming.map(\.notes), ["one-off with next", "weekly"])
+        XCTAssertEqual(upcoming.map(\.notes), all.filter { $0.scheduledDate() != nil }.map(\.notes))
+    }
+
+    func testBarnNoteCategoryPredicateMatchesTheCategoryProperty() throws {
+        for (index, category) in BarnNoteCategory.allCases.enumerated() {
+            context.insert(BarnNote(content: category.rawValue, date: days(Double(-index)), category: category))
+        }
+        let unknown = BarnNote(content: "unknown", date: days(-10))
+        unknown.categoryRaw = "mystery"
+        context.insert(unknown)
+        try context.save()
+
+        let all = try context.fetch(DashboardQueries.barnNotes(category: nil))
+        XCTAssertEqual(all.count, BarnNoteCategory.allCases.count + 1)
+        for category in BarnNoteCategory.allCases {
+            let fetched = try context.fetch(DashboardQueries.barnNotes(category: category))
+            XCTAssertEqual(fetched.map(\.content), all.filter { $0.category == category }.map(\.content), category.rawValue)
+        }
+    }
+
+    func testBarnNotesGroupByDayNewestFirst() {
+        let today = calendar.date(from: DateComponents(year: 2026, month: 5, day: 14))!
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        let older = calendar.date(byAdding: .day, value: -5, to: today)!
+        let notes = [
+            BarnNote(content: "a", date: today.addingTimeInterval(7200)),
+            BarnNote(content: "b", date: today),
+            BarnNote(content: "c", date: today.addingTimeInterval(-1)),
+            BarnNote(content: "d", date: older.addingTimeInterval(7200)),
+            BarnNote(content: "e", date: older),
+        ]
+        let grouped = BarnNoteDay.group(notes, calendar: calendar)
+        XCTAssertEqual(grouped.map(\.id), [today, yesterday, older])
+        XCTAssertEqual(grouped.map { $0.notes.map(\.content) }, [["a", "b"], ["c"], ["d", "e"]])
+        XCTAssertEqual(grouped[0].title(today: today, yesterday: yesterday), appLocalized("Today", comment: "Barn notes section for today"))
+        XCTAssertEqual(grouped[1].title(today: today, yesterday: yesterday), appLocalized("Yesterday", comment: "Barn notes section for yesterday"))
+        XCTAssertTrue(BarnNoteDay.group([], calendar: calendar).isEmpty)
+    }
+
     // MARK: - Supplies and lessons
 
     func testLowStockPredicateComparesQuantityToThreshold() throws {
@@ -254,18 +323,48 @@ final class DashboardQueriesTests: XCTestCase {
         otherDentist.horse = other
         try context.save()
 
-        let newest = NewestCareRecords.fetch(in: context)
-        let vet = NewestCareRecords.current(try context.fetch(DashboardQueries.vetScheduled), newest: newest.vet)
+        let vet = try context.fetch(DashboardQueries.vetScheduled(NewestCareRecords.scan(.vet, in: context).scheduled))
         XCTAssertEqual(vet.map(\.vetName), ["other", "new"], "soonest first, superseded left out")
-        let farrier = NewestCareRecords.current(try context.fetch(DashboardQueries.farrierScheduled), newest: newest.farrier)
+        let farrier = try context.fetch(DashboardQueries.farrierScheduled(NewestCareRecords.scan(.farrier, in: context).scheduled))
         XCTAssertEqual(farrier.map(\.farrierName), [])
-        let dentist = NewestCareRecords.current(try context.fetch(DashboardQueries.dentistScheduled), newest: newest.dentist)
+        let dentist = try context.fetch(DashboardQueries.dentistScheduled(NewestCareRecords.scan(.dentist, in: context).scheduled))
         XCTAssertEqual(dentist.map(\.dentistName), ["other", "new"])
 
         // The same records NotificationService schedules.
         let allVet = try context.fetch(FetchDescriptor<VetRecord>())
         let notified = NotificationCandidates.latestPerHorse(allVet, horse: { $0.horse }, date: { $0.date }, due: { $0.nextDueDate })
         XCTAssertEqual(Set(notified.compactMap { $0.nextDueDate == nil ? nil : $0.vetName }), Set(vet.map(\.vetName)))
+    }
+
+    /// Ties and records without a horse stay in the lists, as in `current`.
+    func testScheduledIDsMatchCurrentRecords() throws {
+        let horse = Horse(name: "Storm")
+        context.insert(horse)
+        let visit = days(-5)
+        let records = [
+            VetRecord(date: visit, vetName: "tie A", nextDueDate: days(30, from: visit)),
+            VetRecord(date: visit, vetName: "tie B", nextDueDate: days(30, from: visit)),
+            VetRecord(date: visit, vetName: "same day, due sooner", nextDueDate: days(10, from: visit)),
+            VetRecord(date: days(-60), vetName: "superseded", nextDueDate: days(1)),
+            VetRecord(date: days(-400), vetName: "no horse", nextDueDate: days(-35)),
+            VetRecord(date: days(-1), vetName: "no horse or due date"),
+        ]
+        for record in records { context.insert(record) }
+        for record in records.prefix(4) { record.horse = horse }
+        try context.save()
+
+        let scan = try NewestCareRecords.scan(.vet, in: context)
+        let due = try context.fetch(FetchDescriptor<VetRecord>(
+            predicate: #Predicate { $0.nextDueDate != nil }, sortBy: [SortDescriptor(\.nextDueDate)]
+        ))
+        let current = NewestCareRecords.current(due, newest: scan.newest)
+        XCTAssertEqual(Set(current.map(\.vetName)), ["no horse", "tie A", "tie B"])
+        XCTAssertEqual(Set(scan.scheduled), Set(current.map(\.persistentModelID)))
+        XCTAssertEqual(scan.scheduled.first, records[4].persistentModelID, "soonest first")
+        let listed = try context.fetch(DashboardQueries.vetScheduled(scan.scheduled))
+        XCTAssertEqual(listed.map(\.nextDueDate), current.map(\.nextDueDate))
+        XCTAssertEqual(Set(listed.map(\.vetName)), Set(current.map(\.vetName)))
+        XCTAssertTrue(NewestCareRecords.current(due, newest: nil).isEmpty, "nothing shows before the first scan")
     }
 
     // MARK: - Schedule index
@@ -387,6 +486,190 @@ final class DashboardQueriesTests: XCTestCase {
 }
 
 // MARK: - Performance
+
+// MARK: - Newest care records store
+
+/// #183: which saves rescan which care kinds, and what the shared store publishes.
+@MainActor
+final class NewestCareRecordsStoreTests: XCTestCase {
+    private var container: ModelContainer!
+    private var context: ModelContext!
+    /// The kinds of each scan the store ran, in order.
+    private var scans: [Set<CareKind>] = []
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        container = try ModelContainer(
+            for: BarnHubSchema.schema,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        context = ModelContext(container)
+        context.autosaveEnabled = false
+        scans = []
+    }
+
+    override func tearDown() {
+        context = nil
+        container = nil
+        super.tearDown()
+    }
+
+    /// A store that has done its first read, with `scans` recording later ones.
+    private func makeStore(during: @escaping @MainActor (Set<CareKind>) throws -> Void = { _ in }) async -> NewestCareRecordsStore {
+        let store = NewestCareRecordsStore(container: container, debounce: .milliseconds(50)) { [unowned self] kinds, container in
+            let result = try await NewestCareRecords.scan(kinds, in: container)
+            scans.append(kinds)
+            try during(kinds)
+            return result
+        }
+        XCTAssertNil(store.newest)
+        XCTAssertNil(store.scheduledIDs(.vet))
+        store.invalidate()
+        await settle(store)
+        XCTAssertEqual(scans, [Set(CareKind.allCases)])
+        XCTAssertNotNil(store.newest)
+        scans = []
+        return store
+    }
+
+    /// Delivers posted saves, then waits for the refresh they started.
+    private func settle(_ store: NewestCareRecordsStore) async {
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        await store.refreshTask?.value
+    }
+
+    private func insertVet(_ name: String, daysAgo: Double, dueIn: Double, horse: Horse?) -> VetRecord {
+        let record = VetRecord(
+            date: .now.addingTimeInterval(-daysAgo * 86_400), vetName: name,
+            nextDueDate: .now.addingTimeInterval(dueIn * 86_400)
+        )
+        context.insert(record)
+        record.horse = horse
+        return record
+    }
+
+    func testUnrelatedSavesDontScan() async throws {
+        let horse = Horse(name: "Storm")
+        context.insert(horse)
+        try context.save()
+        let store = await makeStore()
+
+        // Linked to the horse where possible, which reports the horse as updated.
+        let reminder = Reminder(), note = BarnNote(), lesson = Lesson(), weight = WeightEntry()
+        let models: [any PersistentModel] = [Transaction(), SupplyItem(), Client(), reminder, note, lesson, weight]
+        for model in models { context.insert(model) }
+        reminder.horse = horse
+        note.horse = horse
+        lesson.horse = horse
+        weight.horse = horse
+        try context.save()
+        horse.name = "Bella"
+        try context.save()
+        await settle(store)
+        XCTAssertEqual(scans, [])
+    }
+
+    func testSaveScansOnlyTheChangedKind() async throws {
+        let horse = Horse(name: "Storm")
+        context.insert(horse)
+        let old = insertVet("old", daysAgo: 60, dueIn: 2, horse: horse)
+        try context.save()
+        let store = await makeStore()
+        XCTAssertEqual(store.scheduledIDs(.vet), [old.persistentModelID])
+
+        let new = insertVet("new", daysAgo: 1, dueIn: 30, horse: horse)
+        try context.save()
+        await settle(store)
+        XCTAssertEqual(scans, [[.vet]])
+        XCTAssertEqual(store.scheduledIDs(.vet), [new.persistentModelID])
+        XCTAssertEqual(store.newest?.vet[horse.persistentModelID], new.supersedeKey)
+
+        // Linking through the horse's list moves the record too.
+        horse.vetRecords = [old]
+        try context.save()
+        await settle(store)
+        XCTAssertEqual(scans, [[.vet], [.vet]])
+        XCTAssertEqual(Set(store.scheduledIDs(.vet) ?? []), [old.persistentModelID, new.persistentModelID])
+
+        // Deleting the horse (in another context) can cascade to every kind.
+        XCTAssertTrue(RecordRemoval.delete(horse, in: context))
+        await settle(store)
+        XCTAssertEqual(scans.last, Set(CareKind.allCases))
+        XCTAssertEqual(store.scheduledIDs(.vet), [new.persistentModelID])
+    }
+
+    func testBurstOfSavesScansOnce() async throws {
+        let store = await makeStore()
+        for index in 0..<5 {
+            _ = insertVet("\(index)", daysAgo: 1, dueIn: 1, horse: nil)
+            context.insert(DentistVisit())
+            try context.save()
+        }
+        await settle(store)
+        XCTAssertEqual(scans, [[.vet, .dentist]])
+        XCTAssertEqual(store.scheduledIDs(.vet)?.count, 5)
+    }
+
+    func testSaveDuringAScanDropsItsResult() async throws {
+        var store: NewestCareRecordsStore!
+        var published: [Int?] = []
+        var raced = false
+        store = await makeStore { [unowned self] kinds in
+            guard kinds == [.vet] else { return }
+            published.append(store.scheduledIDs(.vet)?.count)
+            guard !raced else { return }
+            raced = true
+            // Changed after the scan read the table, before its result is published.
+            store.invalidate([.vet])
+            _ = insertVet("second", daysAgo: 1, dueIn: 2, horse: nil)
+            try context.save()
+        }
+        _ = insertVet("first", daysAgo: 1, dueIn: 1, horse: nil)
+        try context.save()
+        await settle(store)
+        XCTAssertEqual(scans, [[.vet], [.vet]])
+        XCTAssertEqual(published, [0, 0], "the first scan's one record was never published")
+        XCTAssertEqual(store.scheduledIDs(.vet)?.count, 2)
+    }
+
+    func testFailedScanKeepsValuesAndRetriesWithTheNextChange() async throws {
+        var fails = false
+        let store = await makeStore { _ in if fails { throw CancellationError() } }
+        fails = true
+        _ = insertVet("vet", daysAgo: 1, dueIn: 1, horse: nil)
+        try context.save()
+        await settle(store)
+        XCTAssertEqual(store.scheduledIDs(.vet), [])
+        fails = false
+        store.invalidate([.farrier])
+        await settle(store)
+        XCTAssertEqual(scans, [[.vet], [.vet, .farrier]])
+        XCTAssertEqual(store.scheduledIDs(.vet)?.count, 1)
+    }
+
+    func testSavesInAnotherStoreAreIgnored() async throws {
+        let store = await makeStore()
+        let other = ModelContext(try ModelContainer(
+            for: BarnHubSchema.schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        ))
+        other.insert(VetRecord())
+        try other.save()
+        await settle(store)
+        XCTAssertEqual(scans, [])
+    }
+
+    func testSaveWithoutIdentifiersChangesEveryKind() {
+        let all = Set(CareKind.allCases)
+        typealias Key = ModelContext.NotificationKey
+        XCTAssertEqual(CareKind.changed(in: nil), all)
+        XCTAssertEqual(CareKind.changed(in: [:]), all)
+        let none: [PersistentIdentifier] = []
+        XCTAssertEqual(CareKind.changed(in: [Key.updatedIdentifiers.rawValue: none]), [])
+        XCTAssertEqual(CareKind.changed(in: [
+            Key.updatedIdentifiers.rawValue: none, Key.invalidatedAllIdentifiers.rawValue: true,
+        ]), all)
+    }
+}
 
 /// Vet-scale data (#32): 100 horses, 50 clients, 5,000 transactions and ~1,000
 /// care records. The store is seeded once for the class; each `measure` block

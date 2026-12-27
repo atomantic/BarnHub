@@ -564,13 +564,8 @@ private struct ScheduleEventsQuery<Content: View>: View {
     let window: DateInterval
     private let content: (ScheduleEventIndex) -> Content
 
-    @Environment(\.modelContext) private var modelContext
-    @Environment(SyncMonitor.self) private var syncMonitor
+    @Environment(NewestCareRecordsStore.self) private var careRecords
     @Environment(\.locale) private var locale
-    /// Bumped on every save and CloudKit import, so the newest-record map (not a
-    /// `@Query`) is rebuilt only when the data changes, not on every render.
-    @State private var dataVersion = 0
-    @State private var newestCare = NewestCareRecordsCache()
 
     @Query private var reminders: [Reminder]
     @Query private var vetRecords: [VetRecord]
@@ -599,13 +594,9 @@ private struct ScheduleEventsQuery<Content: View>: View {
                 farrierVisits: farrierVisits,
                 dentistVisits: dentistVisits,
                 lessons: lessons,
-                newest: newestCare.value(version: dataVersion, context: modelContext)
+                newest: careRecords.newest
             ),
             window: window
         ))
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
-            dataVersion &+= 1
-        }
-        .onChange(of: syncMonitor.importVersion) { dataVersion &+= 1 }
     }
 }
