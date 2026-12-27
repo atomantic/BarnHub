@@ -11,6 +11,7 @@
 - Sync status icons remain legible in the sidebar and on the Home header, failed sync uses a distinct icon, and VoiceOver reads the sidebar status once. The Mac export sheet hides its decorative icon and supports Return and Escape (#130).
 - Settings shows every currency name, and the Mac paywall's Close button, in your language. Lifetime PRO owners no longer see Manage Subscription unless a subscription is still active, and feedback sent from an iPad says iPadOS (#206).
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
+- Upcoming one-off and recurring lessons send local notifications and appear in the morning summary. Tapping a lesson alert opens Lessons (#136).
 
 ## 1.7.2
 

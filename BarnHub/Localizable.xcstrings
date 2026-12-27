@@ -22780,7 +22780,7 @@
       }
     },
     "Lesson" : {
-      "comment" : "Schedule event type\nTransaction category",
+      "comment" : "Schedule event type\nTransaction category\nNotification title for an upcoming lesson",
       "localizations" : {
         "de" : {
           "stringUnit" : {

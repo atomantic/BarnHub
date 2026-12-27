@@ -121,6 +121,112 @@ final class NotificationServiceTests: XCTestCase {
         return horse
     }
 
+    // MARK: - Lessons
+
+    func test_lessonsScheduleOneOffAndRecurringOccurrencesWithinTheWindow() async throws {
+        let context = try makeContext()
+        let lesson = Lesson(date: day(0, hour: 7, minute: 30), lessonType: .group)
+        let client = Client(firstName: "Taylor", lastName: "Rider")
+        context.insert(lesson)
+        context.insert(client)
+        lesson.client = client
+        lesson.horse = addHorse("Clover", to: context)
+        context.insert(Lesson(date: day(-30), frequency: .weekly, nextDate: day(-6, hour: 14)))
+        context.insert(Lesson(date: day(-2), nextDate: day(30, hour: 23)))
+        context.insert(Lesson(date: day(31)))
+        context.insert(Lesson(date: day(-1)))
+        try context.save()
+
+        let center = FakeNotificationCenter()
+        let early = day(0, hour: 6)
+        let service = NotificationService(center: center, defaults: defaults, calendar: calendar, now: { early })
+        await service.sync(context: context)
+
+        let requests = itemRequests(center)
+        XCTAssertEqual(requests.compactMap(fireDate).sorted(),
+                       [lesson.date] + [1, 8, 15, 22, 29, 30].map { day($0, hour: NotificationPlanner.itemHour) })
+        XCTAssertTrue(requests.allSatisfy { $0.content.userInfo["deepLink"] as? String == "barnhub://schedule/lessons" })
+        let oneOff = try XCTUnwrap(requests.first { fireDate($0) == lesson.date })
+        XCTAssertTrue(oneOff.content.body.contains("Taylor Rider"))
+        XCTAssertTrue(oneOff.content.body.contains("Clover"))
+        XCTAssertTrue(oneOff.content.body.contains(LessonType.group.displayName))
+        XCTAssertEqual(center.requests[NotificationPlanner.summaryIdentifier]?.content.body,
+                       NotificationPlanner.summaryBody(overdue: 0, dueToday: 1))
+
+        await makeService(center).sync(context: context)
+        XCTAssertFalse(itemRequests(center).contains { $0.identifier == oneOff.identifier })
+        XCTAssertEqual(center.requests[NotificationPlanner.summaryIdentifier]?.content.body,
+                       NotificationPlanner.summaryBody(overdue: 0, dueToday: 1),
+                       "Today's lesson does not count as overdue tomorrow")
+    }
+
+    func test_lessonRequestsSurviveReopeningTheStoreAndFollowEditsAndDeletion() async throws {
+        let center = FakeNotificationCenter()
+        let configuration: ModelConfiguration
+        let initial: UNNotificationRequest
+        do {
+            let container = try makeOnDiskContainer()
+            configuration = try XCTUnwrap(container.configurations.first)
+            let context = ModelContext(container)
+            context.insert(Lesson(date: day(2, hour: 10)))
+            try context.save()
+            await makeService(center).sync(context: context)
+            initial = try XCTUnwrap(itemRequests(center).first)
+        }
+
+        let reopened = try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
+        let context = ModelContext(reopened)
+        let service = makeService(center)
+        center.resetCounters()
+        await service.sync(context: context)
+        XCTAssertEqual(itemRequests(center).map(\.identifier), [initial.identifier])
+        XCTAssertEqual(center.addCount, 0)
+        XCTAssertEqual(center.removeCount, 0)
+
+        let lesson = try XCTUnwrap(context.fetch(FetchDescriptor<Lesson>()).first)
+        lesson.date = day(2, hour: 14)
+        try context.save()
+        await service.sync(context: context)
+        let edited = try XCTUnwrap(center.requests[initial.identifier])
+        XCTAssertNotEqual(edited.content.body, initial.content.body)
+
+        lesson.date = day(3, hour: 14)
+        try context.save()
+        await service.sync(context: context)
+        XCTAssertNil(center.requests[initial.identifier])
+        XCTAssertEqual(itemRequests(center).compactMap(fireDate), [day(3, hour: NotificationPlanner.itemHour)])
+
+        context.delete(lesson)
+        try context.save()
+        await service.sync(context: context)
+        XCTAssertTrue(center.requests.isEmpty)
+    }
+
+    func test_recurringLessonsShareTheCapWithPendingReminders() async throws {
+        let context = try makeContext()
+        context.insert(Reminder(title: "Feed", dueDate: day(10)))
+        try context.save()
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+        let reminder = try XCTUnwrap(itemRequests(center).first)
+
+        for _ in 0..<3 {
+            context.insert(Lesson(date: day(1, hour: 13), frequency: .daily))
+        }
+        try context.save()
+        // Simulate a form with pending edits, so the sync preserves previously
+        // scheduled reminders while it reads the committed lessons.
+        context.insert(Reminder(title: "Unsaved", dueDate: day(10)))
+        await service.sync(context: context)
+
+        XCTAssertNotNil(center.requests[reminder.identifier])
+        XCTAssertEqual(itemRequests(center).count, NotificationPlanner.maxItemRequests)
+        XCTAssertEqual(center.requests.count, NotificationPlanner.maxItemRequests + 1)
+        XCTAssertEqual(center.requests[NotificationPlanner.summaryIdentifier]?.content.body,
+                       NotificationPlanner.summaryBody(overdue: 0, dueToday: 3))
+    }
+
     // MARK: - Cap
 
     func test_regularAlertDoesNotFireAgainAsLateAfterRelaunch() async throws {
@@ -322,9 +428,11 @@ final class NotificationServiceTests: XCTestCase {
         var releaseScan: CheckedContinuation<Void, Never>?
         var scans = 0
         let service = NotificationService(center: center, defaults: defaults, calendar: calendar, now: { fixedNow }) {
-            container in
+            container, now, calendar, includeReminders in
             scans += 1
-            let snapshot = try await NotificationCandidates.scan(in: container)
+            let snapshot = try await NotificationCandidates.scan(
+                in: container, now: now, calendar: calendar, includeReminders: includeReminders
+            )
             if scans == 1, !Task.isCancelled {
                 await withCheckedContinuation { continuation in
                     releaseScan = continuation
