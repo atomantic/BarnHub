@@ -10481,108 +10481,108 @@
         }
       }
     },
-    "BarnHub doesn't keep your data on its own or any third-party servers. It lives on your devices and in your own iCloud account, so this deletes it from your iCloud and from every device signed in to it, not just this one.\n\nYou can also delete all horse and client documents and photos, or keep them. Keeping them also keeps the horses and clients they belong to." : {
+    "BarnHub doesn't keep your data on its own or any third-party servers. It lives on your devices and in your own iCloud account, so this deletes it from your iCloud and from every device signed in to it, not just this one.\n\nYou can also delete all saved horse and client documents (PDFs and document photos), or keep them. Keeping them also keeps the horses and clients they belong to. Horses without saved documents (including their profile photos) and feed photos are still deleted." : {
       "comment" : "Delete All Data first alert message: where data lives and the documents choice",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub speichert deine Daten weder auf eigenen noch auf fremden Servern. Sie liegen auf deinen Geräten und in deinem eigenen iCloud-Account. Deshalb werden sie aus deiner iCloud und von jedem damit angemeldeten Gerät gelöscht, nicht nur von diesem.\n\nDu kannst auch alle Pferde- und Kundendokumente und -fotos löschen oder sie behalten. Wenn du sie behältst, bleiben auch die zugehörigen Pferde und Kunden erhalten."
+            "value" : "BarnHub speichert deine Daten weder auf eigenen noch auf fremden Servern. Sie liegen auf deinen Geräten und in deinem eigenen iCloud-Account. Deshalb werden sie aus deiner iCloud und von jedem damit angemeldeten Gerät gelöscht, nicht nur von diesem.\n\nDu kannst auch alle gespeicherten Pferde- und Kundendokumente (PDFs und Dokumentfotos) löschen oder sie behalten. Wenn du sie behältst, bleiben auch die zugehörigen Pferde und Kunden erhalten. Pferde ohne gespeicherte Dokumente (samt ihrer Profilfotos) und Futterfotos werden trotzdem gelöscht."
           }
         },
         "es-ES" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este.\n\nTambién puedes eliminar todos los documentos y fotos de caballos y clientes, o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen."
+            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este.\n\nTambién puedes eliminar todos los documentos guardados de caballos y clientes (PDF y fotos de documentos), o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen. Los caballos sin documentos guardados (incluidas sus fotos de perfil) y las fotos de piensos se eliminan igualmente."
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este.\n\nTambién puedes eliminar todos los documentos y fotos de caballos y clientes, o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen."
+            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este.\n\nTambién puedes eliminar todos los documentos guardados de caballos y clientes (PDF y fotos de documentos), o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen. Los caballos sin documentos guardados (incluidas sus fotos de perfil) y las fotos de alimentos se eliminan de todos modos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub ne conserve vos données sur aucun serveur, ni le sien ni celui d'un tiers. Elles se trouvent sur vos appareils et dans votre propre compte iCloud : cette action les supprime donc de votre iCloud et de tous les appareils connectés à ce compte, pas seulement de celui-ci.\n\nVous pouvez aussi supprimer tous les documents et photos des chevaux et des clients, ou les conserver. Les conserver garde aussi les chevaux et clients auxquels ils appartiennent."
+            "value" : "BarnHub ne conserve vos données sur aucun serveur, ni le sien ni celui d'un tiers. Elles se trouvent sur vos appareils et dans votre propre compte iCloud : cette action les supprime donc de votre iCloud et de tous les appareils connectés à ce compte, pas seulement de celui-ci.\n\nVous pouvez aussi supprimer tous les documents enregistrés des chevaux et des clients (PDF et photos de documents), ou les conserver. Les conserver garde aussi les chevaux et clients auxquels ils appartiennent. Les chevaux sans document enregistré (y compris leurs photos de profil) et les photos d'aliments sont quand même supprimés."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub non conserva i tuoi dati su server propri o di terzi. Si trovano sui tuoi dispositivi e nel tuo account iCloud, quindi questa azione li elimina dal tuo iCloud e da tutti i dispositivi collegati, non solo da questo.\n\nPuoi anche eliminare tutti i documenti e le foto di cavalli e clienti, oppure conservarli. Conservandoli, restano anche i cavalli e i clienti a cui appartengono."
+            "value" : "BarnHub non conserva i tuoi dati su server propri o di terzi. Si trovano sui tuoi dispositivi e nel tuo account iCloud, quindi questa azione li elimina dal tuo iCloud e da tutti i dispositivi collegati, non solo da questo.\n\nPuoi anche eliminare tutti i documenti salvati di cavalli e clienti (PDF e foto di documenti), oppure conservarli. Conservandoli, restano anche i cavalli e i clienti a cui appartengono. I cavalli senza documenti salvati (comprese le loro foto del profilo) e le foto dei mangimi vengono comunque eliminati."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub bewaart je gegevens niet op eigen servers of die van derden. Ze staan op je apparaten en in je eigen iCloud-account, dus dit verwijdert ze uit je iCloud en van elk apparaat dat daarmee is ingelogd, niet alleen van dit apparaat.\n\nJe kunt ook alle documenten en foto's van paarden en klanten verwijderen, of ze bewaren. Als je ze bewaart, blijven ook de paarden en klanten waar ze bij horen bewaard."
+            "value" : "BarnHub bewaart je gegevens niet op eigen servers of die van derden. Ze staan op je apparaten en in je eigen iCloud-account, dus dit verwijdert ze uit je iCloud en van elk apparaat dat daarmee is ingelogd, niet alleen van dit apparaat.\n\nJe kunt ook alle opgeslagen documenten van paarden en klanten (pdf's en documentfoto's) verwijderen, of ze bewaren. Als je ze bewaart, blijven ook de paarden en klanten waar ze bij horen bewaard. Paarden zonder opgeslagen documenten (inclusief hun profielfoto's) en voerfoto's worden toch verwijderd."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O BarnHub não guarda seus dados em servidores próprios nem de terceiros. Eles ficam nos seus dispositivos e na sua própria conta do iCloud, então isso os exclui do seu iCloud e de todos os dispositivos conectados a ela, não só deste.\n\nVocê também pode excluir todos os documentos e fotos de cavalos e clientes, ou mantê-los. Ao mantê-los, os cavalos e clientes a que pertencem também são mantidos."
+            "value" : "O BarnHub não guarda seus dados em servidores próprios nem de terceiros. Eles ficam nos seus dispositivos e na sua própria conta do iCloud, então isso os exclui do seu iCloud e de todos os dispositivos conectados a ela, não só deste.\n\nVocê também pode excluir todos os documentos salvos de cavalos e clientes (PDFs e fotos de documentos), ou mantê-los. Ao mantê-los, os cavalos e clientes a que pertencem também são mantidos. Os cavalos sem documentos salvos (incluindo as fotos de perfil) e as fotos de rações são excluídos mesmo assim."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub sparar inte dina data på egna eller andras servrar. De finns på dina enheter och i ditt eget iCloud-konto, så detta raderar dem från din iCloud och från alla enheter som är inloggade på det, inte bara den här.\n\nDu kan också radera alla dokument och foton för hästar och kunder, eller behålla dem. Om du behåller dem behålls även hästarna och kunderna de hör till."
+            "value" : "BarnHub sparar inte dina data på egna eller andras servrar. De finns på dina enheter och i ditt eget iCloud-konto, så detta raderar dem från din iCloud och från alla enheter som är inloggade på det, inte bara den här.\n\nDu kan också radera alla sparade häst- och kunddokument (PDF:er och dokumentfoton), eller behålla dem. Om du behåller dem behålls även hästarna och kunderna de hör till. Hästar utan sparade dokument (inklusive deras profilbilder) och foderfoton raderas ändå."
           }
         }
       }
     },
-    "BarnHub doesn't keep your data on its own or any third-party servers. It lives on your devices and in your own iCloud account, so this deletes it from your iCloud and from every device signed in to it, not just this one. Then the folder is restored.\n\nYou can also delete all horse and client documents and photos, or keep them. Keeping them also keeps the horses and clients they belong to, and the restore skips the ones that are also in the folder." : {
+    "BarnHub doesn't keep your data on its own or any third-party servers. It lives on your devices and in your own iCloud account, so this deletes it from your iCloud and from every device signed in to it, not just this one. Then the folder is restored.\n\nYou can also delete all saved horse and client documents (PDFs and document photos), or keep them. Keeping them also keeps the horses and clients they belong to, and the restore skips the ones that are also in the folder. Horses without saved documents (including their profile photos) and feed photos are still deleted." : {
       "comment" : "Delete All Data, Then Restore first dialog: where data lives and the documents choice",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub speichert deine Daten weder auf eigenen noch auf fremden Servern. Sie liegen auf deinen Geräten und in deinem eigenen iCloud-Account. Deshalb werden sie aus deiner iCloud und von jedem damit angemeldeten Gerät gelöscht, nicht nur von diesem. Danach wird der Ordner wiederhergestellt.\n\nDu kannst auch alle Pferde- und Kundendokumente und -fotos löschen oder sie behalten. Wenn du sie behältst, bleiben auch die zugehörigen Pferde und Kunden erhalten, und die Wiederherstellung überspringt die, die auch im Ordner sind."
+            "value" : "BarnHub speichert deine Daten weder auf eigenen noch auf fremden Servern. Sie liegen auf deinen Geräten und in deinem eigenen iCloud-Account. Deshalb werden sie aus deiner iCloud und von jedem damit angemeldeten Gerät gelöscht, nicht nur von diesem. Danach wird der Ordner wiederhergestellt.\n\nDu kannst auch alle gespeicherten Pferde- und Kundendokumente (PDFs und Dokumentfotos) löschen oder sie behalten. Wenn du sie behältst, bleiben auch die zugehörigen Pferde und Kunden erhalten, und die Wiederherstellung überspringt die, die auch im Ordner sind. Pferde ohne gespeicherte Dokumente (samt ihrer Profilfotos) und Futterfotos werden trotzdem gelöscht."
           }
         },
         "es-ES" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este. Después se restaura la carpeta.\n\nTambién puedes eliminar todos los documentos y fotos de caballos y clientes, o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen, y la restauración omite los que también están en la carpeta."
+            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este. Después se restaura la carpeta.\n\nTambién puedes eliminar todos los documentos guardados de caballos y clientes (PDF y fotos de documentos), o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen, y la restauración omite los que también están en la carpeta. Los caballos sin documentos guardados (incluidas sus fotos de perfil) y las fotos de piensos se eliminan igualmente."
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este. Después se restaura la carpeta.\n\nTambién puedes eliminar todos los documentos y fotos de caballos y clientes, o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen, y la restauración omite los que también están en la carpeta."
+            "value" : "BarnHub no guarda tus datos en servidores propios ni de terceros. Están en tus dispositivos y en tu propia cuenta de iCloud, así que esto los elimina de tu iCloud y de todos los dispositivos con esa sesión, no solo de este. Después se restaura la carpeta.\n\nTambién puedes eliminar todos los documentos guardados de caballos y clientes (PDF y fotos de documentos), o conservarlos. Si los conservas, también se conservan los caballos y clientes a los que pertenecen, y la restauración omite los que también están en la carpeta. Los caballos sin documentos guardados (incluidas sus fotos de perfil) y las fotos de alimentos se eliminan de todos modos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub ne conserve vos données sur aucun serveur, ni le sien ni celui d'un tiers. Elles se trouvent sur vos appareils et dans votre propre compte iCloud : cette action les supprime donc de votre iCloud et de tous les appareils connectés à ce compte, pas seulement de celui-ci. Le dossier est ensuite restauré.\n\nVous pouvez aussi supprimer tous les documents et photos des chevaux et des clients, ou les conserver. Les conserver garde aussi les chevaux et clients auxquels ils appartiennent, et la restauration ignore ceux qui sont aussi dans le dossier."
+            "value" : "BarnHub ne conserve vos données sur aucun serveur, ni le sien ni celui d'un tiers. Elles se trouvent sur vos appareils et dans votre propre compte iCloud : cette action les supprime donc de votre iCloud et de tous les appareils connectés à ce compte, pas seulement de celui-ci. Le dossier est ensuite restauré.\n\nVous pouvez aussi supprimer tous les documents enregistrés des chevaux et des clients (PDF et photos de documents), ou les conserver. Les conserver garde aussi les chevaux et clients auxquels ils appartiennent, et la restauration ignore ceux qui sont aussi dans le dossier. Les chevaux sans document enregistré (y compris leurs photos de profil) et les photos d'aliments sont quand même supprimés."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub non conserva i tuoi dati su server propri o di terzi. Si trovano sui tuoi dispositivi e nel tuo account iCloud, quindi questa azione li elimina dal tuo iCloud e da tutti i dispositivi collegati, non solo da questo. Poi la cartella viene ripristinata.\n\nPuoi anche eliminare tutti i documenti e le foto di cavalli e clienti, oppure conservarli. Conservandoli, restano anche i cavalli e i clienti a cui appartengono, e il ripristino salta quelli presenti anche nella cartella."
+            "value" : "BarnHub non conserva i tuoi dati su server propri o di terzi. Si trovano sui tuoi dispositivi e nel tuo account iCloud, quindi questa azione li elimina dal tuo iCloud e da tutti i dispositivi collegati, non solo da questo. Poi la cartella viene ripristinata.\n\nPuoi anche eliminare tutti i documenti salvati di cavalli e clienti (PDF e foto di documenti), oppure conservarli. Conservandoli, restano anche i cavalli e i clienti a cui appartengono, e il ripristino salta quelli presenti anche nella cartella. I cavalli senza documenti salvati (comprese le loro foto del profilo) e le foto dei mangimi vengono comunque eliminati."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub bewaart je gegevens niet op eigen servers of die van derden. Ze staan op je apparaten en in je eigen iCloud-account, dus dit verwijdert ze uit je iCloud en van elk apparaat dat daarmee is ingelogd, niet alleen van dit apparaat. Daarna wordt de map hersteld.\n\nJe kunt ook alle documenten en foto's van paarden en klanten verwijderen, of ze bewaren. Als je ze bewaart, blijven ook de paarden en klanten waar ze bij horen bewaard, en slaat het herstel de exemplaren over die ook in de map staan."
+            "value" : "BarnHub bewaart je gegevens niet op eigen servers of die van derden. Ze staan op je apparaten en in je eigen iCloud-account, dus dit verwijdert ze uit je iCloud en van elk apparaat dat daarmee is ingelogd, niet alleen van dit apparaat. Daarna wordt de map hersteld.\n\nJe kunt ook alle opgeslagen documenten van paarden en klanten (pdf's en documentfoto's) verwijderen, of ze bewaren. Als je ze bewaart, blijven ook de paarden en klanten waar ze bij horen bewaard, en slaat het herstel de exemplaren over die ook in de map staan. Paarden zonder opgeslagen documenten (inclusief hun profielfoto's) en voerfoto's worden toch verwijderd."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O BarnHub não guarda seus dados em servidores próprios nem de terceiros. Eles ficam nos seus dispositivos e na sua própria conta do iCloud, então isso os exclui do seu iCloud e de todos os dispositivos conectados a ela, não só deste. Depois, a pasta é restaurada.\n\nVocê também pode excluir todos os documentos e fotos de cavalos e clientes, ou mantê-los. Ao mantê-los, os cavalos e clientes a que pertencem também são mantidos, e a restauração ignora os que também estão na pasta."
+            "value" : "O BarnHub não guarda seus dados em servidores próprios nem de terceiros. Eles ficam nos seus dispositivos e na sua própria conta do iCloud, então isso os exclui do seu iCloud e de todos os dispositivos conectados a ela, não só deste. Depois, a pasta é restaurada.\n\nVocê também pode excluir todos os documentos salvos de cavalos e clientes (PDFs e fotos de documentos), ou mantê-los. Ao mantê-los, os cavalos e clientes a que pertencem também são mantidos, e a restauração ignora os que também estão na pasta. Os cavalos sem documentos salvos (incluindo as fotos de perfil) e as fotos de rações são excluídos mesmo assim."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BarnHub sparar inte dina data på egna eller andras servrar. De finns på dina enheter och i ditt eget iCloud-konto, så detta raderar dem från din iCloud och från alla enheter som är inloggade på det, inte bara den här. Sedan återställs mappen.\n\nDu kan också radera alla dokument och foton för hästar och kunder, eller behålla dem. Om du behåller dem behålls även hästarna och kunderna de hör till, och återställningen hoppar över de som också finns i mappen."
+            "value" : "BarnHub sparar inte dina data på egna eller andras servrar. De finns på dina enheter och i ditt eget iCloud-konto, så detta raderar dem från din iCloud och från alla enheter som är inloggade på det, inte bara den här. Sedan återställs mappen.\n\nDu kan också radera alla sparade häst- och kunddokument (PDF:er och dokumentfoton), eller behålla dem. Om du behåller dem behålls även hästarna och kunderna de hör till, och återställningen hoppar över de som också finns i mappen. Hästar utan sparade dokument (inklusive deras profilbilder) och foderfoton raderas ändå."
           }
         }
       }
@@ -24066,6 +24066,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Underhåll"
+          }
+        }
+      }
+    },
+    "Manage" : {
+      "comment" : "Action on a client's Horses section header",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwalten"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestionar"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Administrar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gérer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestisci"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beheren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerenciar"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hantera"
           }
         }
       }
@@ -40311,6 +40364,59 @@
         }
       }
     },
+    "View Payment History" : {
+      "comment" : "Link from a client to their payment history",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlungsverlauf anzeigen"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver historial de pagos"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver historial de pagos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir l’historique des paiements"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra cronologia pagamenti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betalingsgeschiedenis bekijken"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver histórico de pagamentos"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa betalningshistorik"
+          }
+        }
+      }
+    },
     "View All Transactions" : {
       "comment" : "A button label that links to a view of all a client's transactions.",
       "isCommentAutoGenerated" : true,
@@ -40838,6 +40944,19 @@
             "value" : "Vikt (lbs)"
           }
         }
+      }
+    },
+    "Enter a valid weight greater than zero." : {
+      "comment" : "Validation error when logging a horse weight",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Gib ein gültiges Gewicht größer als null ein." } },
+        "es-ES" : { "stringUnit" : { "state" : "translated", "value" : "Introduce un peso válido mayor que cero." } },
+        "es-MX" : { "stringUnit" : { "state" : "translated", "value" : "Ingresa un peso válido mayor que cero." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Saisissez un poids valide supérieur à zéro." } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Inserisci un peso valido maggiore di zero." } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Voer een geldig gewicht groter dan nul in." } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Digite um peso válido maior que zero." } },
+        "sv" : { "stringUnit" : { "state" : "translated", "value" : "Ange en giltig vikt större än noll." } }
       }
     },
     "Weight logged: %lld lbs" : {

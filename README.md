@@ -69,11 +69,8 @@ To launch the app with sample data for development or screenshots:
 Screenshots can be regenerated automatically:
 
 ```bash
-xcodebuild test \
-  -project BarnHub.xcodeproj \
-  -scheme BarnHub \
-  -only-testing:BarnHubUITests/ScreenshotTests \
-  -destination 'platform=iOS Simulator,name=iPhone 16 Pro Max'
+./take_screenshots.sh         # iPhone and iPad, all languages; --help for options
+./take_screenshots_macos.sh   # native Mac app, all languages
 ```
 
 ## License

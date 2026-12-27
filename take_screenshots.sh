@@ -13,6 +13,11 @@
 #   ./take_screenshots.sh --screen 01_home      # only capture one screen, all languages/devices
 #   ./take_screenshots.sh --screen 01_home en   # one screen, specific language
 #
+# Simulators: the newest installed iOS runtime's "iPhone 17 Pro Max" and
+# "iPad Pro 13-inch (M5)" (or another Pro Max / 13-inch iPad Pro). Override the
+# names with IPHONE_SIM / IPAD_SIM, and pin a runtime with SIM_OS (e.g.
+# SIM_OS=26.5). The Duo takes DUO_SIMULATOR_NAME / DUO_SIMULATOR_OS.
+#
 
 set -euo pipefail
 
@@ -24,17 +29,22 @@ SCREENSHOTS_DIR="$PROJECT_DIR/screenshots"
 CONFIG_FILE_PROJECT="$PROJECT_DIR/.screenshot_config.json"
 CONFIG_FILE_TMP="/tmp/barnhub_screenshot_config.json"
 DERIVED_DATA="$PROJECT_DIR/.build/DerivedData"
+# A leftover config would silently steer the next ScreenshotTests run from Xcode.
+trap 'rm -f "$CONFIG_FILE_PROJECT" "$CONFIG_FILE_TMP"' EXIT
+# shellcheck source=scripts/find_simulator.sh
+source "$PROJECT_DIR/scripts/find_simulator.sh"
 
 # App Store Connect screenshot device specs
-# Format: "Simulator Name|OS version|folder_name|test_method"
-IPHONE_DEVICE="iPhone 16 Pro Max|18.6|iphone_6.7|testCaptureIPhoneScreenshots"
-IPAD_DEVICE="iPad Pro 13-inch (M4)|18.6|ipad_13|testCaptureIPadScreenshots"
+# Format: "Simulator Name|fallback name|iOS version|folder_name|test_method"
+# (an empty version means SIM_OS, or else the newest installed runtime)
+IPHONE_DEVICE="${IPHONE_SIM:-iPhone 17 Pro Max}|Pro Max||iphone_6.7|testCaptureIPhoneScreenshots"
+IPAD_DEVICE="${IPAD_SIM:-iPad Pro 13-inch (M5)}|iPad Pro 13-inch||ipad_13|testCaptureIPadScreenshots"
 # iPhone Duo (Xcode 27.1+). Set the pose in Xcode's Device Hub before running:
 # closed for --duo-outer (1398x2034 px), fully open for --duo-inner (2007x2853 px).
 DUO_NAME="${DUO_SIMULATOR_NAME:-iPhone Duo}"
-DUO_OS="${DUO_SIMULATOR_OS:-27.2}"
-DUO_OUTER_DEVICE="$DUO_NAME|$DUO_OS|duo_outer|testCaptureDuoScreenshots"
-DUO_INNER_DEVICE="$DUO_NAME|$DUO_OS|duo_inner|testCaptureDuoScreenshots"
+DUO_OS="${DUO_SIMULATOR_OS:-}"
+DUO_OUTER_DEVICE="$DUO_NAME|$DUO_NAME|$DUO_OS|duo_outer|testCaptureDuoScreenshots"
+DUO_INNER_DEVICE="$DUO_NAME|$DUO_NAME|$DUO_OS|duo_inner|testCaptureDuoScreenshots"
 
 # All supported languages (matching Localizable.xcstrings)
 ALL_LANGUAGES=("en" "de" "fr" "nl" "sv" "es-ES" "es-MX" "pt-BR" "it")
@@ -61,12 +71,14 @@ while [[ $# -gt 0 ]]; do
         --ipad-only)   DEVICES=("$IPAD_DEVICE") ; shift ;;
         --duo-outer)   DEVICES=("$DUO_OUTER_DEVICE") ; shift ;;
         --duo-inner)   DEVICES=("$DUO_INNER_DEVICE") ; shift ;;
-        --screen)      SCREEN="$2" ; shift 2 ;;
+        --screen)
+            [[ -n "${2:-}" ]] || { echo "--screen needs a screen name" >&2; exit 2; }
+            SCREEN="$2" ; shift 2 ;;
         --help|-h)
             echo "Usage: $0 [--iphone-only|--ipad-only|--duo-outer|--duo-inner] [--screen <name>] [lang1 lang2 ...]"
             echo ""
             echo "Languages: ${ALL_LANGUAGES[*]}"
-            echo "Devices: iPhone 16 Pro Max (6.7\"), iPad Pro 13\" (M4), iPhone Duo outer/inner (opt-in)"
+            echo "Devices: iPhone Pro Max, iPad Pro 13\", iPhone Duo outer/inner (opt-in)"
             echo "Screens: 01_home 02_horses 03_horse_detail 04_clients 05_client_detail"
             echo "         06_schedule 07_accounting 08_reports 09_reports_charts 10_contract_types"
             exit 0
@@ -115,15 +127,30 @@ JSONEOF
     cp "$CONFIG_FILE_PROJECT" "$CONFIG_FILE_TMP" 2>/dev/null || true
 }
 
+# Resolve each spec to an installed simulator: "name|udid|folder_name|test_method".
+# simctl and xcodebuild get the UDID, as a name can match several runtimes.
+for i in "${!DEVICES[@]}"; do
+    IFS='|' read -r WANTED FALLBACK PIN DEVICE_FOLDER TEST_METHOD <<< "${DEVICES[$i]}"
+    FOUND=$(find_simulator "$WANTED" "$FALLBACK" "$PIN") || {
+        PIN="${PIN:-${SIM_OS:-}}"
+        echo "❌ No available simulator for \"$WANTED\"${PIN:+ on iOS $PIN}"
+        exit 1
+    }
+    IFS='|' read -r DEVICE_NAME UDID DEVICE_OS <<< "$FOUND"
+    echo "📱 $DEVICE_FOLDER: $DEVICE_NAME (iOS $DEVICE_OS)"
+    DEVICES[i]="$DEVICE_NAME|$UDID|$DEVICE_FOLDER|$TEST_METHOD"
+done
+echo ""
+
 # Build test bundles (once per device)
 for device_spec in "${DEVICES[@]}"; do
-    IFS='|' read -r DEVICE_NAME DEVICE_OS DEVICE_FOLDER TEST_METHOD <<< "$device_spec"
+    IFS='|' read -r DEVICE_NAME UDID _ _ <<< "$device_spec"
 
     echo "🔨 Building test bundle for $DEVICE_NAME..."
     xcodebuild build-for-testing \
         -project "$PROJECT" \
         -scheme "$SCHEME" \
-        -destination "platform=iOS Simulator,name=$DEVICE_NAME,OS=$DEVICE_OS" \
+        -destination "platform=iOS Simulator,id=$UDID" \
         -derivedDataPath "$DERIVED_DATA" \
         CODE_SIGNING_ALLOWED=NO \
         -quiet 2>&1 || {
@@ -137,19 +164,15 @@ done
 # Boot simulators and pre-grant notification permissions
 BUNDLE_ID="net.shadowpuppet.BarnBook"
 for device_spec in "${DEVICES[@]}"; do
-    IFS='|' read -r DEVICE_NAME _ _ _ <<< "$device_spec"
+    IFS='|' read -r DEVICE_NAME UDID _ _ <<< "$device_spec"
     echo "🚀 Booting $DEVICE_NAME simulator..."
-    xcrun simctl boot "$DEVICE_NAME" 2>/dev/null || true
-done
-sleep 3
-for device_spec in "${DEVICES[@]}"; do
-    IFS='|' read -r DEVICE_NAME _ _ _ <<< "$device_spec"
-    xcrun simctl privacy "$DEVICE_NAME" grant notifications "$BUNDLE_ID" 2>/dev/null || true
+    xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || true
+    xcrun simctl privacy "$UDID" grant notifications "$BUNDLE_ID" 2>/dev/null || true
 done
 
 # Capture screenshots
 for device_spec in "${DEVICES[@]}"; do
-    IFS='|' read -r DEVICE_NAME DEVICE_OS DEVICE_FOLDER TEST_METHOD <<< "$device_spec"
+    IFS='|' read -r DEVICE_NAME UDID DEVICE_FOLDER TEST_METHOD <<< "$device_spec"
 
     for LANG in "${LANGUAGES[@]}"; do
         CURRENT_RUN=$((CURRENT_RUN + 1))
@@ -160,7 +183,7 @@ for device_spec in "${DEVICES[@]}"; do
         if xcodebuild test-without-building \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
-            -destination "platform=iOS Simulator,name=$DEVICE_NAME,OS=$DEVICE_OS" \
+            -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath "$DERIVED_DATA" \
             -only-testing:"BarnHubUITests/ScreenshotTests/$TEST_METHOD" \
             CODE_SIGNING_ALLOWED=NO \
@@ -172,9 +195,6 @@ for device_spec in "${DEVICES[@]}"; do
         fi
     done
 done
-
-# Clean up config files
-rm -f "$CONFIG_FILE_PROJECT" "$CONFIG_FILE_TMP"
 
 # Summary
 echo ""
@@ -209,3 +229,4 @@ fi
 
 echo ""
 echo "Done! Upload screenshots to App Store Connect via Transporter or the web UI."
+[[ ${#FAILED[@]} -eq 0 ]] || exit 1

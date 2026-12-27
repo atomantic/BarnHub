@@ -80,11 +80,10 @@ struct InvoiceHistoryView: View {
     }
 
     private func deleteInvoices(_ invoices: [Invoice], at offsets: IndexSet) {
-        for index in offsets {
-            let invoice = invoices[index]
-            BarnHubLogger.info("Deleting invoice createdAt=\(invoice.createdAt.shortFormatted)")
-            modelContext.delete(invoice)
+        let selectedInvoices = offsets.map { invoices[$0] }
+        BarnHubLogger.info("Deleting invoices count=\(selectedInvoices.count)")
+        if !modelContext.deleteWithLogging(selectedInvoices) {
+            toast.show(appLocalized("Failed to delete data"), isError: true)
         }
-        modelContext.saveWithLogging()
     }
 }

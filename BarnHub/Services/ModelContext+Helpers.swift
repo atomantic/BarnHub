@@ -15,15 +15,57 @@ extension ModelContext {
         }
     }
 
-    func deleteWithLogging(_ model: any PersistentModel) {
-        delete(model)
-        do {
-            try save()
-            BarnHubLogger.success("ModelContext deleted and saved")
-            NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: self)
-        } catch {
-            BarnHubLogger.error("ModelContext delete+save failed error=\(error.localizedDescription)")
+    @discardableResult
+    func deleteWithLogging(_ model: any PersistentModel) -> Bool {
+        deleteWithLogging([model])
+    }
+
+    @discardableResult
+    func deleteWithLogging(_ models: [any PersistentModel]) -> Bool {
+        guard !models.isEmpty else { return true }
+        return withRemovalWriter { writer in
+            for model in models {
+                if let stored = try writer.storedModel(matching: model) {
+                    writer.delete(stored)
+                }
+            }
         }
+    }
+
+    /// Save earlier edits before attempting a deletion. Discard the isolated
+    /// writer on failure to leave the shared context and relationships intact.
+    fileprivate func withRemovalWriter(_ mutate: (ModelContext) throws -> Void) -> Bool {
+        guard flushPendingChanges() else { return false }
+
+        // SwiftData can lose or trap restoring inverse relationships on rollback.
+        let writer = ModelContext(container)
+        writer.autosaveEnabled = false
+        do {
+            try mutate(writer)
+            return writer.saveWithLogging()
+        } catch {
+            BarnHubLogger.error("ModelContext delete lookup failed error=\(error.localizedDescription)")
+            return false
+        }
+    }
+
+    fileprivate func storedModel<T: PersistentModel>(matching reference: T) throws -> T? {
+        let id = reference.persistentModelID
+        var descriptor = FetchDescriptor<T>(predicate: #Predicate { $0.persistentModelID == id })
+        descriptor.fetchLimit = 1
+        return try fetch(descriptor).first
+    }
+
+    fileprivate func flushPendingChanges() -> Bool {
+        !hasChanges || saveWithLogging()
+    }
+
+    fileprivate func saveRemoval() -> Bool {
+        guard saveWithLogging() else {
+            rollback()
+            return false
+        }
+        return true
     }
 
     /// The live model for `id`, or nil once it has been deleted (or never existed).
@@ -292,38 +334,51 @@ extension CSVDataActor {
 extension RecordRemoval {
     /// Hides the client from the list; every invoice, transaction, lesson and
     /// document stays linked, so Reports and history are unchanged.
-    static func deactivate(_ client: Client, in context: ModelContext) {
+    @discardableResult
+    static func deactivate(_ client: Client, in context: ModelContext) -> Bool {
+        guard context.flushPendingChanges() else { return false }
         client.isActive = false
-        context.saveWithLogging()
+        return context.saveRemoval()
     }
 
     /// Deletes the client with its invoices and documents (they're only reachable
     /// through the client). Transactions and lessons are kept, without a client,
     /// so income stays in Reports.
-    static func delete(_ client: Client, in context: ModelContext) {
-        for transaction in client.transactions ?? [] { transaction.client = nil }
-        for lesson in client.lessons ?? [] { lesson.client = nil }
-        // Save the unlinks before deleting, so the delete can't cascade to them.
-        guard context.saveWithLogging() else { return }
-        for invoice in client.invoices ?? [] { context.delete(invoice) }
-        for document in client.documents ?? [] { context.delete(document) }
-        context.deleteWithLogging(client)
+    @discardableResult
+    static func delete(_ client: Client, in context: ModelContext) -> Bool {
+        context.withRemovalWriter { writer in
+            guard let client = try writer.storedModel(matching: client) else { return }
+            for transaction in client.transactions ?? [] { transaction.client = nil }
+            for lesson in client.lessons ?? [] { lesson.client = nil }
+            // Clear the cascade collections before deleting the owner so the
+            // unlinks and deletion can persist together.
+            client.transactions = []
+            client.lessons = []
+            for invoice in client.invoices ?? [] { writer.delete(invoice) }
+            for document in client.documents ?? [] { writer.delete(document) }
+            writer.delete(client)
+        }
     }
 
     /// Hides the horse from the list; all of its records stay.
-    static func markInactive(_ horse: Horse, in context: ModelContext) {
+    @discardableResult
+    static func markInactive(_ horse: Horse, in context: ModelContext) -> Bool {
+        guard context.flushPendingChanges() else { return false }
         horse.isActive = false
-        context.saveWithLogging()
+        return context.saveRemoval()
     }
 
     /// Deletes the horse with its health records, reminders, weights, barn notes,
     /// documents and feed plan. Lessons carry client billing, so they're kept
     /// without a horse.
-    static func delete(_ horse: Horse, in context: ModelContext) {
-        for lesson in horse.lessons ?? [] { lesson.horse = nil }
-        // Save the unlink before deleting, so the delete can't cascade to them.
-        guard context.saveWithLogging() else { return }
-        context.deleteWithLogging(horse)
+    @discardableResult
+    static func delete(_ horse: Horse, in context: ModelContext) -> Bool {
+        context.withRemovalWriter { writer in
+            guard let horse = try writer.storedModel(matching: horse) else { return }
+            for lesson in horse.lessons ?? [] { lesson.horse = nil }
+            horse.lessons = []
+            writer.delete(horse)
+        }
     }
 }
 
