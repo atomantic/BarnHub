@@ -323,7 +323,7 @@ struct ClientDetailView: View {
             }
         }
         .detailNavigationTitle(client.fullName, isEmbedded: isEmbedded)
-        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator)
+        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator, assignHorses: assignHorses)
         .toolbar { if !isEmbedded { clientToolbar } }
     }
     #endif
@@ -342,7 +342,7 @@ struct ClientDetailView: View {
             proSections()
         }
         .formStyle(.grouped)
-        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator)
+        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator, assignHorses: assignHorses)
     }
 
     private func macOSClientLayout(_ client: Client) -> some View {
@@ -373,10 +373,15 @@ struct ClientDetailView: View {
             .padding()
         }
         .detailNavigationTitle(client.fullName, isEmbedded: isEmbedded)
-        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator)
+        .generatorSheets(clientID: clientID, showInvoice: $showInvoiceGenerator, showContract: $showContractGenerator, assignHorses: assignHorses)
         .toolbar { clientToolbar }
     }
     #endif
+
+    private func assignHorses() {
+        showContractGenerator = false
+        router.navigate(to: ClientRoute.manageHorses(clientID))
+    }
 
     private func deactivateClient() {
         guard let client else { return }
@@ -405,13 +410,13 @@ struct ClientDetailView: View {
 
 private extension View {
     /// The invoice and contract generators, attached to whichever layout is showing.
-    func generatorSheets(clientID: PersistentIdentifier, showInvoice: Binding<Bool>, showContract: Binding<Bool>) -> some View {
+    func generatorSheets(clientID: PersistentIdentifier, showInvoice: Binding<Bool>, showContract: Binding<Bool>, assignHorses: @escaping () -> Void) -> some View {
         self
             .sheet(isPresented: showInvoice) {
                 InvoiceGeneratorView(clientID: clientID)
             }
             .sheet(isPresented: showContract) {
-                ContractGeneratorView(clientID: clientID)
+                ContractGeneratorView(clientID: clientID, onAssignHorses: assignHorses)
             }
     }
 }

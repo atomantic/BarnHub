@@ -4,6 +4,9 @@
 
 ### Improvements
 
+- `./scripts/test.sh` also runs the unit tests natively on macOS (the new `BarnHubMacTests` target), so the Mac PDF and file-sharing code is tested before release (#180).
+- Home, Schedule and the vet, farrier and dentist lists no longer reread every care record after each save. Only the kind of record that changed is read again, in the background, so large imports, restores and everyday edits stutter less (#183).
+- Reminders, Lessons and Barn Notes load only the records they are showing, so they stay quick as barn history grows (#186).
 - On Mac, Horse Detail shows medical notes and feeding in the right column, as on iPad, so the two columns are more even (#154).
 - The Mac app download is about half the size: sample-data photos and the StoreKit test configuration no longer ship in release builds (#192).
 - Tap a client's phone number, emergency number or email to call or write. Tap a transaction on a client to edit it or mark it paid. Payment History now shows the balance first, and an empty Horses section has a Manage Horses button (#196).
@@ -14,6 +17,9 @@
 
 ### Bug Fixes
 
+- Restoring an All Data backup keeps the time of each barn note instead of moving it to noon. Backups made with earlier versions don't contain that time (#175).
+- `deploy.sh` rejects unknown options instead of starting a deploy, has `--help`, refuses a dirty git tree, runs tests before raising the build number, and keeps the new number when one platform already uploaded it (#189).
+- Invoice and contract generators are properly sized on Mac, the invoice "To" date can't precede "From", and sharing an invoice again no longer saves a duplicate. Liability waivers no longer require a horse, and other contracts offer Assign Horses when the client has none (#197).
 - On Mac and iPad, clicking a horse or client in the sidebar now opens it correctly right after launch and after resizing the window on another tab, and the sidebar keeps that record highlighted (#160).
 - Closing a form right after saving no longer closes the next form you open, and a message that follows another now stays up for its full time (#163).
 - Buying and restoring BarnHub Pro can no longer start twice from repeated taps. Cancelling the payment sheet during onboarding no longer shows an error, failed and awaiting-approval purchases now say so, Try Again selects a plan on the welcome screens, and closing right after a purchase no longer dismisses twice (#165).

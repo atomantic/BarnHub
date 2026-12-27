@@ -117,7 +117,9 @@ final class AllDataRestoreTests: XCTestCase {
         lesson.client = janeB
         lesson.horse = stormA
 
-        context.insert(BarnNote(content: "Fence fixed, north side", date: date(2026, 5, 3), category: .general, horse: stormA))
+        context.insert(BarnNote(content: "Fence fixed, north side", date: date(2026, 5, 3, hour: 7, minute: 45), category: .general, horse: stormA))
+        // The same note again that evening is a note of its own.
+        context.insert(BarnNote(content: "Fence fixed, north side", date: date(2026, 5, 3, hour: 18, minute: 5), category: .general, horse: stormA))
         context.insert(BarnNote(content: "Barn-wide note", date: date(2026, 5, 4)))
         context.insert(SupplyItem(name: "Shavings", categoryRaw: "Bedding", quantity: 12, unit: "bags", reorderThreshold: 4,
                                   lastOrderedDate: date(2026, 4, 1)))
@@ -189,7 +191,7 @@ final class AllDataRestoreTests: XCTestCase {
             [t($0.date), "\($0.duration)", $0.lessonTypeRaw, $0.notes, "\($0.cost)", "\($0.isPaid)", $0.frequencyRaw, $0.nextDate.map(t) ?? "-",
              client($0.client), horse($0.horse)]
         }
-        try add("notes", BarnNote.self) { [d($0.date), $0.categoryRaw, $0.content, horse($0.horse)] }
+        try add("notes", BarnNote.self) { [t($0.date), $0.categoryRaw, $0.content, horse($0.horse)] }
         try add("supplies", SupplyItem.self) { [$0.name, $0.categoryRaw, "\($0.quantity)", $0.unit, "\($0.reorderThreshold)", d($0.lastOrderedDate)] }
         try add("invoices", Invoice.self) { [d($0.startDate), d($0.endDate), "\($0.totalAmount)", d($0.createdAt), bytes($0.pdfData), client($0.client)] }
         try add("horseDocs", HorseDocument.self) { [$0.title, $0.typeRaw, d($0.createdAt), bytes($0.fileData), horse($0.horse)] }
@@ -722,6 +724,22 @@ final class AllDataRestoreTests: XCTestCase {
 
         let lesson = try XCTUnwrap(ModelContext(container).fetch(FetchDescriptor<Lesson>()).first)
         XCTAssertEqual(lesson.nextDate, date(2026, 5, 9))
+    }
+
+    func test_barnNotesWithoutTime_restoreAtNoonAndStillMatchExistingNotes() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        try dropColumns(["Time"], from: .barnNotes, in: folder)
+
+        let intoExisting = try await restore(folder)
+        XCTAssertEqual(intoExisting.imported, 0)
+        XCTAssertEqual(intoExisting.skipped, 0)
+
+        try wipe()
+        let intoEmpty = try await restore(folder)
+        XCTAssertEqual(intoEmpty.skipped, 0)
+        let notes = try ModelContext(container).fetch(FetchDescriptor<BarnNote>())
+        XCTAssertEqual(notes.map(\.date).sorted(), [date(2026, 5, 3), date(2026, 5, 3), date(2026, 5, 4)])
     }
 
     func test_folderWithoutAnExport_isRejected() async throws {
