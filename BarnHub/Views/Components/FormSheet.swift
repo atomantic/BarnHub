@@ -45,6 +45,20 @@ struct FormSheet: View {
     }
 }
 
+extension View {
+    /// Grouped form style and a roomy size for a sheet with its own form and
+    /// toolbar. Only the Mac needs it: its sheets are otherwise cramped.
+    func macFormSheetStyle() -> some View {
+        #if os(macOS)
+        self
+            .formStyle(.grouped)
+            .frame(minWidth: 480, idealWidth: 540, minHeight: 460, idealHeight: 560)
+        #else
+        self
+        #endif
+    }
+}
+
 // MARK: - Closing a form sheet
 
 private struct CloseFormSheetKey: EnvironmentKey {

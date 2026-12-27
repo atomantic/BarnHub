@@ -244,6 +244,34 @@ final class InvoiceTests: XCTestCase {
         ])
     }
 
+    @MainActor
+    func testLiabilityWaiverWithoutAHorseOmitsHorseAndStallRows() {
+        let waiver = ContractPDFService.document(
+            type: .liabilityWaiver, clientName: "Jane Doe", clientPhone: "", clientEmail: "",
+            emergencyContact: "", emergencyPhone: "", horseName: nil, horseBreed: "",
+            stallNumber: "", startDate: .now, monthlyRate: 0
+        )
+        XCTAssertEqual(waiver.partyRows.map(\.label), ["Client:", "Phone:", "Email:", "Emergency Contact:"])
+        XCTAssertFalse(waiver.terms.isEmpty)
+        assertValidPDF(ContractPDFService.render(waiver), containing: "Jane Doe")
+        XCTAssertEqual(ContractType.allCases.filter { !$0.requiresHorse }, [.liabilityWaiver])
+    }
+
+    /// "Share Again" is offered only while the selection would print the saved PDF.
+    @MainActor
+    func testInvoiceDocumentsMatchOnlyWhenTheyPrintTheSame() {
+        func document(end: Date, amount: Double) -> InvoicePDFService.Document {
+            InvoicePDFService.document(
+                clientName: "Jane Doe", startDate: start, endDate: end,
+                lineItems: [.init(date: start, description: "Board", category: "Board", amount: amount)],
+                total: amount, generatedAt: self.end
+            )
+        }
+        XCTAssertEqual(document(end: end, amount: 100), document(end: end.addingTimeInterval(60), amount: 100))
+        XCTAssertNotEqual(document(end: end, amount: 100), document(end: start, amount: 100))
+        XCTAssertNotEqual(document(end: end, amount: 100), document(end: end, amount: 101))
+    }
+
     func testContractFileNameUsesTypeClientAndPDFExtension() {
         let fileName = ContractPDFService.fileName(type: .boardingAgreement, clientName: "Jane Doe")
         XCTAssertTrue(fileName.hasPrefix("BarnHub_Boarding_Agreement_Jane_Doe_"), fileName)
