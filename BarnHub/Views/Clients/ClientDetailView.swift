@@ -381,14 +381,20 @@ struct ClientDetailView: View {
     private func deactivateClient() {
         guard let client else { return }
         BarnHubLogger.info("Deactivating client")
-        RecordRemoval.deactivate(client, in: modelContext)
+        guard RecordRemoval.deactivate(client, in: modelContext) else {
+            toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
+            return
+        }
         toast.show(appLocalized("Client deactivated", comment: "Toast after deactivating a client"))
     }
 
     private func deleteClient() {
         guard let client else { return }
         BarnHubLogger.info("Deleting client")
-        RecordRemoval.delete(client, in: modelContext)
+        guard RecordRemoval.delete(client, in: modelContext) else {
+            toast.show(appLocalized("Failed to delete data"), isError: true)
+            return
+        }
         if let onDelete {
             onDelete()
         } else {

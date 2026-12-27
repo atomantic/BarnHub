@@ -80,4 +80,27 @@ final class WeightEntryTests: XCTestCase {
         XCTAssertEqual(sorted.first?.weight, 1200)
         XCTAssertEqual(sorted.last?.weight, 1240)
     }
+
+    func testLocalizedWeightInputParsing() {
+        let english = Locale(identifier: "en_US")
+        let german = Locale(identifier: "de_DE")
+
+        XCTAssertEqual(CurrencyField.parse("1150.5", locale: english), 1150.5)
+        XCTAssertEqual(CurrencyField.parse("1150,5", locale: english), 1150.5)
+        XCTAssertEqual(CurrencyField.parse("1,150", locale: english), 1150)
+        XCTAssertEqual(CurrencyField.parse(" 1150 ", locale: english), 1150)
+
+        XCTAssertEqual(CurrencyField.parse("1150.5", locale: german), 1150.5)
+        XCTAssertEqual(CurrencyField.parse("1150,5", locale: german), 1150.5)
+        XCTAssertEqual(CurrencyField.parse("1.150", locale: german), 1150)
+        XCTAssertEqual(CurrencyField.parse(" 1150 ", locale: german), 1150)
+    }
+
+    func testLocalizedWeightInputParsingRejectsInvalidAndNonPositiveValues() {
+        let locale = Locale(identifier: "en_US")
+
+        XCTAssertNil(CurrencyField.parse("not a weight", locale: locale))
+        XCTAssertEqual(CurrencyField.parse("0", locale: locale), 0)
+        XCTAssertEqual(CurrencyField.parse("-1", locale: locale), -1)
+    }
 }

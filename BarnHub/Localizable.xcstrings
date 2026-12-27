@@ -40946,6 +40946,19 @@
         }
       }
     },
+    "Enter a valid weight greater than zero." : {
+      "comment" : "Validation error when logging a horse weight",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Gib ein gültiges Gewicht größer als null ein." } },
+        "es-ES" : { "stringUnit" : { "state" : "translated", "value" : "Introduce un peso válido mayor que cero." } },
+        "es-MX" : { "stringUnit" : { "state" : "translated", "value" : "Ingresa un peso válido mayor que cero." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Saisissez un poids valide supérieur à zéro." } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Inserisci un peso valido maggiore di zero." } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Voer een geldig gewicht groter dan nul in." } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Digite um peso válido maior que zero." } },
+        "sv" : { "stringUnit" : { "state" : "translated", "value" : "Ange en giltig vikt större än noll." } }
+      }
+    },
     "Weight logged: %lld lbs" : {
       "comment" : "Weight logging confirmation",
       "localizations" : {

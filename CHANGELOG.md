@@ -9,11 +9,17 @@
 
 ### Bug Fixes
 
+- Health Timeline accepts decimal weights using comma or period separators and shows a translated error for invalid or nonpositive entries (#156).
+- Manage Subscription in Mac Settings now opens Apple's subscription management page (#158).
+- Tapping Home or Accounting in the sidebar now returns to that tab's root page (#159).
 - Payment History can be opened for clients with five or fewer transactions, and a client's Active/Inactive status is translated (#196).
 - The Horses list no longer says you have no horses when a search finds nothing or every horse is inactive; it shows "no results", or a Show Inactive button. Horse Detail's Active/Inactive status is now translated (#202).
 - Settings shows every currency name, and the Mac paywall's Close button, in your language. Lifetime PRO owners no longer see Manage Subscription unless a subscription is still active, and feedback sent from an iPad says iPadOS (#206).
 - Delete All Data's Keep Documents choice now says that horses without saved documents, including their profile photos, and feed photos are still deleted (#203).
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
+- CSV imports and All Data restores report file read errors, including iCloud Drive failures. An additive restore rolls back the records it added if a file cannot be read (#148).
+- Deleting records or marking a horse or client inactive now shows an error if saving fails and restores any records affected by the failed action (#149).
+- On Mac, reopen the main window from the Dock, Window menu, Go menu or File menu, even while Settings is open (#161).
 
 ## 1.7.2
 
