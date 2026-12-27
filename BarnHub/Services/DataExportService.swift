@@ -156,7 +156,7 @@ struct DataExportService {
         case .reminders: return ["Horse ID", "Notification Key", "Recurrence"]
         case .feedProducts: return ["Photo"]
         case .feedPlan: return ["Horse ID", "Product ID"]
-        case .lessons: return ["Client ID", "Horse ID"]
+        case .lessons: return ["Client ID", "Horse ID", "Next Time"]
         case .invoices: return ["Client ID", "File"]
         case .horseDocuments: return ["Horse ID", "File"]
         case .clientDocuments: return ["Client ID", "File"]
@@ -311,7 +311,9 @@ struct DataExportService {
             try paged(descriptor, context, progress) { l in
                 try row(id: nextID(), [day(l.date), dates.timeString(from: l.date), "\(l.duration)", l.lessonTypeRaw,
                                        l.client?.fullName ?? "", l.horse?.name ?? "", num(l.cost), "\(l.isPaid)",
-                                       l.frequencyRaw, day(l.nextDate), l.notes]) { [clientID(l.client), horseID(l.horse)] }
+                                       l.frequencyRaw, day(l.nextDate), l.notes]) {
+                    [clientID(l.client), horseID(l.horse), l.nextDate.map(dates.timeString(from:)) ?? ""]
+                }
             }
         case .barnNotes:
             try paged(prefetching(FetchDescriptor<BarnNote>(sortBy: [SortDescriptor(\.date, order: .reverse)]), \.horse),

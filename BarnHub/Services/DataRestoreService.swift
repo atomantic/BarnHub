@@ -937,7 +937,7 @@ enum DataRestoreService {
                              in: &existing) != nil { return .duplicate }
                     let lesson = Lesson(date: date, duration: row.text("duration (min)").flatMap { Int($0) } ?? 60,
                                         notes: row.text("notes") ?? "", cost: try double(row, "cost") ?? 0,
-                                        isPaid: row.bool("paid") ?? false, nextDate: try parseDate(row, "next date"))
+                                        isPaid: row.bool("paid") ?? false, nextDate: try dateTime(row, day: "next date", time: "next time"))
                     lesson.lessonTypeRaw = type
                     if let repeats = row.text("repeats") { lesson.frequencyRaw = repeats }
                     insert(lesson)
