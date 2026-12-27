@@ -197,7 +197,7 @@ struct SidebarView: View {
 
     private func horseRow(_ horse: Horse) -> some View {
         HStack(spacing: 8) {
-            CachedPhotoView(data: horse.thumbnailData) { image in
+            ThumbnailPhotoView(owner: horse) { image in
                 image
                     .resizable()
                     .scaledToFill()
@@ -210,7 +210,6 @@ struct SidebarView: View {
                     .foregroundStyle(.barnGreen)
                     .background(Circle().fill(Color.barnGreen.opacity(0.15)))
             }
-            .backfillsThumbnail(for: horse)
             Text(horse.name)
                 .lineLimit(1)
         }

@@ -17,6 +17,7 @@
 - Clients: the search bar no longer appears on the free upgrade screen, search matches phone numbers, and empty results and all-inactive lists say so. Show Inactive appears only when there are inactive clients. Manage Horses explains an empty list, hides inactive horses unless already assigned, and labels them (#198).
 - Adding a feed item for a horse that was deleted meanwhile, such as on another device, no longer saves a hidden orphaned entry, and a deleted feed product can no longer be saved to a feed plan. Edit forms now also notice a record deleted elsewhere after they had already loaded it (#157).
 - Deleting a client or horse on one device no longer deletes transactions or lessons that another device added to it before syncing; they are kept without the client or horse (#172).
+- Deleting a horse or feed product while BarnHub is making its list thumbnail no longer risks a crash, and a failed thumbnail save no longer holds up reminders or saves other edits early (#176).
 - If saving fails while assigning a horse to a client, generating an invoice, or adding your first horse, BarnHub now undoes the change and shows an error instead of reporting success or saving it later (#177).
 - Health Timeline accepts decimal weights using comma or period separators and shows a translated error for invalid or nonpositive entries (#156).
 - Manage Subscription in Mac Settings now opens Apple's subscription management page (#158).
