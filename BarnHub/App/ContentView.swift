@@ -15,12 +15,10 @@ struct ContentView: View {
     @Environment(\.openSettings) private var openSettings  // screenshot routes only
     #endif
     @AppStorage("net.shadowpuppet.BarnBook.hasCompletedFirstLaunch") private var hasCompletedFirstLaunch = false
-    @State private var showFirstLaunchSheet = false
     /// The CloudKit store failed to open and the app is running on a throwaway
     /// in-memory store: nothing entered now survives a relaunch, so say so (#30).
     @State private var showStorageFailure = StorageMode.current == .inMemoryFallback
     @State private var storageRetryRequested = false
-    @State private var showStorageBugReport = false
 
     @Environment(\.scenePhase) private var scenePhase
     private let notificationDelegate = NotificationDelegate.shared
@@ -46,7 +44,7 @@ struct ContentView: View {
         }
         .task {
             if !hasCompletedFirstLaunch && StorageMode.current != .inMemoryFallback {
-                showFirstLaunchSheet = true
+                router.blockingSheet = .firstLaunch
             }
             // Neither sample data nor an empty fallback after a store failure
             // should replace the persistent store's pending notifications.
@@ -69,19 +67,23 @@ struct ContentView: View {
         .onOpenURL { url in
             handleIncomingURL(url)
         }
-        .sheet(item: $router.presentedForm) { form in
-            FormSheet(form: form).withAppEnvironment(appEnvironment)
+        .sheet(item: $router.rootSheet, onDismiss: restoreStorageAlert) { sheet in
+            Group {
+                switch sheet {
+                case .blocking(.firstLaunch): FirstLaunchSheet()
+                case .blocking(.storageBugReport): BugReportView()
+                case .form(let form): FormSheet(form: form)
+                }
+            }
+            .withAppEnvironment(appEnvironment)
         }
         .onAppear { updateFormPresentation() }
         #if os(iOS)
         .onChange(of: sizeClass) { updateFormPresentation() }
         #endif
-        .sheet(isPresented: $showFirstLaunchSheet) {
-            FirstLaunchSheet().withAppEnvironment(appEnvironment)
-        }
         .alert("Your Data Can't Be Saved", isPresented: $showStorageFailure) {
             Button("Retry") { retryStorage() }
-            Button("Report a Bug") { showStorageBugReport = true }
+            Button("Report a Bug") { router.blockingSheet = .storageBugReport }
         } message: {
             if storageRetryRequested {
                 Text("To retry, quit BarnHub completely and open it again. On iPhone or iPad, swipe BarnHub away in the app switcher, then reopen it. If this keeps happening, report a bug.")
@@ -92,12 +94,15 @@ struct ContentView: View {
         .onChange(of: showStorageFailure) { _, isShown in
             // Blocking: the alert comes back until the app is relaunched, except
             // while the bug report is open.
-            if !isShown && !showStorageBugReport {
+            if !isShown && router.blockingSheet != .storageBugReport {
                 DispatchQueue.main.async { showStorageFailure = true }
             }
         }
-        .sheet(isPresented: $showStorageBugReport, onDismiss: { showStorageFailure = true }) {
-            BugReportView().withAppEnvironment(appEnvironment)
+    }
+
+    private func restoreStorageAlert() {
+        if StorageMode.current == .inMemoryFallback {
+            showStorageFailure = true
         }
     }
 
