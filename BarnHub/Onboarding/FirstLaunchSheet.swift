@@ -25,6 +25,7 @@ struct FirstLaunchSheet: View {
     @State private var selectedProduct: Product?
     @State private var isRequestingNotifications = false
     @State private var toast = ToastState()
+    @State private var completeAfterToast = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -57,7 +58,18 @@ struct FirstLaunchSheet: View {
             if storeService.products.isEmpty {
                 await storeService.loadProducts()
             }
-            selectedProduct = storeService.annualProduct ?? storeService.lifetimeProduct ?? storeService.monthlyProduct
+        }
+        // Also covers a "Try Again" that loads the products later.
+        .onChange(of: storeService.products.map(\.id), initial: true) {
+            if selectedProduct == nil {
+                selectedProduct = storeService.annualProduct ?? storeService.lifetimeProduct ?? storeService.monthlyProduct
+            }
+        }
+        // Cancelled if "Maybe later" closes the sheet first.
+        .task(id: completeAfterToast) {
+            guard completeAfterToast else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            complete()
         }
     }
 
@@ -303,6 +315,7 @@ struct FirstLaunchSheet: View {
             )
         }
         .buttonStyle(.plain)
+        .disabled(storeService.isBusy)
     }
 
     @ViewBuilder
@@ -375,7 +388,7 @@ struct FirstLaunchSheet: View {
                     primaryButton(purchaseLabel) {
                         Task { await handlePurchase() }
                     }
-                    .disabled(selectedProduct == nil || storeService.purchaseInProgress)
+                    .disabled(selectedProduct == nil || storeService.isBusy || completeAfterToast)
                     Button(appLocalized("Maybe later")) {
                         complete()
                     }
@@ -432,13 +445,16 @@ struct FirstLaunchSheet: View {
     @MainActor
     private func handlePurchase() async {
         guard let product = selectedProduct else { return }
-        let success = await storeService.purchase(product)
-        if success {
-            toast.show(appLocalized("Welcome to BarnHub Pro!"))
-            try? await Task.sleep(for: .seconds(1))
-            complete()
-        } else if !storeService.purchaseInProgress {
-            toast.show(appLocalized("Purchase didn't complete"), isError: true)
+        switch await storeService.purchase(product) {
+        case .purchased:
+            toast.show(appLocalized("Welcome to BarnHub Pro!", comment: "Purchase succeeded"))
+            completeAfterToast = true
+        case .cancelled:
+            break
+        case .pending:
+            toast.show(appLocalized("Your purchase is waiting for approval.", comment: "Purchase pending, e.g. Ask to Buy"))
+        case .failed:
+            toast.show(appLocalized("Purchase didn't complete", comment: "Purchase failed"), isError: true)
         }
     }
 
