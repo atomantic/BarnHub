@@ -949,14 +949,21 @@ enum DataRestoreService {
         }
 
         private func restoreBarnNotes(_ progress: (Double) -> Void) throws {
-            var existing = try existingRecords(BarnNote.self) { key(day($0.date), $0.categoryRaw, horseKey($0.horse), $0.content) }
+            var existing = try existingRecords(BarnNote.self) {
+                key(day($0.date), dates.timeString(from: $0.date), $0.categoryRaw, horseKey($0.horse), $0.content)
+            }
+            // Backups made before the "Time" column match on the day alone.
+            var untimed = try existingRecords(BarnNote.self) { key(day($0.date), $0.categoryRaw, horseKey($0.horse), $0.content) }
             try each(.barnNotes, progress: progress) { row in
                 try parsing {
-                    let date = try parseDate(row, "date") ?? .now
+                    let date = try dateTime(row, day: "date", time: "time") ?? .now
                     let horseID = row.text("horse id")
                     let category = row.text("category") ?? BarnNoteCategory.general.rawValue
                     let content = row.text("content") ?? ""
-                    if claim(key(day(date), category, ownerKey(horseID), content), in: &existing) != nil { return .duplicate }
+                    let match = row.text("time") == nil
+                        ? claim(key(day(date), category, ownerKey(horseID), content), in: &untimed)
+                        : claim(key(day(date), dates.timeString(from: date), category, ownerKey(horseID), content), in: &existing)
+                    if match != nil { return .duplicate }
                     let note = BarnNote(content: content, date: date)
                     note.categoryRaw = category
                     insert(note)
