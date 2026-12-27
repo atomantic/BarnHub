@@ -22,6 +22,7 @@ private extension XCTestCase {
 final class FakeNotificationCenter: NotificationCenterScheduling {
     var status: UNAuthorizationStatus = .authorized
     private(set) var requests: [String: UNNotificationRequest] = [:]
+    private(set) var deliveredIdentifiers: Set<String> = []
     private(set) var addCount = 0
     private(set) var removeCount = 0
     var didAdd: ((UNNotificationRequest) -> Void)?
@@ -32,6 +33,11 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
     func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool { status == .authorized }
     func currentAuthorizationStatus() async -> UNAuthorizationStatus { status }
     func pendingNotificationRequests() async -> [UNNotificationRequest] { Array(requests.values) }
+    func deliveredNotificationIdentifiers() async -> [String] { Array(deliveredIdentifiers) }
+
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {
+        deliveredIdentifiers.subtract(identifiers)
+    }
 
     func add(_ request: UNNotificationRequest) async throws {
         await beforeAdd?()
@@ -41,7 +47,7 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
     }
 
     func removeAllPendingNotificationRequests() { requests = [:] }
-    func removeAllDeliveredNotifications() {}
+    func removeAllDeliveredNotifications() { deliveredIdentifiers = [] }
 
     func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
         for identifier in identifiers where requests.removeValue(forKey: identifier) != nil {
@@ -52,7 +58,9 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
 
     /// Simulates the system firing a request.
     func deliver(_ identifier: String) {
-        requests[identifier] = nil
+        if requests.removeValue(forKey: identifier) != nil {
+            deliveredIdentifiers.insert(identifier)
+        }
     }
 
     func resetCounters() {
@@ -378,6 +386,137 @@ final class NotificationServiceTests: XCTestCase {
     }
 
     // MARK: - Diffing
+
+    func test_staleDeliveredIdentifiers_recognizesItemKeysAndPreservesRemindersDuringPartialScan() {
+        let uuid = UUID().uuidString
+        let digest = String(repeating: "a", count: 64)
+        let reminder = "reminder-\(uuid)-20260310"
+        let occurrence = "reminder-series-\(uuid)-12-20260310-late"
+        let vet = "vet-\(uuid)-20260310"
+        let farrier = "farrier-\(uuid)-20260310-late"
+        let dentist = "dentist-\(uuid)-20260310"
+        let lesson = "lesson-\(digest)-20260310"
+        let summary = NotificationPlanner.summaryIdentifier
+        let delivered = [reminder, occurrence, vet, farrier, dentist, lesson, summary,
+                         "other-\(uuid)-20260310", "vet-\(uuid)-2026031",
+                         "vet-\(String(repeating: "-", count: 36))-20260310",
+                         "lesson-deadbeef-20260310"]
+
+        XCTAssertEqual(NotificationPlanner.staleDeliveredIdentifiers(
+            delivered: delivered, activeKeys: ["reminder-series-\(uuid)-12", "vet-\(uuid)", "lesson-\(digest)"], includeReminders: true
+        ), [reminder, farrier, dentist])
+        XCTAssertEqual(NotificationPlanner.staleDeliveredIdentifiers(
+            delivered: delivered, activeKeys: [], includeReminders: false
+        ), [vet, farrier, dentist, lesson])
+        XCTAssertEqual(NotificationPlanner.staleDeliveredIdentifiers(
+            delivered: delivered, activeKeys: [], includeReminders: true
+        ), [reminder, occurrence, vet, farrier, dentist, lesson, summary])
+    }
+
+    func test_deletedLesson_removesDeliveredAlertWhileKeepingActiveLessonAlert() async throws {
+        let context = try makeContext()
+        let activeHorse = addHorse("Active", to: context)
+        let deleted = Lesson(date: day(0, hour: 14))
+        let active = Lesson(date: day(0, hour: 16))
+        active.horse = activeHorse
+        context.insert(deleted)
+        context.insert(active)
+        try context.save()
+
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+        let requests = itemRequests(center)
+        XCTAssertEqual(requests.count, 2)
+        let kept = try XCTUnwrap(requests.first { $0.content.body.contains("Active") })
+        for request in requests { center.deliver(request.identifier) }
+
+        context.delete(deleted)
+        try context.save()
+        await service.sync(context: context)
+
+        XCTAssertEqual(center.deliveredIdentifiers, [kept.identifier])
+    }
+
+    func test_deletedHorseAndCareRecord_removeDeliveredAlertsWhileKeepingActiveCareAlert() async throws {
+        let context = try makeContext()
+        let removedHorse = addHorse("Removed", to: context)
+        let activeHorse = addHorse("Active", to: context)
+        let vet = VetRecord(date: day(-5), vetName: "Vet", nextDueDate: day(0))
+        let farrier = FarrierVisit(date: day(-5), farrierName: "Farrier", nextDueDate: day(0))
+        let dentist = DentistVisit(date: day(-5), dentistName: "Dentist", nextDueDate: day(0))
+        context.insert(vet); context.insert(farrier); context.insert(dentist)
+        vet.horse = removedHorse
+        farrier.horse = activeHorse
+        dentist.horse = activeHorse
+        try context.save()
+
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+        let requests = itemRequests(center)
+        XCTAssertEqual(requests.count, 3)
+        let active = try XCTUnwrap(requests.first { $0.identifier.hasPrefix("dentist-") })
+        for request in requests { center.deliver(request.identifier) }
+
+        context.delete(removedHorse)
+        context.delete(farrier)
+        try context.save()
+        await service.sync(context: context)
+
+        XCTAssertEqual(center.deliveredIdentifiers, [active.identifier])
+    }
+
+    func test_deletedAndCompletedReminders_removeDeliveredAlertsWhileKeepingIncompleteAlert() async throws {
+        let context = try makeContext()
+        let deleted = Reminder(title: "Deleted", dueDate: day(0))
+        let completed = Reminder(title: "Completed", dueDate: day(0))
+        let active = Reminder(title: "Active", dueDate: day(0))
+        for reminder in [deleted, completed, active] { context.insert(reminder) }
+        try context.save()
+
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+        let requests = itemRequests(center)
+        XCTAssertEqual(requests.count, 3)
+        let incomplete = try XCTUnwrap(requests.first { $0.content.body == active.title })
+        for request in requests { center.deliver(request.identifier) }
+        await service.sync(context: context)
+        XCTAssertEqual(center.deliveredIdentifiers, Set(requests.map(\.identifier)))
+
+        context.delete(deleted)
+        completed.isCompleted = true
+        try context.save()
+        await service.sync(context: context)
+
+        XCTAssertEqual(center.deliveredIdentifiers, [incomplete.identifier])
+    }
+
+    func test_storeEmptiedFromAnotherContext_removesDeliveredItemAndSummary() async throws {
+        let context = try makeContext()
+        context.insert(Reminder(title: "Feed", dueDate: day(0)))
+        try context.save()
+
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+        let item = try XCTUnwrap(itemRequests(center).first)
+        let summary = NotificationPlanner.summaryIdentifier
+        center.deliver(item.identifier)
+        center.deliver(summary)
+        XCTAssertEqual(center.deliveredIdentifiers, [item.identifier, summary])
+
+        // Simulate the store visible after a remote deletion, without calling
+        // the initiating device's cancelAllNotifications().
+        let importer = ModelContext(context.container)
+        let imported = try XCTUnwrap(importer.fetch(FetchDescriptor<Reminder>()).first)
+        importer.delete(imported)
+        try importer.save()
+        await service.sync(context: context)
+
+        XCTAssertTrue(center.deliveredIdentifiers.isEmpty)
+    }
 
     func test_deletingHorse_removesItsRequestsOnNextSync() async throws {
         let context = try makeContext()
