@@ -98,15 +98,204 @@ final class DashboardQueriesTests: XCTestCase {
         XCTAssertEqual(TransactionTotals.allTime(in: context).balance, 1 - (2 + 3 + 4 + 5))
     }
 
-    func testAllTimeBalanceCacheRecomputesOnlyForANewVersion() throws {
-        context.insert(Transaction(amount: 100, type: .income))
+    // MARK: - Cache invalidation
+
+    /// The revisions after saving what `change` does, read from the real
+    /// `didSave` notification.
+    private func revisions(saving change: () -> Void) throws -> DataRevisions {
+        final class Box: @unchecked Sendable { var revisions = DataRevisions(); var saves = 0 }
+        let box = Box()
+        let token = NotificationCenter.default.addObserver(
+            forName: ModelContext.didSave, object: context, queue: nil
+        ) { box.saves += 1; box.revisions.recordSave($0.userInfo) }
+        defer { NotificationCenter.default.removeObserver(token) }
+        change()
         try context.save()
-        let cache = AllTimeBalanceCache()
-        XCTAssertEqual(cache.balance(version: 0, context: context), 100)
-        context.insert(Transaction(amount: 30, type: .expense))
+        // So "nothing invalidated" can't pass just because nothing was posted.
+        XCTAssertEqual(box.saves, 1)
+        return box.revisions
+    }
+
+    /// Which of horses, clients and transactions were invalidated.
+    private func scoped(_ revisions: DataRevisions) -> [Int] {
+        return [revisions.horses, revisions.clients, revisions.transactions]
+    }
+
+    func testSavesInvalidateOnlyTheEntitiesTheyChange() throws {
+        let horse = Horse(name: "Bella")
+        let client = Client(firstName: "Ann", lastName: "Lee")
+        let txn = Transaction(amount: 10, date: .now, category: .lesson, type: .income)
+        XCTAssertEqual(scoped(try revisions { context.insert(horse) }), [1, 0, 0])
+        XCTAssertEqual(scoped(try revisions { context.insert(client) }), [0, 1, 0])
+        XCTAssertEqual(scoped(try revisions { context.insert(txn) }), [0, 0, 1])
+        XCTAssertEqual(scoped(try revisions { context.insert(BarnNote(content: "note")) }), [0, 0, 0])
+        XCTAssertEqual(scoped(try revisions { horse.isActive = false }), [1, 0, 0])
+        XCTAssertEqual(scoped(try revisions { txn.amount = 20 }), [0, 0, 1])
+        XCTAssertEqual(scoped(try revisions { context.delete(txn) }), [0, 0, 1])
+    }
+
+    func testCascadedDeletesInvalidateTransactions() throws {
+        let client = Client(firstName: "Ann", lastName: "Lee")
+        let txn = Transaction(amount: 10, date: .now, category: .lesson, type: .income)
+        context.insert(client)
+        context.insert(txn)
+        txn.client = client
         try context.save()
-        XCTAssertEqual(cache.balance(version: 0, context: context), 100, "same version: cached")
-        XCTAssertEqual(cache.balance(version: 1, context: context), 70)
+
+        let after = try revisions { context.delete(client) }
+
+        XCTAssertEqual(scoped(after), [0, 1, 1])
+    }
+
+    func testUnreadableSaveNotificationsInvalidateEverything() {
+        let key = ModelContext.NotificationKey.self
+        let unreadable: [[AnyHashable: Any]?] = [
+            nil,
+            [:],
+            [key.insertedIdentifiers.rawValue: "?"],
+            [key.invalidatedAllIdentifiers.rawValue: true, key.updatedIdentifiers.rawValue: [PersistentIdentifier]()],
+        ]
+        for userInfo in unreadable {
+            var revisions = DataRevisions()
+            revisions.recordSave(userInfo)
+            XCTAssertEqual(scoped(revisions), [1, 1, 1])
+        }
+    }
+
+    func testVersionedCacheRebuildsOnlyForANewVersion() {
+        let cache = VersionedCache<Int>()
+        XCTAssertEqual(cache.value(version: 1) { 10 }, 10)
+        XCTAssertEqual(cache.value(version: 1) { 20 }, 10)
+        XCTAssertEqual(cache.value(version: 2) { 30 }, 30)
+    }
+
+    // MARK: - All-time balance
+
+    private final class Scans: @unchecked Sendable {
+        private let lock = NSLock()
+        private var onMain: [Bool] = []
+        var count: Int { lock.withLock { onMain.count } }
+        var ranOnMain: Bool { lock.withLock { onMain.contains(true) } }
+        func record() { let main = Thread.isMainThread; lock.withLock { onMain.append(main) } }
+    }
+
+    private func balanceCache(_ scans: Scans, debounce: Duration) -> AllTimeBalanceCache {
+        AllTimeBalanceCache(debounce: debounce) {
+            scans.record()
+            return TransactionTotals.allTime(in: ModelContext($0)).balance
+        }
+    }
+
+    func testAllTimeBalanceScansOffMainOncePerRevision() async throws {
+        context.insert(Transaction(amount: 10, date: .now, category: .lesson, type: .income))
+        try context.save()
+        let scans = Scans()
+        let cache = balanceCache(scans, debounce: .zero)
+        XCTAssertNil(cache.balance)
+
+        await cache.refresh(revision: 0, container: container)
+        await cache.refresh(revision: 0, container: container)
+
+        XCTAssertEqual(cache.balance, 10)
+        XCTAssertEqual(scans.count, 1)
+        XCTAssertFalse(scans.ranOnMain)
+
+        context.insert(Transaction(amount: 4, date: .now, category: .feed, type: .expense))
+        try context.save()
+        await cache.refresh(revision: 1, container: container)
+
+        XCTAssertEqual(cache.balance, 6)
+        XCTAssertEqual(scans.count, 2)
+    }
+
+    func testAllTimeBalanceCoalescesABurstOfRevisions() async throws {
+        let scans = Scans()
+        let cache = balanceCache(scans, debounce: .milliseconds(200))
+        let container = container!
+        await cache.refresh(revision: 0, container: container)
+
+        // As `.task(id:)` does: each new revision cancels the previous refresh.
+        var task: Task<Void, Never>?
+        for revision in 1...5 {
+            task?.cancel()
+            context.insert(Transaction(amount: 1, date: .now, category: .lesson, type: .income))
+            try context.save()
+            task = Task { await cache.refresh(revision: revision, container: container) }
+            await Task.yield()
+        }
+        await task?.value
+
+        XCTAssertEqual(scans.count, 2)
+        XCTAssertEqual(cache.balance, 5)
+    }
+
+    // MARK: - Barn and Schedule lists (#186)
+
+    func testReminderListFetchesCompletedOnlyWhenShown() throws {
+        context.insert(Reminder(title: "later", dueDate: days(2)))
+        context.insert(Reminder(title: "done", dueDate: days(-3), isCompleted: true))
+        context.insert(Reminder(title: "overdue", dueDate: days(-1)))
+        try context.save()
+
+        func titles(_ includeCompleted: Bool) throws -> [String] {
+            try context.fetch(DashboardQueries.reminderList(includeCompleted: includeCompleted)).map(\.title)
+        }
+        XCTAssertEqual(try titles(false), ["overdue", "later"])
+        XCTAssertEqual(try titles(true), ["done", "overdue", "later"])
+    }
+
+    func testUpcomingLessonListSkipsOnlyLessonsWithoutAScheduledDate() throws {
+        let unknown = Lesson(date: days(-4), notes: "unknown")
+        unknown.frequencyRaw = "fortnightly"
+        for lesson in [
+            Lesson(date: days(-1), notes: "past one-off"),
+            Lesson(date: days(-2), notes: "one-off with next", nextDate: days(3)),
+            Lesson(date: days(-3), notes: "weekly", frequency: .weekly),
+            unknown,
+        ] { context.insert(lesson) }
+        try context.save()
+
+        let all = try context.fetch(DashboardQueries.lessonList(upcomingOnly: false))
+        XCTAssertEqual(all.map(\.notes), ["past one-off", "one-off with next", "weekly", "unknown"])
+        let upcoming = try context.fetch(DashboardQueries.lessonList(upcomingOnly: true))
+        XCTAssertEqual(upcoming.map(\.notes), ["one-off with next", "weekly"])
+        XCTAssertEqual(upcoming.map(\.notes), all.filter { $0.scheduledDate() != nil }.map(\.notes))
+    }
+
+    func testBarnNoteCategoryPredicateMatchesTheCategoryProperty() throws {
+        for (index, category) in BarnNoteCategory.allCases.enumerated() {
+            context.insert(BarnNote(content: category.rawValue, date: days(Double(-index)), category: category))
+        }
+        let unknown = BarnNote(content: "unknown", date: days(-10))
+        unknown.categoryRaw = "mystery"
+        context.insert(unknown)
+        try context.save()
+
+        let all = try context.fetch(DashboardQueries.barnNotes(category: nil))
+        XCTAssertEqual(all.count, BarnNoteCategory.allCases.count + 1)
+        for category in BarnNoteCategory.allCases {
+            let fetched = try context.fetch(DashboardQueries.barnNotes(category: category))
+            XCTAssertEqual(fetched.map(\.content), all.filter { $0.category == category }.map(\.content), category.rawValue)
+        }
+    }
+
+    func testBarnNotesGroupByDayNewestFirst() {
+        let today = calendar.date(from: DateComponents(year: 2026, month: 5, day: 14))!
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        let older = calendar.date(byAdding: .day, value: -5, to: today)!
+        let notes = [
+            BarnNote(content: "a", date: today.addingTimeInterval(7200)),
+            BarnNote(content: "b", date: today),
+            BarnNote(content: "c", date: today.addingTimeInterval(-1)),
+            BarnNote(content: "d", date: older.addingTimeInterval(7200)),
+            BarnNote(content: "e", date: older),
+        ]
+        let grouped = BarnNoteDay.group(notes, calendar: calendar)
+        XCTAssertEqual(grouped.map(\.id), [today, yesterday, older])
+        XCTAssertEqual(grouped.map { $0.notes.map(\.content) }, [["a", "b"], ["c"], ["d", "e"]])
+        XCTAssertEqual(grouped[0].title(today: today, yesterday: yesterday), appLocalized("Today", comment: "Barn notes section for today"))
+        XCTAssertEqual(grouped[1].title(today: today, yesterday: yesterday), appLocalized("Yesterday", comment: "Barn notes section for yesterday"))
+        XCTAssertTrue(BarnNoteDay.group([], calendar: calendar).isEmpty)
     }
 
     func testReportDescriptorMatchesPeriods() throws {
@@ -866,4 +1055,3 @@ private struct SplitMix64 {
         Double(next() >> 11) / Double(1 << 53)
     }
 }
-

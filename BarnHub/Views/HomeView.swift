@@ -16,15 +16,24 @@ enum BalancePeriod: Int, CaseIterable, Identifiable {
     }
 }
 
-/// Home. Holds the moment Home's queries are anchored to and moves it forward
-/// when Home reappears, the app returns to the foreground or the date changes,
-/// so "today", "this month" and the upcoming windows never go stale.
+/// The time Home's "now" cut-offs were last taken. A class, so moving it forward
+/// redraws the dashboard without re-creating it and its day-level queries.
+@Observable
+private final class HomeClock {
+    var now = Date.now
+}
+
+/// Home. Holds the day Home's queries are anchored to and the time of its "now"
+/// cut-offs, and moves them forward when Home reappears, the app returns to the
+/// foreground or the date changes, so "today", "this month" and the upcoming
+/// windows never go stale.
 struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var anchor = Date.now
+    @State private var day = Calendar.current.startOfDay(for: .now)
+    @State private var clock = HomeClock()
 
     var body: some View {
-        HomeDashboard(window: HomeSummary.Window(anchor: anchor))
+        HomeDashboard(day: day, clock: clock)
             .onAppear { reanchor() }
             .onChange(of: scenePhase) {
                 if scenePhase == .active { reanchor() }
@@ -34,11 +43,15 @@ struct HomeView: View {
             }
     }
 
-    /// Re-anchoring rebuilds the queries, so skip it within a minute of the last time.
+    /// The queries are rebuilt only for a new day. "Now" moves at most once a minute.
     private func reanchor() {
         let now = Date.now
-        if now.timeIntervalSince(anchor) > 60 || !Calendar.current.isDate(anchor, inSameDayAs: now) {
-            anchor = now
+        let today = Calendar.current.startOfDay(for: now)
+        if today != day || now.timeIntervalSince(clock.now) > 60 {
+            clock.now = now
+        }
+        if today != day {
+            day = today
         }
     }
 }
@@ -59,26 +72,31 @@ private struct HomeDashboard: View {
         BalancePeriod(rawValue: balancePeriodRaw) ?? .thisMonth
     }
 
-    // Each query fetches only what Home shows (see HomeSummary.Window).
+    let clock: HomeClock
+
+    // Each query fetches only what Home shows (see HomeSummary.Window). These
+    // depend on the day at most; unpaid lessons, bounded by "now", are in `body`.
     @Query private var monthTransactions: [Transaction]
     @Query private var reminders: [Reminder]
     @Query private var lessons: [Lesson]
-    @Query private var unpaidLessons: [Lesson]
     @Query private var vetRecords: [VetRecord]
     @Query private var farrierVisits: [FarrierVisit]
     @Query private var dentistVisits: [DentistVisit]
     @Query private var lowStockSupplies: [SupplyItem]
 
-    /// Bumped on every save (any context) and CloudKit import, so the counts and
+    /// Moved by saves (any context) and CloudKit imports, so the counts and
     /// the all-time balance, which aren't backed by a `@Query`, refresh too.
-    @State private var dataVersion = 0
+    @State private var revisions = DataRevisions()
+    @State private var horseCountCache = VersionedCache<Int>()
+    @State private var clientCountCache = VersionedCache<Int>()
     @State private var allTimeBalance = AllTimeBalanceCache()
 
-    init(window: HomeSummary.Window) {
+    init(day: Date, clock: HomeClock) {
+        self.clock = clock
+        let window = HomeSummary.Window(anchor: day)
         _monthTransactions = Query(DashboardQueries.transactions(in: window.month))
         _reminders = Query(DashboardQueries.reminders(before: window.soonEnd))
         _lessons = Query(DashboardQueries.homeLessons(from: window.today, before: window.soonEnd))
-        _unpaidLessons = Query(DashboardQueries.unpaidLessons(through: window.anchor, limit: HomeSummary.unpaidLimit))
         _vetRecords = Query(DashboardQueries.vetDue(from: window.today, through: window.dueEnd))
         _farrierVisits = Query(DashboardQueries.farrierDue(from: window.today, through: window.dueEnd))
         _dentistVisits = Query(DashboardQueries.dentistDue(from: window.today, through: window.dueEnd))
@@ -116,33 +134,59 @@ private struct HomeDashboard: View {
         let summary: HomeSummary
         let horseCount: Int
         let clientCount: Int
-        let displayBalance: Double
+        /// Nil while the all-time balance is first being computed.
+        let displayBalance: Double?
     }
 
-    private func makeSnapshot() -> Snapshot {
-        let version = dataVersion
-        let summary = HomeSummary(HomeSummary.Inputs(
+    private func makeSnapshot(_ inputs: HomeSummary.Inputs, horseCount: Int, clientCount: Int) -> Snapshot {
+        let summary = HomeSummary(inputs)
+        let balance = balancePeriod == .thisMonth ? summary.month.balance : allTimeBalance.balance
+        return Snapshot(summary: summary, horseCount: horseCount, clientCount: clientCount, displayBalance: balance)
+    }
+
+    var body: some View {
+        let inputs = HomeSummary.Inputs(
             monthTransactions: monthTransactions,
             reminders: reminders,
             lessons: lessons,
-            unpaidLessons: unpaidLessons,
             vetRecords: vetRecords,
             farrierVisits: farrierVisits,
             dentistVisits: dentistVisits,
             lowStock: lowStockSupplies,
             newest: careRecords.newest
-        ))
-        let horseCount = (try? modelContext.fetchCount(FetchDescriptor<Horse>(predicate: #Predicate { $0.isActive }))) ?? 0
-        let clientCount = (try? modelContext.fetchCount(FetchDescriptor<Client>(predicate: #Predicate { $0.isActive }))) ?? 0
-        let balance = balancePeriod == .thisMonth
-            ? summary.month.balance
-            : allTimeBalance.balance(version: version, context: modelContext)
-        return Snapshot(summary: summary, horseCount: horseCount, clientCount: clientCount, displayBalance: balance)
+        )
+        let horseCount = horseCountCache.value(version: revisions.horses) {
+            (try? modelContext.fetchCount(FetchDescriptor<Horse>(predicate: #Predicate { $0.isActive }))) ?? 0
+        }
+        let clientCount = clientCountCache.value(version: revisions.clients) {
+            (try? modelContext.fetchCount(FetchDescriptor<Client>(predicate: #Predicate { $0.isActive }))) ?? 0
+        }
+        let allTimeRevision = balancePeriod == .allTime ? revisions.transactions : nil
+
+        return QueryContent(DashboardQueries.unpaidLessons(through: clock.now, limit: HomeSummary.unpaidLimit)) { unpaidLessons in
+            var inputs = inputs
+            inputs.unpaidLessons = unpaidLessons
+            return dashboard(makeSnapshot(inputs, horseCount: horseCount, clientCount: clientCount))
+        }
+        .background(Color.barnOffWhite)
+        .ignoresSafeArea(edges: .top)
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { notification in
+            revisions.recordSave(notification.userInfo)
+        }
+        // SwiftData on iOS 17 and macOS 14 doesn't reliably post didSave (see
+        // NewestCareRecordsStore), so follow the app's own save notification there.
+        .onReceive(NotificationCenter.default.publisher(for: .barnHubModelContextDidSave).receive(on: RunLoop.main)) { _ in
+            if #unavailable(iOS 18, macOS 15) { revisions.invalidateAll() }
+        }
+        .onChange(of: syncMonitor.importVersion) { revisions.invalidateAll() }
+        .task(id: allTimeRevision) {
+            guard let allTimeRevision else { return }
+            await allTimeBalance.refresh(revision: allTimeRevision, container: modelContext.container)
+        }
     }
 
-    var body: some View {
-        let snapshot = makeSnapshot()
-        return ScrollView {
+    private func dashboard(_ snapshot: Snapshot) -> some View {
+        ScrollView {
             VStack(spacing: 0) {
                 headerSection
                 Spacer()
@@ -168,12 +212,6 @@ private struct HomeDashboard: View {
                 #endif
             }
         }
-        .background(Color.barnOffWhite)
-        .ignoresSafeArea(edges: .top)
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
-            dataVersion &+= 1
-        }
-        .onChange(of: syncMonitor.importVersion) { dataVersion &+= 1 }
     }
 
     private var headerSection: some View {
@@ -328,7 +366,7 @@ private struct HomeDashboard: View {
             FeatureTile(icon: "shippingbox.fill", title: "Supplies", color: .barnBrown, badge: stockAlert > 0 ? appLocalized("\(stockAlert) Low", comment: "Home Supplies tile badge: number of supplies at or below their reorder level") : nil, badgeColor: stockAlert > 0 ? .red : nil, tag: "tile_supplies") {
                 router.navigate(to: HomeRoute.supplies)
             }
-            FeatureTile(icon: "dollarsign.circle.fill", title: "Accounting", color: .barnBrown, badge: balance.asCurrency, badgeColor: balance >= 0 ? .barnGreen : .red, badgeDetail: balancePeriod.displayName, tag: "tile_accounting") {
+            FeatureTile(icon: "dollarsign.circle.fill", title: "Accounting", color: .barnBrown, badge: balance?.asCurrency, badgeColor: (balance ?? 0) >= 0 ? .barnGreen : .red, badgeDetail: balancePeriod.displayName, tag: "tile_accounting") {
                 router.switchTab(.accounting)
             }
             FeatureTile(icon: "chart.bar.fill", title: "Reports", color: .barnBrown, tag: "tile_reports") {
