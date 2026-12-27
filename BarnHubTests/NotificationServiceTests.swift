@@ -862,8 +862,11 @@ final class NotificationServiceTests: XCTestCase {
         let fixedNow = now
         var scans = 0
         let service = NotificationService(center: center, defaults: defaults, calendar: calendar, now: { fixedNow }) {
+            container, now, calendar, includeReminders in
             scans += 1
-            return try await NotificationCandidates.scan(in: $0)
+            return try await NotificationCandidates.scan(
+                in: container, now: now, calendar: calendar, includeReminders: includeReminders
+            )
         }
         service.attach(to: context)
         service.beginBulkStoreOperation()
