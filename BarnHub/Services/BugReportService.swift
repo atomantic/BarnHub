@@ -72,7 +72,7 @@ struct AppDiagnostics: Equatable {
     var currency: String
     var appearance: String
     var subscription: String
-    var iCloudAccountAvailable: Bool
+    var iCloudAccountState: CloudAccountState
     var syncStatus: String
     var lastSuccessfulSync: Date?
     var storageMode: String
@@ -107,7 +107,7 @@ struct AppDiagnostics: Equatable {
             "Notifications: \(notifications)",
             "",
             "[iCloud Sync]",
-            "iCloud account: \(iCloudAccountAvailable ? "available" : "NOT available")",
+            "iCloud account: \(iCloudAccountState.diagnosticDescription)",
             "Status: \(syncStatus)",
             "Last successful sync: \(lastSuccessfulSync.map(Self.timestamp) ?? "never this session")",
             "",
@@ -135,8 +135,8 @@ extension SyncStatus {
         case .idle: "idle (no sync events yet)"
         case .syncing: "syncing"
         case .succeeded(let date): "succeeded at \(AppDiagnostics.timestamp(date))"
-        case .failed: "FAILED (last import or export errored)"
-        case .notAvailable: "not available (no iCloud account)"
+        case .failed: "paused (CloudKit status or operation unavailable)"
+        case .notAvailable: "not available (no iCloud account or restricted)"
         }
     }
 }
@@ -172,7 +172,7 @@ enum DiagnosticsCollector {
             currency: currency.isEmpty ? "USD (default)" : currency,
             appearance: String(describing: appearance),
             subscription: hasLifetime ? "Pro (lifetime)" : (isPro ? "Pro (subscription)" : "Free"),
-            iCloudAccountAvailable: FileManager.default.ubiquityIdentityToken != nil,
+            iCloudAccountState: syncMonitor.accountState,
             syncStatus: syncMonitor.status.diagnosticDescription,
             lastSuccessfulSync: syncMonitor.lastSuccessfulSync,
             storageMode: StorageMode.current.rawValue,

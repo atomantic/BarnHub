@@ -27,6 +27,8 @@
 
 ### Bug Fixes
 
+- iCloud sync status checks CloudKit directly, rather than requiring iCloud Drive. Imports refresh cached dashboard data even while account status is pending.
+
 - Bulk deletion, All Data export, and restore skip records removed by another window or iCloud sync while the operation is running (#173).
 - Horse and client picker placeholders, weight summaries, client status, and horse weight labels follow the app’s selected language (#209).
 - The Gemini translation workflow preserves plural forms and substitution rules in the string catalog (#211).
