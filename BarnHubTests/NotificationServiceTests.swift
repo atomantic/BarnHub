@@ -121,6 +121,106 @@ final class NotificationServiceTests: XCTestCase {
         return horse
     }
 
+    /// Writes `rows` to disk, then reopens the store read-only so saves throw.
+    private func makeReadOnlyStore(with rows: [Reminder]) throws -> ModelContainer {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "barn.store")
+        let writable = try ModelContainer(
+            for: BarnHubSchema.schema,
+            configurations: ModelConfiguration(url: url, cloudKitDatabase: .none)
+        )
+        let writer = ModelContext(writable)
+        rows.forEach { writer.insert($0) }
+        try writer.save()
+        return try ModelContainer(
+            for: BarnHubSchema.schema,
+            configurations: ModelConfiguration(url: url, allowsSave: false, cloudKitDatabase: .none)
+        )
+    }
+
+    // MARK: - Failed saves
+
+    func test_failedReconcileSave_rollsBack() throws {
+        let series = UUID()
+        let copies = [Reminder(title: "Feed", dueDate: day(2)), Reminder(title: "Feed", dueDate: day(2))]
+        for copy in copies {
+            copy.seriesID = series
+            copy.seriesStep = 1
+        }
+        let container = try makeReadOnlyStore(with: copies)
+        let context = ModelContext(container)
+
+        XCTAssertThrowsError(try ReminderService.reconcile(in: context))
+
+        XCTAssertFalse(context.hasChanges)
+        // Ask the store, not `context`: after a rollback SwiftData can keep
+        // hiding the deleted copy from the context that deleted it.
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Reminder>()), 2)
+    }
+
+    func test_failedKeyBackfillSave_rollsBack() throws {
+        let legacy = Reminder(title: "Legacy row", dueDate: day(2))
+        legacy.notificationKey = nil
+        let container = try makeReadOnlyStore(with: [legacy])
+        let context = ModelContext(container)
+        let reminder = try XCTUnwrap(context.fetch(FetchDescriptor<Reminder>()).first)
+
+        XCTAssertThrowsError(try NotificationCandidates.backfill(
+            [.init(kind: .reminder, id: reminder.persistentModelID)], in: context
+        ))
+
+        XCTAssertFalse(context.hasChanges)
+    }
+
+    // MARK: - Deferred reminders
+
+    func test_deferredReminders_leaveMorningSummaryUntouched() async throws {
+        let context = try makeContext()
+        context.insert(Reminder(title: "Overdue", dueDate: day(-1)))
+        try context.save()
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+        let summary = try XCTUnwrap(center.requests[NotificationPlanner.summaryIdentifier])
+        center.resetCounters()
+
+        // An overdue visit would change the counts if the summary were rebuilt.
+        let visit = VetRecord(date: day(-10), vetName: "Vet", nextDueDate: day(-1))
+        context.insert(visit)
+        try context.save()
+        context.insert(Horse(name: "Unsaved"))
+        await service.sync(context: context)
+
+        XCTAssertTrue(center.requests[NotificationPlanner.summaryIdentifier] === summary)
+        XCTAssertEqual(center.addCount, 0)
+        XCTAssertEqual(center.removeCount, 0)
+    }
+
+    func test_deferredReminders_countTowardTheCap() async throws {
+        let context = try makeContext()
+        for index in 0..<50 {
+            context.insert(Reminder(title: "Reminder \(index)", dueDate: day(1 + index)))
+        }
+        try context.save()
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+        XCTAssertEqual(itemRequests(center).count, 50)
+
+        for index in 0..<20 {
+            context.insert(VetRecord(date: day(-10), vetName: "Vet", nextDueDate: day(1 + index)))
+        }
+        try context.save()
+        context.insert(Horse(name: "Unsaved"))
+        await service.sync(context: context)
+
+        XCTAssertEqual(itemRequests(center).count, NotificationPlanner.maxItemRequests)
+        XCTAssertEqual(itemRequests(center).filter { $0.identifier.hasPrefix("reminder-") }.count, 50)
+        XCTAssertLessThanOrEqual(center.requests.count, 64)
+    }
+
     // MARK: - Cap
 
     func test_regularAlertDoesNotFireAgainAsLateAfterRelaunch() async throws {

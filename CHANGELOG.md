@@ -14,6 +14,10 @@
 
 ### Bug Fixes
 
+- On Mac and iPad, clicking a horse or client in the sidebar now opens it correctly right after launch and after resizing the window on another tab, and the sidebar keeps that record highlighted (#160).
+- Closing a form right after saving no longer closes the next form you open, and a message that follows another now stays up for its full time (#163).
+- Buying and restoring BarnHub Pro can no longer start twice from repeated taps. Cancelling the payment sheet during onboarding no longer shows an error, failed and awaiting-approval purchases now say so, Try Again selects a plan on the welcome screens, and closing right after a purchase no longer dismisses twice (#165).
+- If saving fails while BarnHub merges synced reminders, the unsaved changes are now undone instead of blocking later reminder updates. While reminders are waiting to be processed, the morning summary is left as it was and scheduled alerts stay within the system limit (#170).
 - Restoring an All Data backup keeps the time of a lesson's next date instead of moving it to noon. Backups made with earlier versions don't contain that time (#151).
 - Clients: the search bar no longer appears on the free upgrade screen, search matches phone numbers, and empty results and all-inactive lists say so. Show Inactive appears only when there are inactive clients. Manage Horses explains an empty list, hides inactive horses unless already assigned, and labels them (#198).
 - Adding a feed item for a horse that was deleted meanwhile, such as on another device, no longer saves a hidden orphaned entry, and a deleted feed product can no longer be saved to a feed plan. Edit forms now also notice a record deleted elsewhere after they had already loaded it (#157).
@@ -32,12 +36,14 @@
 - The Horses list no longer says you have no horses when a search finds nothing or every horse is inactive; it shows "no results", or a Show Inactive button. Horse Detail's Active/Inactive status is now translated (#202).
 - The Upgrade to Pro screens scroll on small screens and with large text, and no longer stretch across wide windows. The plan comparison fits longer translations, the free trial is offered only when you can still use it, Pro owners see that they already have Pro, and locked Invoices and Documents screens have titles (#201).
 - Settings shows every currency name, and the Mac paywall's Close button, in your language. Lifetime PRO owners no longer see Manage Subscription unless a subscription is still active, and feedback sent from an iPad says iPadOS (#206).
+- The Mac step of `scripts/test.sh` reliably refuses to start while BarnHub is open, instead of sometimes skipping that check under `pipefail` (#191).
 - Delete All Data's Keep Documents choice now says that horses without saved documents, including their profile photos, and feed photos are still deleted (#203).
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
 - CSV imports and All Data restores report file read errors, including iCloud Drive failures. An additive restore rolls back the records it added if a file cannot be read (#148).
 - Deleting records or marking a horse or client inactive now shows an error if saving fails and restores any records affected by the failed action (#149).
 - On Mac, reopen the main window from the Dock, Window menu, Go menu or File menu, even while Settings is open (#161).
 - Reminder alerts and the morning summary now follow a time-zone change or a new day while BarnHub stays open, instead of waiting for you to edit something or return to the app (#171).
+- On Mac, the Settings window uses the appearance you chose (Light, Dark or System), as the main window does (#167).
 
 ## 1.7.2
 

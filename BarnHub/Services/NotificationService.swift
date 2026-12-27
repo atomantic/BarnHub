@@ -95,7 +95,8 @@ enum NotificationPlanner {
         now: Date,
         calendar: Calendar = .current,
         scheduledIdentifiers: Set<String> = [],
-        pendingIdentifiers: Set<String> = []
+        pendingIdentifiers: Set<String> = [],
+        maxItemRequests: Int = NotificationPlanner.maxItemRequests
     ) -> NotificationPlan {
         let today = calendar.startOfDay(for: now)
         var planned: [PlannedNotification] = []
@@ -372,17 +373,25 @@ final class NotificationService {
             uniquingKeysWith: { first, _ in first }
         )
         var scheduled = Set(defaults.stringArray(forKey: Self.scheduledIdentifiersKey) ?? [])
-        let plan = NotificationPlanner.plan(
+        // Deferred reminders keep their pending requests, which use up part of
+        // the cap, and the scan can't count them for the morning summary.
+        let preservedReminders = includeReminders ? 0 : pendingFingerprints.keys.filter { $0.hasPrefix("reminder-") }.count
+        var plan = NotificationPlanner.plan(
             items: items,
             now: currentDate,
             calendar: calendar,
             scheduledIdentifiers: scheduled,
-            pendingIdentifiers: Set(pendingFingerprints.keys)
+            pendingIdentifiers: Set(pendingFingerprints.keys),
+            maxItemRequests: max(0, NotificationPlanner.maxItemRequests - preservedReminders)
         )
+        if !includeReminders { plan.summary = nil }
         let wanted = Dictionary(plan.all.map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first })
 
         let stale = pendingFingerprints.compactMap { identifier, fingerprint -> String? in
-            if !includeReminders && identifier.hasPrefix("reminder-") { return nil }
+            if !includeReminders,
+               identifier.hasPrefix("reminder-") || identifier == NotificationPlanner.summaryIdentifier {
+                return nil
+            }
             return wanted[identifier]?.fingerprint == fingerprint ? nil : identifier
         }
         if !stale.isEmpty {
@@ -568,9 +577,11 @@ enum NotificationCandidates {
     }
 
     /// Backfill in the app context after revision validation, so registered
-    /// records and the detached candidate snapshot see the same keys.
+    /// records and the detached candidate snapshot see the same keys. Does
+    /// nothing while `context` has other edits, so a failed save can roll back.
     @MainActor
     static func backfill(_ keys: [NotificationCandidateSnapshot.MissingKey], in context: ModelContext) throws {
+        guard !context.hasChanges else { return }
         func assign<Record: NotificationKeyedRecord>(_ type: Record.Type, id: PersistentIdentifier) {
             guard let record: Record = context.existingModel(for: id), record.notificationKey == nil else { return }
             record.notificationKey = UUID()
@@ -583,7 +594,13 @@ enum NotificationCandidates {
             case .dentist: assign(DentistVisit.self, id: key.id)
             }
         }
-        if context.hasChanges { try context.save() }
+        guard context.hasChanges else { return }
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     /// The most recent record (by visit date, then next due date) for each horse.

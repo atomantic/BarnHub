@@ -226,7 +226,7 @@ final class RouterTests: XCTestCase {
         let (container, id) = try makeHorseID()
         defer { _ = container }
         let router = Router()
-        router.horsesShowSplit = true
+        router.showsSplit = true
         router.navigate(to: HorseRoute.list, tab: .horses)
 
         router.showHorse(id)
@@ -252,7 +252,7 @@ final class RouterTests: XCTestCase {
         let (container, id) = try makeHorseID()
         defer { _ = container }
         let router = Router()
-        router.horsesShowSplit = true
+        router.showsSplit = true
         router.selectedTab = .horses
         router.navigate(to: HorseRoute.list, tab: .horses)
         var sync = SidebarSelectionSync()
@@ -263,6 +263,63 @@ final class RouterTests: XCTestCase {
 
         XCTAssertEqual(router.horsesPath.count, 1, "Highlighting the row must not pop the stack")
         XCTAssertNil(sync.syncItem(.horse(id), current: .horse(id)))
+    }
+
+    func testSidebarItemTap_followsSplitStateChangedOnAnotherTab() throws {
+        let (container, id) = try makeHorseID()
+        defer { _ = container }
+        let router = Router()
+
+        // Widened while on Home: selected in the split.
+        router.showsSplit = true
+        SidebarSelection.horse(id).apply(to: router)
+        XCTAssertEqual(router.selectedHorseID, id)
+        XCTAssertTrue(router.horsesPath.isEmpty)
+
+        // Narrowed while on Home: pushed.
+        router.selectedTab = .home
+        router.showsSplit = false
+        SidebarSelection.horse(id).apply(to: router)
+        XCTAssertEqual(router.selectedTab, .horses)
+        XCTAssertEqual(router.horsesPath.count, 1)
+    }
+
+    func testSidebarItemTap_client_selectsOrPushesBySplitState() throws {
+        // Any saved record's ID will do: the router never resolves it.
+        let (container, id) = try makeHorseID()
+        defer { _ = container }
+        let router = Router()
+
+        router.showsSplit = true
+        SidebarSelection.client(id).apply(to: router)
+        XCTAssertEqual(router.selectedClientID, id)
+        XCTAssertTrue(router.clientsPath.isEmpty)
+
+        router.showsSplit = false
+        SidebarSelection.client(id).apply(to: router)
+        XCTAssertEqual(router.clientsPath.count, 1)
+    }
+
+    func testListSelectionDrivesSidebar_onlyWhenItIsOnScreen() throws {
+        let (container, id) = try makeHorseID()
+        defer { _ = container }
+        let router = Router()
+        router.showsSplit = true
+
+        router.selectedTab = .horses
+        XCTAssertTrue(router.showsHorseSelection)
+        XCTAssertFalse(router.showsClientSelection)
+        router.horsesPath.append(HorseRoute.detail(id))
+        XCTAssertFalse(router.showsHorseSelection, "A pushed detail covers the list")
+
+        router.selectedTab = .clients
+        XCTAssertTrue(router.showsClientSelection)
+        router.clientsPath.append(ClientRoute.detail(id))
+        XCTAssertFalse(router.showsClientSelection)
+
+        router.popToRoot(tab: .clients)
+        router.showsSplit = false
+        XCTAssertFalse(router.showsClientSelection)
     }
 
     // MARK: - Form sheets
@@ -624,5 +681,56 @@ final class FormSheetCloseTests: XCTestCase {
         toast.closeAfterToast { usedFallback = true }
         try await Task.sleep(for: .seconds(0.8))
         XCTAssertTrue(usedFallback)
+    }
+
+    func testCancelPendingClose_preventsLateDismissal() async throws {
+        let toast = ToastState()
+        var closes = 0
+        toast.closeAfterToast { closes += 1 }
+        toast.cancelPendingClose()
+        try await Task.sleep(for: .seconds(0.8))
+        XCTAssertEqual(closes, 0)
+    }
+
+    func testResumePendingClose_closesOnceWhenTheFormReturns() async throws {
+        let toast = ToastState()
+        var closes = 0
+        toast.closeAfterToast { closes += 1 }
+        toast.cancelPendingClose()
+        toast.resumePendingClose()
+        try await Task.sleep(for: .seconds(0.8))
+        toast.resumePendingClose()
+        try await Task.sleep(for: .seconds(0.8))
+        XCTAssertEqual(closes, 1)
+    }
+
+    func testCloseForm_fromAnEarlierSheetLeavesANewerFormOpen() {
+        let router = Router()
+        let first = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
+        let second = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
+        router.presentedForm = second
+        router.closeForm(id: first.id)
+        XCTAssertEqual(router.presentedForm?.id, second.id)
+        router.closeForm(id: second.id)
+        XCTAssertNil(router.presentedForm)
+    }
+
+    func testShow_givesEachToastANewPresentation() {
+        let toast = ToastState()
+        toast.show("First")
+        let first = toast.presentationID
+        toast.show("Second")
+        XCTAssertNotEqual(toast.presentationID, first)
+    }
+
+    func testAutoHide_cancelledTimerLeavesTheNewerToastUp() async {
+        let toast = ToastState()
+        toast.show("First")
+        let timer = Task { await toast.autoHide(after: .seconds(60)) }
+        timer.cancel()
+        await timer.value
+        XCTAssertTrue(toast.isPresented)
+        await toast.autoHide(after: .zero)
+        XCTAssertFalse(toast.isPresented)
     }
 }

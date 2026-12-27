@@ -1,3 +1,4 @@
+import StoreKit
 import XCTest
 @testable import BarnHub
 
@@ -26,6 +27,82 @@ final class StoreServiceTests: XCTestCase {
         XCTAssertFalse(service.isPro)
         XCTAssertFalse(service.hasLifetime)
         XCTAssertFalse(service.hasActiveSubscription)
+    }
+
+    // MARK: - Purchase and restore
+
+    /// Holds a fake StoreKit call open until the test releases it.
+    @MainActor
+    private final class Gate {
+        private(set) var calls = 0
+        private var continuation: CheckedContinuation<Void, Never>?
+        var isWaiting: Bool { continuation != nil }
+
+        func wait() async {
+            calls += 1
+            await withCheckedContinuation { continuation = $0 }
+        }
+
+        func open() {
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
+    func testPurchaseOutcomes() async {
+        let service = StoreService()
+        let cancelled = await service.purchase(productID: StoreService.annualID) { .userCancelled }
+        let pending = await service.purchase(productID: StoreService.annualID) { .pending }
+        let dismissed = await service.purchase(productID: StoreService.annualID) { throw StoreKitError.userCancelled }
+        let failed = await service.purchase(productID: StoreService.annualID) { throw StoreKitError.notEntitled }
+        XCTAssertEqual(cancelled, .cancelled)
+        XCTAssertEqual(pending, .pending)
+        XCTAssertEqual(dismissed, .cancelled)
+        XCTAssertEqual(failed, .failed)
+        XCTAssertFalse(service.isBusy)
+    }
+
+    func testPurchaseIgnoresReentry() async {
+        let gate = Gate()
+        let service = StoreService(syncStore: { XCTFail("Restore ran during a purchase") })
+        let first = Task {
+            await service.purchase(productID: StoreService.annualID) {
+                await gate.wait()
+                return .pending
+            }
+        }
+        while !gate.isWaiting { await Task.yield() }
+
+        let second = await service.purchase(productID: StoreService.annualID) {
+            XCTFail("Overlapping purchase")
+            return .pending
+        }
+        let restore = await service.restorePurchases()
+        XCTAssertEqual(second, .cancelled)
+        XCTAssertNil(restore)
+        XCTAssertTrue(service.purchaseInProgress)
+
+        gate.open()
+        let outcome = await first.value
+        XCTAssertEqual(outcome, .pending)
+        XCTAssertFalse(service.purchaseInProgress)
+    }
+
+    func testRestoreIgnoresReentry() async {
+        let gate = Gate()
+        let service = StoreService(syncStore: { await gate.wait() })
+        XCTAssertFalse(service.restoreInProgress)
+        let first = Task { await service.restorePurchases() }
+        while !gate.isWaiting { await Task.yield() }
+
+        let second = await service.restorePurchases()
+        XCTAssertNil(second)
+        XCTAssertEqual(gate.calls, 1)
+        XCTAssertTrue(service.restoreInProgress)
+
+        gate.open()
+        _ = await first.value
+        XCTAssertFalse(service.restoreInProgress)
     }
 
     func testEntitlementsTrackSubscriptionIndependentlyOfLifetime() {

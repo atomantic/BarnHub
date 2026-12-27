@@ -135,7 +135,10 @@ enum ReminderService {
     /// Reconciles imported copies independently of notification permission.
     /// A row's notification UUID is a stable tie-breaker between CloudKit
     /// records, while series and step identify the occurrence they represent.
+    /// If saving fails and `context` had no earlier edits, the merge is rolled
+    /// back so it doesn't stay pending in the app's context.
     static func reconcile(in context: ModelContext) throws {
+        let startedClean = !context.hasChanges
         let reminders = try context.fetch(FetchDescriptor<Reminder>(predicate: #Predicate { $0.seriesID != nil }))
         var groups: [Reminder.Occurrence: [Reminder]] = [:]
         for reminder in reminders {
@@ -209,6 +212,12 @@ enum ReminderService {
             }
         }
 
-        if context.hasChanges { try context.save() }
+        guard context.hasChanges else { return }
+        do {
+            try context.save()
+        } catch {
+            if startedClean { context.rollback() }
+            throw error
+        }
     }
 }

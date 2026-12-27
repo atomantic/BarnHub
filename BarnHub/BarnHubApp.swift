@@ -252,6 +252,7 @@ struct BarnHubApp: App {
                 else { SettingsView() }
             }
                 .environment(replacement)
+                .preferredColorScheme(appearanceManager.colorScheme)
                 .environment(\.locale, appLocale)
                 .environment(storeService)
                 .environment(appearanceManager)
