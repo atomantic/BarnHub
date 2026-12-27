@@ -697,7 +697,7 @@ struct DataImportService {
             firstName = String(parts.first ?? "")
             lastName = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""
         }
-        guard !firstName.isEmpty else { return .failure(hasFirst ? .missingFirstName : .missingName) }
+        guard !firstName.isEmpty || !lastName.isEmpty else { return .failure(hasFirst ? .missingFirstName : .missingName) }
         return .success(ClientFields(
             firstName: firstName, lastName: lastName, email: row.text("email") ?? "", phone: row.text("phone") ?? "",
             emergencyContact: row.text("emergency contact") ?? "", emergencyPhone: row.text("emergency phone") ?? "",
@@ -747,12 +747,13 @@ struct DataImportService {
 
     /// Amounts are stored positive with a type. A negative amount flips the
     /// row's type (a negative "income" is money out, a negative "expense" is a
-    /// refund); a negative amount with no type is an expense. Rows with a zero
-    /// or missing amount are skipped.
-    static func parseTransaction(_ row: Row, dates: CSVDateCodec, numbers: CSVAmountParser) -> Result<TransactionFields, SkipReason> {
+    /// refund); a negative amount with no type is an expense. Missing amounts
+    /// are skipped. All Data restore opts in to zero amounts saved by BarnHub.
+    static func parseTransaction(_ row: Row, dates: CSVDateCodec, numbers: CSVAmountParser,
+                                 allowZeroAmount: Bool = false) -> Result<TransactionFields, SkipReason> {
         guard let rawAmount = row.text("amount") else { return .failure(.missingAmount) }
         guard let signed = numbers.parse(rawAmount) else { return .failure(.invalidAmount) }
-        guard signed != 0 else { return .failure(.missingAmount) }
+        guard allowZeroAmount || signed != 0 else { return .failure(.missingAmount) }
 
         var date = Date.now
         if let raw = row.text("date") {

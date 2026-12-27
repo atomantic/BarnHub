@@ -14,6 +14,7 @@
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
 - Upcoming one-off and recurring lessons send local notifications and appear in the morning summary. Tapping a lesson alert opens Lessons (#136).
 - Tap a vet, farrier, or dentist visit in Schedule or Home to edit it directly, even when the visit has no linked horse (#137).
+- All Data restore preserves clients with only a last name, their linked records, and zero-amount transactions. Client CSV import also accepts last-name-only clients (#146).
 
 ## 1.7.2
 
