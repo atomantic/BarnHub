@@ -1,10 +1,10 @@
 # BarnHub
 
-Equine barn management iOS app for tracking horses, clients, schedules, supplies, and accounting.
+Equine barn management iOS and native macOS app for tracking horses, clients, schedules, supplies, and accounting.
 
 ## Tech Stack
 
-- **SwiftUI** + **SwiftData** (iOS 17.0+)
+- **SwiftUI** + **SwiftData** (iOS 17.0+, macOS 14.0+)
 - Direct `.xcodeproj` (no XcodeGen)
 - Bundle ID: `net.shadowpuppet.BarnBook`, Team: `TYQ32QCF6K`
 
@@ -14,6 +14,10 @@ Equine barn management iOS app for tracking horses, clients, schedules, supplies
 # Build
 xcodebuild build -project BarnHub.xcodeproj -scheme BarnHub \
   -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+
+# Build the native macOS app (separate target and scheme)
+xcodebuild build -project BarnHub.xcodeproj -scheme 'BarnHub macOS' \
+  -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 
 # Run tests
 xcodebuild test -project BarnHub.xcodeproj -scheme BarnHub \
@@ -53,9 +57,14 @@ Before release, use the opt-in [CloudKit convergence checklist](docs/cloudkit-re
 Local deploy via `./deploy.sh` (used when CI build credits are exhausted):
 
 ```bash
-./deploy.sh              # full: unit tests + archive + upload
-./deploy.sh --skip-tests # skip tests for faster iteration
+./deploy.sh              # unit tests, then archive + upload BOTH iOS (.ipa) and macOS (.pkg)
+./deploy.sh --ios        # iOS only
+./deploy.sh --macos      # macOS only
+./deploy.sh --all        # every platform with a scheme (same as the default)
+./deploy.sh --skip-tests # skip tests for faster iteration; combines with the platform flags
 ```
+
+A default run uploads to TestFlight twice, one platform after the other, with a 60-second wait between uploads.
 
 Requires `.env` file with App Store Connect API credentials (see `.env.example`).
 
@@ -74,7 +83,7 @@ CI via GitHub Actions (`.github/workflows/ci.yml`) runs `./scripts/test.sh` on t
 - **Logging**: Use `BarnHubLogger.info/success/warning/error`. Never log names, emails, or other personal data; log counts, types, or flags instead
 - **Preview data**: Use `PreviewSampleData.previewContainer` and `-SeedSampleData` launch argument (Debug builds only, like `-screenshotRoute` and `barnhub://screenshot/…`; Release ignores them)
 - **New screens need a UI check entry**: when adding a route or screen, add a page for it in `ScreenshotRouter` (Debug) and a `Screen` with the sample text it must show in `ScreenWalkTests`, so `scripts/test.sh` covers it. If the screen shows data, make sure `PreviewSampleData` has some
-- **Deep links**: The `barnhub` URL scheme is registered in `BarnHub/Info.plist` (iOS/Catalyst) and `BarnHub/Info-macOS.plist` (native macOS); `DeepLinkHandler` handles `barnhub://home|horses|clients|accounting|schedule[/reminders|vet|farrier|…]|supplies|reports|subscription` in all builds. Drive a simulator with `xcrun simctl openurl <udid> barnhub://horses`; iOS asks "Open in BarnHub?" the first time, so tap Open once
+- **Deep links**: The `barnhub` URL scheme is registered in `BarnHub/Info.plist` (iOS/Catalyst) and `BarnHub/Info-macOS.plist` (native macOS); `DeepLinkHandler` handles `barnhub://home|horses|clients|accounting|barn|schedule[/reminders|vet|farrier|…]|supplies|reports|subscription` in all builds (`barn` is an alias for `schedule`). Drive a simulator with `xcrun simctl openurl <udid> barnhub://horses`; iOS asks "Open in BarnHub?" the first time, so tap Open once
 
 ## Localization
 
