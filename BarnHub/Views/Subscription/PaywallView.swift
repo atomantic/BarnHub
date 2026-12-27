@@ -6,20 +6,28 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedProduct: Product?
+    @State private var trialEligibleIDs: Set<String> = []
     @State private var toast = ToastState()
 
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                headerSection
-                featureComparison
-                planCards
-                purchaseButton
-                restoreButton
-                subscriptionDisclosure
+                if storeService.isPro {
+                    ownedSection
+                    featureComparison
+                } else {
+                    headerSection
+                    featureComparison
+                    planCards
+                    purchaseButton
+                    restoreButton
+                    subscriptionDisclosure
+                }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 32)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle("BarnHub Pro")
         .inlineNavTitle()
@@ -28,8 +36,45 @@ struct PaywallView: View {
             if storeService.products.isEmpty {
                 await storeService.loadProducts()
             }
-            selectedProduct = storeService.annualProduct ?? storeService.lifetimeProduct ?? storeService.monthlyProduct
         }
+        // Runs again when a retry loads the products.
+        .task(id: storeService.products.map(\.id)) {
+            if selectedProduct == nil {
+                selectedProduct = storeService.annualProduct ?? storeService.lifetimeProduct ?? storeService.monthlyProduct
+            }
+            // An offer on the product doesn't mean this Apple ID can still use it.
+            var eligible: Set<String> = []
+            for product in storeService.products {
+                if let subscription = product.subscription, subscription.introductoryOffer != nil,
+                   await subscription.isEligibleForIntroOffer {
+                    eligible.insert(product.id)
+                }
+            }
+            trialEligibleIDs = eligible
+        }
+    }
+
+    private var ownedSection: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.largeTitle)
+                .foregroundStyle(.barnGreen)
+                .accessibilityHidden(true)
+
+            Text("You have BarnHub Pro")
+                .font(.title.weight(.bold))
+                .multilineTextAlignment(.center)
+
+            Text("All Pro features are unlocked.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 16)
+    }
+
+    private func trialBadge(_ product: Product) -> LocalizedStringKey? {
+        trialEligibleIDs.contains(product.id) ? "7-day free trial" : nil
     }
 
     private var headerSection: some View {
@@ -53,7 +98,6 @@ struct PaywallView: View {
     private var featureComparison: some View {
         VStack(spacing: 0) {
             comparisonHeader
-            Divider()
             comparisonRow("Unlimited Horses", free: true, pro: true)
             comparisonRow("Vet & Farrier Records", free: true, pro: true)
             comparisonRow("Reminders & Supplies", free: true, pro: true)
@@ -64,6 +108,7 @@ struct PaywallView: View {
             comparisonRow("Full Reports", free: false, pro: true)
             comparisonRow("Data Import/Export", free: true, pro: true)
         }
+        .clipShape(RoundedRectangle(cornerRadius: 12))
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color.systemBackground)
@@ -76,13 +121,8 @@ struct PaywallView: View {
             Text("Feature")
                 .font(.caption.weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Free")
-                .font(.caption.weight(.semibold))
-                .frame(width: 50)
-            Text("Pro")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.barnGreen)
-                .frame(width: 50)
+            column("Free") { columnTitle("Free") }
+            column("Pro") { columnTitle("Pro").foregroundStyle(.barnGreen) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -91,19 +131,39 @@ struct PaywallView: View {
 
     private func comparisonRow(_ feature: LocalizedStringKey, free: Bool, pro: Bool) -> some View {
         VStack(spacing: 0) {
+            // Above each row, so the table doesn't end with a divider.
+            Divider()
             HStack {
                 Text(feature)
                     .font(.subheadline)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                checkOrX(free)
-                    .frame(width: 50)
-                checkOrX(pro)
-                    .frame(width: 50)
+                column("Free") { checkOrX(free) }
+                column("Pro") { checkOrX(pro) }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            Divider()
         }
+    }
+
+    /// A Free/Pro table cell. The hidden title sizes it, so the header and every
+    /// row get the same width in any language and text size.
+    private func column<Cell: View>(_ title: LocalizedStringKey, @ViewBuilder cell: () -> Cell) -> some View {
+        ZStack {
+            columnTitle(title)
+                .hidden()
+                .accessibilityHidden(true)
+            cell()
+        }
+        .frame(minWidth: 68)
+    }
+
+    private func columnTitle(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            // Larger sizes would leave no room for the feature names.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .fixedSize()
     }
 
     private func checkOrX(_ available: Bool) -> some View {
@@ -124,7 +184,8 @@ struct PaywallView: View {
                     planCard(
                         product: monthly,
                         title: "Monthly",
-                        subtitle: monthly.displayPrice + appLocalized("/month")
+                        subtitle: monthly.displayPrice + appLocalized("/month"),
+                        badge: trialBadge(monthly)
                     )
                 }
                 if let annual = storeService.annualProduct {
@@ -132,7 +193,7 @@ struct PaywallView: View {
                         product: annual,
                         title: "Annual",
                         subtitle: annual.displayPrice + appLocalized("/year"),
-                        badge: "7-day free trial"
+                        badge: trialBadge(annual) ?? "Best value"
                     )
                 }
                 if let lifetime = storeService.lifetimeProduct {
@@ -140,7 +201,7 @@ struct PaywallView: View {
                         product: lifetime,
                         title: "Lifetime",
                         subtitle: lifetime.displayPrice + appLocalized(" once"),
-                        badge: "Best value"
+                        badge: "One-time purchase"
                     )
                 }
             } else if storeService.productsLoadFailed {
@@ -212,7 +273,9 @@ struct PaywallView: View {
     }
 
     private var purchaseLabel: LocalizedStringKey {
-        selectedProduct?.id == StoreService.lifetimeID ? "Buy Lifetime" : "Subscribe Now"
+        guard let selectedProduct else { return "Subscribe Now" }
+        if selectedProduct.id == StoreService.lifetimeID { return "Buy Lifetime" }
+        return trialEligibleIDs.contains(selectedProduct.id) ? "Start 7-day Free Trial" : "Subscribe Now"
     }
 
     private var purchaseButton: some View {
