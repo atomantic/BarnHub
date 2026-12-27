@@ -306,6 +306,33 @@ final class NotificationServiceTests: XCTestCase {
         try await assertChangeDuringScan(remote: true)
     }
 
+    func test_timeZoneChange_resyncsWhenAttached() async throws {
+        try await assertResync(on: .NSSystemTimeZoneDidChange)
+    }
+
+    func test_calendarDayChange_resyncsWhenAttached() async throws {
+        try await assertResync(on: .NSCalendarDayChanged)
+    }
+
+    private func assertResync(on name: Notification.Name) async throws {
+        let context = try makeContext()
+        context.insert(Reminder(title: "Clip", dueDate: day(2)))
+        try context.save()
+
+        let scheduled = expectation(description: "Posting \(name.rawValue) scheduled the request")
+        // The real system may post these too while the test runs.
+        scheduled.assertForOverFulfill = false
+        let center = FakeNotificationCenter()
+        center.didAdd = { _ in scheduled.fulfill() }
+        let service = makeService(center)
+        service.attach(to: context)
+
+        NotificationCenter.default.post(name: name, object: nil)
+
+        await fulfillment(of: [scheduled], timeout: 8)
+        XCTAssertEqual(itemRequests(center).count, 1)
+    }
+
     private func assertChangeDuringScan(remote: Bool) async throws {
         let context = try makeContext()
         let reminder = Reminder(title: "Clip", dueDate: day(2))

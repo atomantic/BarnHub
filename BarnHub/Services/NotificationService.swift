@@ -206,7 +206,8 @@ enum NotificationPlanner {
 /// vet/farrier/dentist record per horse), caps it below iOS's 64-request limit,
 /// and diffs it against what is pending: stale requests are removed and missing
 /// or changed ones added. Syncs run on launch, on scene activation, after
-/// `saveWithLogging()`, and after CloudKit imports (`NSPersistentStoreRemoteChange`).
+/// `saveWithLogging()`, after CloudKit imports (`NSPersistentStoreRemoteChange`),
+/// and on time-zone or calendar-day changes.
 @MainActor
 @Observable
 final class NotificationService {
@@ -230,7 +231,7 @@ final class NotificationService {
     init(
         center: NotificationCenterScheduling = UNUserNotificationCenter.current(),
         defaults: UserDefaults = .standard,
-        calendar: Calendar = .current,
+        calendar: Calendar = .autoupdatingCurrent,
         now: @escaping () -> Date = { .now },
         scanCandidates: @escaping @MainActor (ModelContainer) async throws -> NotificationCandidateSnapshot = NotificationCandidates.scan
     ) {
@@ -277,8 +278,8 @@ final class NotificationService {
 
     // MARK: Triggers
 
-    /// Binds the service to the app's store and starts following saves
-    /// and CloudKit imports. Safe to call more than once.
+    /// Binds the service to the app's store and starts following saves,
+    /// CloudKit imports, time-zone changes and day rollover. Safe to call more than once.
     func attach(to context: ModelContext) {
         if modelContext !== context {
             modelContext = context
@@ -289,6 +290,9 @@ final class NotificationService {
             (.barnHubModelContextDidSave, .milliseconds(300)),
             // CloudKit imports arrive in bursts; let them settle first.
             (.NSPersistentStoreRemoteChange, .seconds(2)),
+            // Fire dates and the single-shot morning summary depend on both.
+            (.NSSystemTimeZoneDidChange, .seconds(1)),
+            (.NSCalendarDayChanged, .seconds(1)),
         ]
         // The service lives as long as the app; the observers hold it weakly.
         observers = triggers.map { name, delay in
