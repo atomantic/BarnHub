@@ -20,15 +20,34 @@ enum CSVExportKind: String, CaseIterable, Sendable {
 }
 
 /// Neutralizes cells a spreadsheet would run as a formula ("=HYPERLINK(...)",
-/// "+1 555 0100", "-2+3", "@SUM(...)", or a leading tab/CR) by prefixing a
+/// "+1 555 0100", "-2+3", "@SUM(...)", or a leading tab or line break) by prefixing a
 /// single quote, per OWASP's CSV injection guidance. The importer strips the
 /// quote again so BarnHub exports round-trip unchanged.
 enum CSVFormulaGuard {
-    static let triggers: Set<Character> = ["=", "+", "-", "@", "\t", "\r"]
+    private static let formulaPrefixes: Set<Unicode.Scalar> = ["=", "+", "-", "@"]
+
+    private static func needsEscape(_ value: String) -> Bool {
+        let scalars = value.unicodeScalars
+        guard let first = scalars.first else { return false }
+        if first == "\t" || first == "\r" || first == "\n" || formulaPrefixes.contains(first) {
+            return true
+        }
+        let whitespace = CharacterSet.whitespacesAndNewlines
+        guard whitespace.contains(first),
+              let firstNonWhitespace = scalars.first(where: { !whitespace.contains($0) }) else {
+            return false
+        }
+        return formulaPrefixes.contains(firstNonWhitespace)
+    }
 
     static func escape(_ value: String) -> String {
-        guard let first = value.first, triggers.contains(first) else { return value }
-        return "'" + value
+        needsEscape(value) ? "'" + value : value
+    }
+
+    static func unescape(_ value: String) -> String {
+        guard value.unicodeScalars.first == "'" else { return value }
+        let original = String(value.unicodeScalars.dropFirst())
+        return needsEscape(original) ? original : value
     }
 }
 
@@ -60,7 +79,7 @@ final class CSVWriter {
     /// after formula-escaping it.
     static func field(_ value: String) -> String {
         let escaped = CSVFormulaGuard.escape(value)
-        let needsQuoting = escaped.contains { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }
+        let needsQuoting = escaped.unicodeScalars.contains { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }
         guard needsQuoting else { return escaped }
         return "\"\(escaped.replacingOccurrences(of: "\"", with: "\"\""))\""
     }

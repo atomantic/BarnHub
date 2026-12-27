@@ -37,7 +37,8 @@ final class BarnHubUITests: XCTestCase {
 
         // Type the amount last and save straight away, so nothing but the
         // keystrokes themselves can commit it.
-        let amount = app.textFields.element(boundBy: 0)
+        let amount = app.textFields["Amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
         amount.tap()
         amount.typeText("12.50")
 

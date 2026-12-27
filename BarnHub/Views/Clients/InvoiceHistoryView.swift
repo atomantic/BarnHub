@@ -135,7 +135,7 @@ struct InvoiceHistoryView: View {
         do {
             return try ShareTempFiles.writePDF(data, fileName: fileName)
         } catch {
-            BarnHubLogger.error("Failed to write invoice PDF error=\(error.localizedDescription)")
+            BarnHubLogger.error("Failed to write invoice PDF \(BarnHubLogger.errorSummary(error))")
             toast.show(appLocalized("Failed to load invoice", comment: "Error toast when a stored invoice can't be written out to preview or share"), isError: true)
             return nil
         }

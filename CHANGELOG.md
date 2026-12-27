@@ -27,6 +27,12 @@
 - Accounting and Reports totals have higher contrast, read as one item per card in VoiceOver, and stack at accessibility text sizes (#128).
 - Camera capture is offered only when available, and the app now declares its camera use for document, horse record, and feed product photos (#123).
 - Delete All Data and replacement restores clear temporary exports, cached photos, and recent in-memory diagnostics. On Mac, closing a preview or share sheet removes its temporary files unless you revealed them in Finder (#119).
+- Sync status icons remain legible in the sidebar and on the Home header, failed sync uses a distinct icon, and VoiceOver reads the sidebar status once. The Mac export sheet hides its decorative icon and supports Return and Escape (#130).
+- Upcoming one-off and recurring lessons send local notifications and appear in the morning summary. Tapping a lesson alert opens Lessons (#136).
+- Tap a vet, farrier, or dentist visit in Schedule or Home to edit it directly, even when the visit has no linked horse (#137).
+- Lesson editing hides client assignment for non-Pro users and preserves existing client links when a subscription lapses (#141).
+- All Data restore preserves clients with only a last name, their linked records, and zero-amount transactions. Client CSV import also accepts last-name-only clients (#146).
+- Horse purchase price editing uses the app's configured currency and saves decimal-pad input as you type (#152).
 - iOS and macOS Release builds omit preview fixtures and demo-seeding code (#112).
 - TestFlight builds for iPhone and iPad are now signed from the app's entitlements file, so a newly added capability can't be left out of a release, and the signature is checked before upload (#190).
 - The welcome screens have Back and a step indicator, and when reopened from Settings can be closed at any step. The Pro offer there now has Restore Purchases, Terms of Use and Privacy Policy, describes the plan you select, and offers the free trial only when you can still use it. Reminder wording no longer mentions iOS on Mac and iPad, and icons grow with larger text (#200).
@@ -67,6 +73,14 @@
 - On Mac, reopen the main window from the Dock, Window menu, Go menu or File menu, even while Settings is open (#161).
 - Reminder alerts and the morning summary now follow a time-zone change or a new day while BarnHub stays open, instead of waiting for you to edit something or return to the app (#171).
 - On Mac, the Settings window uses the appearance you chose (Light, Dark or System), as the main window does (#167).
+- CSV exports protect against formulas after whitespace or line breaks. Import and restore preserve the original text (#114).
+- Bug report logs omit filenames and deep-link hosts and redact local paths (#116).
+- VoiceOver announces toasts and identifies currency fields by name. Error messages stay visible for four seconds, and status icons distinguish errors from successes (#126, #127).
+
+### Privacy and security
+
+- Both apps include an Apple privacy manifest. Bug reports show the diagnostic preview by default so you can see free disk space before sharing it (#122).
+- The manual CI workflow uses read-only repository permissions and pins actions to verified commits (#117).
 
 ## 1.7.2
 

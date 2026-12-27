@@ -5,6 +5,7 @@ struct DentistScheduleView: View {
         ScheduleListView<DentistVisit>(
             kind: .dentist,
             descriptor: DashboardQueries.dentistScheduled,
+            editRoute: HorseRoute.editDentistVisit,
             providerName: { $0.dentistName },
             description: { $0.serviceDescription },
             navigationTitle: "Dentist Schedule",

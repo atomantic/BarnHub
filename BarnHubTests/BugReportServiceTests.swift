@@ -46,10 +46,32 @@ final class BugReportServiceTests: XCTestCase {
         )
     }
 
-    func test_scrub_removesMacUserName() {
+    func test_scrub_removesFullLocalPaths() {
         XCTAssertEqual(
-            DiagnosticsRedactor.scrub("write failed at /Users/jane/Library/x.pdf"),
-            "write failed at /Users/<user>/Library/x.pdf"
+            DiagnosticsRedactor.scrub("write failed at /Users/jane/Library/Client.pdf"),
+            "write failed at <path>"
+        )
+        XCTAssertEqual(
+            DiagnosticsRedactor.scrub("open /var/mobile/Client.pdf or /private/var/tmp/Stable.pdf failed"),
+            "open <path> or <path> failed"
+        )
+    }
+
+    func test_scrub_removesQuotedPathsWithSpaces() {
+        XCTAssertEqual(
+            DiagnosticsRedactor.scrub(#"open “/Users/jane/Client Contract.pdf” or "/var/tmp/Stable Notes.pdf" failed"#),
+            #"open “<path>” or "<path>" failed"#
+        )
+    }
+
+    func test_errorSummary_omitsCocoaErrorFileDetails() {
+        let error = CocoaError(.fileReadNoPermission, userInfo: [
+            NSFilePathErrorKey: "/Users/jane/Example Client Contract.pdf",
+            NSLocalizedDescriptionKey: "Cannot open Example Client Contract.pdf"
+        ])
+        XCTAssertEqual(
+            BarnHubLogger.errorSummary(error),
+            "domain=\(NSCocoaErrorDomain) code=\(CocoaError.Code.fileReadNoPermission.rawValue)"
         )
     }
 

@@ -296,7 +296,7 @@ struct DataManagementView: View {
         do {
             shareFolder = try ShareTempFiles.makeShareFolder()
         } catch {
-            BarnHubLogger.error("Failed to create export directory error=\(error.localizedDescription)")
+            BarnHubLogger.error("Failed to create export directory \(BarnHubLogger.errorSummary(error))")
             toast.show(appLocalized("Export failed"), isError: true)
             return
         }
@@ -324,7 +324,7 @@ struct DataManagementView: View {
         if error is CancellationError {
             toast.show(appLocalized("Export cancelled", comment: "Toast after the user cancels a CSV export"))
         } else {
-            BarnHubLogger.error("Export failed error=\(error.localizedDescription)")
+            BarnHubLogger.error("Export failed \(BarnHubLogger.errorSummary(error))")
             toast.show(appLocalized("Export failed"), isError: true)
         }
     }
@@ -478,7 +478,7 @@ struct DataManagementView: View {
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)
             toast.show(appLocalized("All data deleted"))
         } onFailure: { error in
-            BarnHubLogger.error("Failed to delete all data error=\(error.localizedDescription)")
+            BarnHubLogger.error("Failed to delete all data \(BarnHubLogger.errorSummary(error))")
             toast.show(appLocalized("Failed to delete data"), isError: true)
         }
     }
@@ -785,8 +785,7 @@ final class ReplacementRestoreJob {
             self.resumeNotifications()
         } onFailure: { error in
             self.pending = recovery.hasPending
-            let details = error as NSError
-            BarnHubLogger.error("Replacement restore failed domain=\(details.domain) code=\(details.code)")
+            BarnHubLogger.error("Replacement restore failed \(BarnHubLogger.errorSummary(error))")
             if (error as? CocoaError)?.code == .fileWriteOutOfSpace {
                 self.failure = appLocalized("Free some storage, then try again.", comment: "Replacement restore ran out of disk space")
             } else {

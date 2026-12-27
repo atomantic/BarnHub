@@ -20,6 +20,7 @@ struct BugReportView: View {
     @State private var problemDescription = ""
     @State private var steps = ""
     @State private var includeDiagnostics = true
+    @State private var showDiagnosticsPreview = true
     @State private var diagnostics: AppDiagnostics?
     @State private var showingMailComposer = false
     @State private var toast = ToastState()
@@ -56,7 +57,7 @@ struct BugReportView: View {
                 Section {
                     Toggle("Include diagnostic info", isOn: $includeDiagnostics)
                     if includeDiagnostics {
-                        DisclosureGroup("Preview diagnostic info") {
+                        DisclosureGroup("Preview diagnostic info", isExpanded: $showDiagnosticsPreview) {
                             if let diagnostics {
                                 Text(diagnostics.formatted)
                                     .font(.caption.monospaced())

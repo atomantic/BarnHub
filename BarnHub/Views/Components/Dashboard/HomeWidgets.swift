@@ -46,15 +46,15 @@ struct HomeTodayWidget: View {
             case .vet:
                 icon = "cross.case.fill"
                 color = .red
-                action = { routerRef.navigate(to: BarnRoute.vetSchedule, tab: .schedule) }
+                action = { routerRef.navigate(to: HorseRoute.editVetRecord(modelID), tab: .schedule) }
             case .farrier:
                 icon = "hammer.fill"
                 color = .orange
-                action = { routerRef.navigate(to: BarnRoute.farrierSchedule, tab: .schedule) }
+                action = { routerRef.navigate(to: HorseRoute.editFarrierVisit(modelID), tab: .schedule) }
             case .dentist:
                 icon = "mouth.fill"
                 color = .purple
-                action = { routerRef.navigate(to: BarnRoute.dentistSchedule, tab: .schedule) }
+                action = { routerRef.navigate(to: HorseRoute.editDentistVisit(modelID), tab: .schedule) }
             case .reminder:
                 icon = "bell.fill"
                 color = .barnGreen
@@ -158,7 +158,7 @@ struct HomeAlertsWidget: View {
                             title: appLocalized("Vet due: \(name)", comment: "Vet due alert"),
                             subtitle: record.nextDueDate?.shortFormatted ?? ""
                         ) {
-                            router.navigate(to: BarnRoute.vetSchedule, tab: .schedule)
+                            router.navigate(to: HorseRoute.editVetRecord(record.persistentModelID), tab: .schedule)
                         }
                     }
                     ForEach(farrier.prefix(2), id: \.persistentModelID) { visit in
@@ -169,7 +169,7 @@ struct HomeAlertsWidget: View {
                             title: appLocalized("Farrier due: \(name)", comment: "Farrier due alert"),
                             subtitle: visit.nextDueDate?.shortFormatted ?? ""
                         ) {
-                            router.navigate(to: BarnRoute.farrierSchedule, tab: .schedule)
+                            router.navigate(to: HorseRoute.editFarrierVisit(visit.persistentModelID), tab: .schedule)
                         }
                     }
                 }

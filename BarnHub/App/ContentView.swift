@@ -161,7 +161,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 8) {
-                SyncIndicatorView()
+                SyncIndicatorView(isDecorative: true)
                 Text(syncMonitor.status.label)
                     .font(.caption)
                     .foregroundStyle(.secondary)

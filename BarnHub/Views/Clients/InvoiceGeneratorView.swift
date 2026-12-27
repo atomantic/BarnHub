@@ -130,7 +130,7 @@ struct InvoiceGeneratorView: View {
             let url = try ShareTempFiles.writePDF(invoice.pdfData ?? Data(), fileName: fileName)
             sharedPDF = SharedFile(url: url)
         } catch {
-            BarnHubLogger.error("Failed to write invoice PDF error=\(error.localizedDescription)")
+            BarnHubLogger.error("Failed to write invoice PDF \(BarnHubLogger.errorSummary(error))")
             toast.show(appLocalized("Failed to save invoice"), isError: true)
         }
     }

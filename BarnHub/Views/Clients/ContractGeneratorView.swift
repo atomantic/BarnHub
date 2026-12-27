@@ -133,7 +133,7 @@ struct ContractGeneratorView: View {
                 sharedPDF = SharedFile(url: tempURL)
                 BarnHubLogger.success("Contract generated type=\(type.rawValue)")
             case .failure(let error):
-                BarnHubLogger.error("Failed to write contract PDF error=\(error.localizedDescription)")
+                BarnHubLogger.error("Failed to write contract PDF \(BarnHubLogger.errorSummary(error))")
                 toast.show(appLocalized("Failed to save contract"), isError: true)
             }
         }

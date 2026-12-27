@@ -126,6 +126,21 @@ final class DataExportServiceTests: XCTestCase {
         XCTAssertEqual(CSVWriter.field("a=b"), "a=b")
     }
 
+    func test_field_formulaPrefixesAfterHorizontalWhitespaceAndLineBreaks() {
+        XCTAssertEqual(CSVFormulaGuard.escape("\r\n=1+1"), "'\r\n=1+1")
+        XCTAssertEqual(CSVFormulaGuard.escape("\n=1+1"), "'\n=1+1")
+        XCTAssertEqual(CSVFormulaGuard.escape(" =SUM(1,1)"), "' =SUM(1,1)")
+        XCTAssertEqual(CSVWriter.field(" =1+1"), "' =1+1")
+        XCTAssertEqual(CSVWriter.field("\u{00A0}\t+1"), "'\u{00A0}\t+1")
+        XCTAssertEqual(CSVWriter.field("\r\n=1+1"), "\"'\r\n=1+1\"")
+        XCTAssertEqual(CSVWriter.field("\n=1+1"), "\"'\n=1+1\"")
+        XCTAssertEqual(CSVWriter.field("a\r\nb"), "\"a\r\nb\"")
+
+        for value in ["Plain", "  Plain", "'Twas"] {
+            XCTAssertEqual(CSVWriter.field(value), value)
+        }
+    }
+
     func test_field_quotesCommaQuoteNewlineAndCarriageReturn() {
         XCTAssertEqual(CSVWriter.field("a,b"), "\"a,b\"")
         XCTAssertEqual(CSVWriter.field("say \"hi\""), "\"say \"\"hi\"\"\"")

@@ -10,6 +10,9 @@ extension Color {
                                       dark: Color(red: 255/255, green: 168/255, blue: 168/255))
     static let barnWarningAmber = Color(light: Color(red: 154/255, green: 77/255, blue: 0),
                                         dark: Color(red: 255/255, green: 188/255, blue: 113/255))
+    static let barnGreenFill = Color(light: Color(red: 59/255, green: 104/255, blue: 50/255),
+                                     dark: Color(red: 46/255, green: 90/255, blue: 39/255))
+    static let barnErrorFill = Color(red: 185/255, green: 28/255, blue: 28/255)
     static let barnBrown = Color(light: Color(red: 92/255, green: 61/255, blue: 30/255),
                                   dark: Color(red: 210/255, green: 180/255, blue: 140/255))
     static let barnTan = Color(light: Color(red: 196/255, green: 162/255, blue: 101/255),

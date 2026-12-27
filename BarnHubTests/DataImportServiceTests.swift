@@ -139,6 +139,17 @@ final class DataImportServiceTests: XCTestCase {
         XCTAssertEqual(clients.first?.email, "jane@example.com")
     }
 
+    func test_importClients_acceptsLastNameOnlyAndSkipsBlankNames() throws {
+        let csv = "First Name,Last Name,Email\n,Meadow Stables,\n , ,blank@example.com\n"
+        let result = DataImportService.importClients(from: csv, context: context)
+
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(result.skipped, 1)
+        let client = try XCTUnwrap(context.fetch(FetchDescriptor<Client>()).first)
+        XCTAssertEqual(client.firstName, "")
+        XCTAssertEqual(client.lastName, "Meadow Stables")
+    }
+
     // MARK: - importTransactions
 
     func test_importTransactions_emptyString_returnsEmptyFileError() throws {
@@ -419,6 +430,31 @@ final class DataImportServiceTests: XCTestCase {
         XCTAssertEqual(imported.emergencyPhone, "-")
         XCTAssertEqual(imported.notes, "Line one\r\nLine two, with comma")
         XCTAssertFalse(imported.isActive)
+    }
+
+    func test_exportImportClients_roundTrip_preservesFormulaPrefixesAndPlainPadding() throws {
+        let notes = [
+            "\r\n=1+1", "\n=1+1", " =SUM(1,1)", "=HYPERLINK(\"https://example.com\",\"Example\")",
+            "+1 555 0100", "-2+3", "Plain", "  Plain", "'Twas"
+        ]
+        let expected = Dictionary(uniqueKeysWithValues: notes.enumerated().map { ("Client \($0.offset)", $0.element) })
+        for (name, note) in expected {
+            context.insert(Client(firstName: name, lastName: "Test", notes: note))
+        }
+        try context.save()
+
+        let csv = try DataExportService.exportClientsCSV(from: context, options: auckland)
+        let importedContext = try makeContext()
+        let result = DataImportService.importClients(from: csv, context: importedContext, options: auckland)
+        XCTAssertEqual(result.imported, expected.count)
+        let imported = try importedContext.fetch(FetchDescriptor<Client>())
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: imported.map { ($0.firstName, $0.notes) }), expected)
+    }
+
+    func test_importClients_externalHeadersKeepTrimmingHorizontalPadding() throws {
+        let result = DataImportService.importClients(from: "Name,Notes\nAnne,  Plain  \n", context: context)
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Client>()).first?.notes, "Plain")
     }
 
     func test_exportImportHorses_roundTrip_keepsBirthDayInNonUTCZone() throws {

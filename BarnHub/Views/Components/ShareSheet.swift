@@ -27,6 +27,7 @@ struct ShareSheet: View {
             Image(systemName: "square.and.arrow.up")
                 .font(.largeTitle)
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             Text("Export Complete")
                 .font(.headline)
             if let url {
@@ -36,9 +37,11 @@ struct ShareSheet: View {
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
             }
             Button("Done") { dismiss() }
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
+                .keyboardShortcut(.cancelAction)
         }
         .padding(24)
         .frame(minWidth: 260)

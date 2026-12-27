@@ -128,7 +128,7 @@ struct BarnHubApp: App {
             #endif
             return container
         } catch {
-            BarnHubLogger.error("ModelContainer init failed: \(error.localizedDescription) — falling back to in-memory store")
+            BarnHubLogger.error("ModelContainer init failed: \(BarnHubLogger.errorSummary(error)) — falling back to in-memory store")
             do {
                 let fallback = try ModelContainer(
                     for: BarnHubSchema.schema,
@@ -137,7 +137,7 @@ struct BarnHubApp: App {
                 StorageMode.current = .inMemoryFallback
                 return fallback
             } catch {
-                BarnHubLogger.error("Fallback in-memory ModelContainer init also failed: \(error.localizedDescription)")
+                BarnHubLogger.error("Fallback in-memory ModelContainer init also failed: \(BarnHubLogger.errorSummary(error))")
                 fatalError("Unable to initialize SwiftData ModelContainer (both persistent and in-memory initializations failed).")
             }
         }
