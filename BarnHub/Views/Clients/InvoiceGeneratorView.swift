@@ -137,6 +137,10 @@ struct InvoiceGeneratorView: View {
                 toast.show(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true)
                 return
             }
+            guard modelContext.prepareForEdit(reportingTo: toast) else {
+                ShareTempFiles.discardShareFolder(tempURL.deletingLastPathComponent())
+                return
+            }
             let invoice = Invoice(
                 startDate: start,
                 endDate: end,
@@ -147,7 +151,7 @@ struct InvoiceGeneratorView: View {
             modelContext.insert(invoice)
             invoice.client = owner
             guard modelContext.saveWithLogging() else {
-                modelContext.delete(invoice)
+                modelContext.rollback()
                 ShareTempFiles.discardShareFolder(tempURL.deletingLastPathComponent())
                 toast.show(appLocalized("Failed to save invoice"), isError: true)
                 return
