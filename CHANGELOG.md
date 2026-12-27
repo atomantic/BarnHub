@@ -28,6 +28,7 @@
 ### Bug Fixes
 
 - Horse and client picker placeholders, weight summaries, client status, and horse weight labels follow the app’s selected language (#209).
+- The Gemini translation workflow preserves plural forms and substitution rules in the string catalog (#211).
 - Confirmation dialogs keep keyboard and VoiceOver focus in the dialog, support Escape, and scroll at larger text sizes. Deleted-record notices announce the deletion and hide the underlying form from assistive technology (#125).
 - Discard a pending replacement backup to remove its local copy and return to BarnHub when recovery cannot finish (#121).
 - Delivered alerts are cleared from Notification Center after the related task is deleted or completed, including after deletions sync from iCloud (#120).

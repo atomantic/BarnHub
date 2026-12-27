@@ -11,6 +11,8 @@ Usage:
 import json
 import os
 
+from xcstrings import has_structured_localizations
+
 XCSTRINGS = os.path.join(os.path.dirname(__file__), "../BarnHub/Localizable.xcstrings")
 OUT_JSON = os.path.join(os.path.dirname(__file__), "strings_for_translation.json")
 OUT_PROMPT = os.path.join(os.path.dirname(__file__), "GEMINI_PROMPT.txt")
@@ -33,12 +35,16 @@ with open(XCSTRINGS) as f:
 
 strings = data.get("strings", {})
 output = []
+structured_count = 0
 
 for key, meta in strings.items():
+    locs = meta.get("localizations", {})
+    if has_structured_localizations(locs):
+        structured_count += 1
+        continue
     if key in SKIP_KEYS:
         continue
 
-    locs = meta.get("localizations", {})
     en_entry = locs.get("en", {})
     en_value = en_entry.get("stringUnit", {}).get("value", key)
     comment = meta.get("comment", "")
@@ -58,6 +64,7 @@ with open(OUT_JSON, "w") as f:
     json.dump(payload, f, ensure_ascii=False, indent=2)
 
 print(f"Wrote {len(output)} strings to {OUT_JSON}")
+print(f"Skipped {structured_count} structured keys managed directly in Localizable.xcstrings.")
 
 # Write the Gemini prompt
 prompt = f"""You are a professional translator specializing in mobile app localization for equestrian barn management software.
@@ -68,10 +75,9 @@ CRITICAL RULES:
 1. Preserve ALL format specifiers EXACTLY: %@, %lld, %1$@, %2$@, %1$lld, %2$@, etc.
    - %@ = string placeholder, %lld = integer, %.0f = float
    - Numbered variants like %1$@ allow argument reordering — keep numbering but you MAY reorder them if the grammar of the target language requires it
-2. For ^[%lld word](inflect: true) strings (Apple grammar engine): just translate the WORD inside the brackets. Keep the ^ [ ] (inflect: true) syntax exactly.
-3. For strings that are inherently English-agnostic (single letters used as chart labels like "A", "B", "C", "D", "M", "V", numbers "0", currency format "$0", "$0.00"), use the SAME value in all languages.
-4. Use formal register appropriate for a professional business app.
-5. Keep equestrian terms accurate — this is a barn management app for horse owners, riding instructors, and equestrian businesses. Key domain terms: farrier, vet record, boarding, stall, gelding, mare, etc.
+2. For strings that are inherently English-agnostic (single letters used as chart labels like "A", "B", "C", "D", "M", "V", numbers "0", currency format "$0", "$0.00"), use the SAME value in all languages.
+3. Use formal register appropriate for a professional business app.
+4. Keep equestrian terms accurate — this is a barn management app for horse owners, riding instructors, and equestrian businesses. Key domain terms: farrier, vet record, boarding, stall, gelding, mare, etc.
 
 Return ONLY a JSON object in this exact format — no markdown, no code fences, no explanation:
 {{
