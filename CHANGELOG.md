@@ -9,6 +9,7 @@
 
 ### Bug Fixes
 
+- On iPad and Mac, tapping a reminder notification or opening a BarnHub link now closes an open form so you see the destination. Menu shortcuts are turned off during the welcome screens, so they can no longer leave navigation stuck (#162).
 - Payment History can be opened for clients with five or fewer transactions, and a client's Active/Inactive status is translated (#196).
 - The Horses list no longer says you have no horses when a search finds nothing or every horse is inactive; it shows "no results", or a Show Inactive button. Horse Detail's Active/Inactive status is now translated (#202).
 - Settings shows every currency name, and the Mac paywall's Close button, in your language. Lifetime PRO owners no longer see Manage Subscription unless a subscription is still active, and feedback sent from an iPad says iPadOS (#206).

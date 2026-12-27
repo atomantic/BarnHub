@@ -134,6 +134,12 @@ struct BarnHubApp: App {
         }
     }()
 
+    /// Go and File ▸ New… would act behind, or collide with, a screen that has
+    /// to be dealt with first.
+    private var blocksMenuCommands: Bool {
+        replacement.isVisible || router.blocksForms || StorageMode.current == .inMemoryFallback
+    }
+
     var body: some Scene {
         WindowGroup(id: "main") {
             Group {
@@ -188,7 +194,7 @@ struct BarnHubApp: App {
                         Label(tab.title, systemImage: tab.icon)
                     }
                     .keyboardShortcut(tab.keyboardShortcut, modifiers: .command)
-                    .disabled(replacement.isVisible)
+                    .disabled(blocksMenuCommands)
                 }
             }
 
@@ -198,19 +204,19 @@ struct BarnHubApp: App {
                     router.navigate(to: HorseRoute.edit(nil), tab: .horses)
                 }
                 .keyboardShortcut("n", modifiers: .command)
-                .disabled(replacement.isVisible)
+                .disabled(blocksMenuCommands)
 
                 Button("New Client") {
                     router.navigate(to: ClientRoute.edit(nil), tab: .clients)
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(replacement.isVisible || !FeatureGate.canAccessClients(storeService.isPro))
+                .disabled(blocksMenuCommands || !FeatureGate.canAccessClients(storeService.isPro))
 
                 Button("New Transaction") {
                     router.navigate(to: AccountingRoute.edit(nil), tab: .accounting)
                 }
                 .keyboardShortcut("n", modifiers: [.command, .option])
-                .disabled(replacement.isVisible)
+                .disabled(blocksMenuCommands)
             }
 
             #if os(macOS)

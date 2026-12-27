@@ -310,6 +310,50 @@ final class RouterTests: XCTestCase {
         XCTAssertEqual(router.presentedForm?.route, AnyHashable(HorseRoute.edit(nil)))
     }
 
+    // #162: onboarding and forms share the root's one sheet.
+    func testNavigate_formRouteDuringOnboarding_isIgnored() {
+        let router = Router()
+        router.presentsFormsAsSheets = true
+        router.blockingSheet = .firstLaunch
+
+        router.navigate(to: HorseRoute.edit(nil), tab: .horses)
+
+        XCTAssertNil(router.presentedForm)
+        XCTAssertEqual(router.selectedTab, .home)
+        XCTAssertTrue(router.horsesPath.isEmpty)
+
+        router.rootSheet = nil  // onboarding dismissed
+        router.navigate(to: HorseRoute.edit(nil), tab: .horses)
+        XCTAssertNotNil(router.presentedForm)
+    }
+
+    func testNavigate_formRouteDuringWelcomeReplay_isIgnored() {
+        let router = Router()
+        router.presentsFormsAsSheets = true
+        router.isReplayingWelcome = true
+
+        router.navigate(to: HorseRoute.edit(nil), tab: .horses)
+
+        XCTAssertNil(router.presentedForm)
+    }
+
+    func testRootSheet_showsTheBlockingSheetFirstAndDismissesOnlyIt() {
+        let router = Router()
+        router.presentedForm = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
+        router.blockingSheet = .firstLaunch
+        XCTAssertEqual(router.rootSheet?.id, AnyHashable(Router.BlockingSheet.firstLaunch))
+
+        router.rootSheet = nil
+
+        XCTAssertNil(router.blockingSheet)
+        XCTAssertEqual(router.rootSheet?.id, router.presentedForm.map { AnyHashable($0.id) })
+
+        router.rootSheet = nil
+
+        XCTAssertNil(router.presentedForm)
+        XCTAssertNil(router.rootSheet)
+    }
+
     // #65: a doubled tap on View Plans pushes the paywall once.
     func testNavigate_sameRouteTwiceInQuickSuccession_pushesOnce() {
         let router = Router()

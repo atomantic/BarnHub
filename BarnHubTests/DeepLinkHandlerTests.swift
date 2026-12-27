@@ -166,6 +166,41 @@ final class DeepLinkHandlerTests: XCTestCase {
         XCTAssertTrue(router.horsesPath.isEmpty)
     }
 
+    func testValidDeepLinksDismissAnOpenFormSheet() {
+        let links = [
+            "home", "horses", "clients", "accounting", "barn", "schedule/vet",
+            "supplies", "reports", "subscription", "subscription/paywall",
+        ]
+        for link in links {
+            let router = routerWithOpenForm()
+            DeepLinkHandler.handle(url: URL(string: "barnhub://\(link)")!, router: router)
+
+            XCTAssertNil(router.presentedForm, link)
+            XCTAssertTrue(router.formPath.isEmpty, link)
+        }
+    }
+
+    func testUnrecognizedURLsLeaveAnOpenFormSheetAlone() {
+        for link in ["barnhub://nonexistent", "barnhub://subscription/other", "https://horses"] {
+            let router = routerWithOpenForm()
+            let formID = router.presentedForm?.id
+            DeepLinkHandler.handle(url: URL(string: link)!, router: router)
+
+            XCTAssertNotNil(formID, link)
+            XCTAssertEqual(router.presentedForm?.id, formID, link)
+            XCTAssertEqual(router.formPath.count, 1, link)
+        }
+    }
+
+    /// An iPad or Mac router with a form sheet open and a screen pushed inside it.
+    private func routerWithOpenForm() -> Router {
+        let router = Router()
+        router.presentsFormsAsSheets = true
+        router.navigate(to: ClientRoute.edit(nil), tab: .clients)
+        router.navigate(to: SubscriptionRoute.paywall)
+        return router
+    }
+
     /// The system only routes barnhub:// URLs (notification taps, simctl openurl,
     /// links from other apps) to the app when the host app's Info.plist registers
     /// the scheme (#78).
