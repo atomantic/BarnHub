@@ -94,15 +94,15 @@ struct AllDataManifest: Codable {
     }
 
     private static func rows(in url: URL, kind: CSVExportKind? = nil, attachment: ((String) -> Void)? = nil) throws -> Int {
-        var count = 0
-        try coordinatedRead(url) { resolved in
+        try FileCoordination.read(url) { resolved in
+            var count = 0
             let reader = try CSVReader(url: resolved)
-            guard let header = reader.nextRow(), !reader.lastRowUnterminated,
+            guard let header = try reader.nextRow(), !reader.lastRowUnterminated,
                   kind.map({ header == DataExportService.bundleHeader(for: $0) }) ?? true else {
                 throw ReplacementRestore.Error.invalidBundle
             }
             let columns = DataImportService.columnIndex(header)
-            while let fields = reader.nextRow() {
+            while let fields = try reader.nextRow() {
                 try Task.checkCancellation()
                 guard !reader.lastRowUnterminated, fields.count == header.count else {
                     throw ReplacementRestore.Error.invalidBundle
@@ -113,9 +113,8 @@ struct AllDataManifest: Codable {
                     if let path = row.text(column) { attachment?(path) }
                 }
             }
-            if let error = reader.readError { throw error }
+            return count
         }
-        return count
     }
 
     private static func safePath(_ path: String) -> Bool {
@@ -167,24 +166,13 @@ struct AllDataManifest: Codable {
         guard try url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else {
             throw ReplacementRestore.Error.invalidBundle
         }
-        return try coordinatedRead(url) { resolved in
+        return try FileCoordination.read(url) { resolved in
             let values = try resolved.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             guard values.isRegularFile == true, values.isSymbolicLink == false else { throw ReplacementRestore.Error.invalidBundle }
             let handle = try FileHandle(forReadingFrom: resolved)
             defer { try? handle.close() }
             return try body(handle)
         }
-    }
-
-    private static func coordinatedRead<T>(_ url: URL, _ body: (URL) throws -> T) throws -> T {
-        var result: Result<T, Swift.Error>?
-        var coordinationError: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [.withoutChanges], error: &coordinationError) { resolved in
-            result = Result { try body(resolved) }
-        }
-        if let coordinationError { throw coordinationError }
-        guard let result else { throw ReplacementRestore.Error.invalidBundle }
-        return try result.get()
     }
 }
 
