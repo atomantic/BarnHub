@@ -433,7 +433,7 @@ final class AllDataRestoreTests: XCTestCase {
         let reader = try CSVReader(url: url)
         let header = try XCTUnwrap(reader.nextRow())
         var rows: [[String]] = []
-        while let row = reader.nextRow() { rows.append(row) }
+        while let row = try reader.nextRow() { rows.append(row) }
         let writer = try CSVWriter(url: url)
         try writer.writeRow(header)
         for row in rows.reversed() { try writer.writeRow(row) }
@@ -534,6 +534,19 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    func test_negativeEntry_storedAsMagnitude_keepsTypeAndAddsNothingOnRestore() async throws {
+        context.insert(Transaction(amount: (-50.0).storedMagnitude, memo: "Hay", type: .expense))
+        try context.save()
+        let folder = try await exportAllData()
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(result.imported, 0)
+        let stored = try ModelContext(container).fetch(FetchDescriptor<Transaction>())
+        XCTAssertEqual(stored.map(\.amount), [50])
+        XCTAssertEqual(stored.map(\.type), [.expense])
+    }
+
     func test_restoringIntoAnEditedStore_addsOnlyWhatIsMissing() async throws {
         try seed()
         let folder = try await exportAllData()
@@ -604,6 +617,43 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertTrue(try snapshot().values.allSatisfy(\.isEmpty))
     }
 
+    func test_midStreamReadFailure_rollsBackSavedRestoreBatches() async throws {
+        enum ReadFailure: Error { case interrupted }
+        try seed()
+        let folder = try await exportAllData()
+        try wipe()
+
+        let container = try XCTUnwrap(container)
+        let existing = Horse(name: "Existing horse")
+        let existingContext = ModelContext(container)
+        existingContext.insert(existing)
+        try existingContext.save()
+        let before = try snapshot()
+
+        var options = self.options
+        options.batchSize = 1
+        let firstChunk = Data("Date,Type,Category,Amount\n2026-01-15,income,boarding,250.0\n".utf8)
+        var savedBeforeFailure = 0
+        let restorer = DataRestoreService.Restorer(root: folder, container: container, options: options, makeReader: { url in
+            guard url.lastPathComponent == "transactions.csv" else { return try CSVReader(url: url) }
+            var chunk: Data? = firstChunk
+            return try CSVReader(totalBytes: Int64(firstChunk.count)) { _ in
+                guard let bytes = chunk else {
+                    savedBeforeFailure = try ModelContext(container).fetchCount(FetchDescriptor<Transaction>())
+                    throw ReadFailure.interrupted
+                }
+                chunk = nil
+                return bytes
+            }
+        })
+
+        XCTAssertThrowsError(try restorer.run(progress: nil, step: nil)) { error in
+            XCTAssertEqual(error as? ReadFailure, .interrupted)
+        }
+        XCTAssertEqual(savedBeforeFailure, 1, "the transaction was saved before the read failed")
+        XCTAssertEqual(try snapshot(), before, "undo also removes rows saved by earlier files")
+    }
+
     func test_missingFile_isCountedAndTheRecordStillRestores() async throws {
         try seed()
         let folder = try await exportAllData()
@@ -612,7 +662,7 @@ final class AllDataRestoreTests: XCTestCase {
         let reader = try CSVReader(url: folder.appendingPathComponent("horse_documents.csv"))
         let header = try XCTUnwrap(reader.nextRow())
         var papersPath: String?
-        while let row = reader.nextRow() {
+        while let row = try reader.nextRow() {
             let record = Dictionary(uniqueKeysWithValues: zip(header, row))
             if record["Title"] == "Papers" { papersPath = record["File"] }
         }

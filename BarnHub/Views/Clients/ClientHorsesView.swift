@@ -85,18 +85,28 @@ struct ClientHorsesView: View {
     }
 
     private func toggleHorse(_ horse: Horse, for client: Client, currentlyAssigned: Bool) {
+        let horseID = horse.persistentModelID
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
+        // Either record may have been deleted on another device.
+        guard let liveClient: Client = modelContext.existingModel(for: client.persistentModelID),
+              let liveHorse: Horse = modelContext.existingModel(for: horseID) else { return }
+        let name = liveHorse.name
         if currentlyAssigned {
-            client.horses?.removeAll { $0.persistentModelID == horse.persistentModelID }
-            toast.show(appLocalized("\(horse.name) removed", comment: "Horse unassigned notification"))
-            BarnHubLogger.info("Unassigned horse from client horses=\(client.horses?.count ?? 0)")
+            liveClient.horses?.removeAll { $0.persistentModelID == horseID }
         } else {
-            if client.horses == nil {
-                client.horses = []
+            if liveClient.horses == nil {
+                liveClient.horses = []
             }
-            client.horses?.append(horse)
-            toast.show(appLocalized("\(horse.name) assigned", comment: "Horse assigned notification"))
-            BarnHubLogger.info("Assigned horse to client horses=\(client.horses?.count ?? 0)")
+            liveClient.horses?.append(liveHorse)
         }
-        modelContext.saveWithLogging()
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        let count = liveClient.horses?.count ?? 0
+        if currentlyAssigned {
+            toast.show(appLocalized("\(name) removed", comment: "Horse unassigned notification"))
+            BarnHubLogger.info("Unassigned horse from client horses=\(count)")
+        } else {
+            toast.show(appLocalized("\(name) assigned", comment: "Horse assigned notification"))
+            BarnHubLogger.info("Assigned horse to client horses=\(count)")
+        }
     }
 }
