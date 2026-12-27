@@ -67,6 +67,7 @@ struct ContractPDFService {
         stallNumber: String,
         startDate: Date,
         monthlyRate: Double,
+        lateFee: Double = 0,
         generatedAt: Date = .now
     ) -> Document {
         let na = appLocalized("N/A", comment: "Not available placeholder in contract PDF")
@@ -86,7 +87,7 @@ struct ContractPDFService {
         let terms: [String]
         switch type {
         case .boardingAgreement:
-            terms = boardingTerms(startDate: startDate, monthlyRate: monthlyRate)
+            terms = boardingTerms(startDate: startDate, monthlyRate: monthlyRate, lateFee: lateFee)
         case .liabilityWaiver:
             terms = liabilityTerms()
         case .careAgreement:
@@ -108,10 +109,23 @@ struct ContractPDFService {
     // MARK: - Terms
 
     @MainActor
-    private static func boardingTerms(startDate: Date, monthlyRate: Double) -> [String] {
-        [
+    private static func boardingTerms(startDate: Date, monthlyRate: Double, lateFee: Double = 0) -> [String] {
+        let feeTerm: String
+        if lateFee > 0 {
+            feeTerm = appLocalized(
+                "2. BOARDING FEE: The monthly boarding fee is \(monthlyRate.asCurrency), due on the 1st of each month. Late payments are subject to a \(lateFee.asCurrency) late fee after the 10th.",
+                comment: "Boarding contract term 2, with the monthly rate and late fee"
+            )
+        } else {
+            feeTerm = appLocalized(
+                "2. BOARDING FEE: The monthly boarding fee is \(monthlyRate.asCurrency), due on the 1st of each month.",
+                comment: "Boarding contract term 2, with the monthly rate only"
+            )
+        }
+
+        return [
             appLocalized("1. TERM: This boarding agreement begins on %@ and continues on a month-to-month basis until terminated by either party with 30 days written notice.", comment: "Boarding contract term 1").replacingOccurrences(of: "%@", with: startDate.shortFormatted),
-            appLocalized("2. BOARDING FEE: The monthly boarding fee is %@, due on the 1st of each month. Late payments are subject to a $25 late fee after the 10th.", comment: "Boarding contract term 2").replacingOccurrences(of: "%@", with: monthlyRate.asCurrency),
+            feeTerm,
             appLocalized("3. SERVICES: Boarding includes daily feeding (grain and hay), fresh water, stall cleaning, turnout as weather permits, and basic monitoring of the horse's health.", comment: "Boarding contract term 3"),
             appLocalized("4. VETERINARY CARE: The Barn Manager may authorize emergency veterinary care if the Owner cannot be reached. The Owner is responsible for all veterinary costs.", comment: "Boarding contract term 4"),
             appLocalized("5. FARRIER: The Owner is responsible for scheduling and paying for farrier services. The Barn Manager may schedule farrier visits if the horse's hooves are neglected.", comment: "Boarding contract term 5"),

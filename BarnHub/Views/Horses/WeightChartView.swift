@@ -94,7 +94,12 @@ struct WeightChartView: View {
         }
     }
 
-    private func weightCard(title: String, value: String, unit: String, color: Color) -> some View {
+    private func weightCard(
+        title: LocalizedStringKey,
+        value: String,
+        unit: LocalizedStringKey,
+        color: Color
+    ) -> some View {
         VStack(spacing: 4) {
             Text(title)
                 .font(.caption)

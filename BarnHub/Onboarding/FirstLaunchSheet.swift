@@ -284,7 +284,10 @@ struct FirstLaunchSheet: View {
             privacyBullet(
                 icon: "chart.bar.fill",
                 title: appLocalized("Full reports"),
-                detail: appLocalized("Income by client, outstanding balances, and deeper accounting analytics.")
+                detail: appLocalized(
+                    "Monthly income and expense trends plus category breakdowns.",
+                    comment: "Onboarding description of the Full Reports feature in BarnHub Pro."
+                )
             )
         }
         .padding(.top, 8)

@@ -28,6 +28,8 @@
 ### Bug Fixes
 
 - Bulk deletion, All Data export, and restore skip records removed by another window or iCloud sync while the operation is running (#173).
+- Horse and client picker placeholders, weight summaries, client status, and horse weight labels follow the app’s selected language (#209).
+- The Gemini translation workflow preserves plural forms and substitution rules in the string catalog (#211).
 - Confirmation dialogs keep keyboard and VoiceOver focus in the dialog, support Escape, and scroll at larger text sizes. Deleted-record notices announce the deletion and hide the underlying form from assistive technology (#125).
 - Discard a pending replacement backup to remove its local copy and return to BarnHub when recovery cannot finish (#121).
 - Delivered alerts are cleared from Notification Center after the related task is deleted or completed, including after deletions sync from iCloud (#120).
@@ -88,6 +90,7 @@
 - Settings shows every currency name, and the Mac paywall's Close button, in your language. Lifetime PRO owners no longer see Manage Subscription unless a subscription is still active, and feedback sent from an iPad says iPadOS (#206).
 - The Mac step of `scripts/test.sh` reliably refuses to start while BarnHub is open, instead of sometimes skipping that check under `pipefail` (#191).
 - Delete All Data's Keep Documents choice now says that horses without saved documents, including their profile photos, and feed photos are still deleted (#203).
+- Boarding agreements let you set an optional late fee in your selected currency. Leave the field blank to omit the late-fee clause (#208).
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
 - CSV imports and All Data restores report file read errors, including iCloud Drive failures. An additive restore rolls back the records it added if a file cannot be read (#148).
 - Deleting records or marking a horse or client inactive now shows an error if saving fails and restores any records affected by the failed action (#149).
@@ -98,6 +101,7 @@
 - Bug report logs omit filenames and deep-link hosts and redact local paths (#116).
 - VoiceOver announces toasts and identifies currency fields by name. Error messages stay visible for four seconds, and status icons distinguish errors from successes (#126, #127).
 - Schedule events support keyboard activation, calendar dates and appointments have fuller VoiceOver labels, and the calendar scales with larger text and uses higher-contrast event chips (#124).
+- Onboarding now describes the monthly trends and category breakdowns available in BarnHub Pro reports (#210).
 
 ### Privacy and security
 
