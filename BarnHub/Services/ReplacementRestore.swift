@@ -18,7 +18,34 @@ struct AllDataManifest: Codable {
     let locale: Locale
     let files: [String: Entry]
 
+    /// The files every v1 export has, with the columns each must have. Frozen:
+    /// kinds and columns added later are optional, so don't add them here.
+    /// Gender, the vet Repeats, Notification Key and Recurrence are also left
+    /// out, as older exports lack them and the restore defaults them.
+    static let v1Columns: [CSVExportKind: [String]] = [
+        .horses: ["ID", "Name", "Breed", "Date of Birth", "Color/Markings", "Weight (lbs)", "Purchase Price", "Stall",
+                  "Medical Notes", "Feeding Schedule", "Active", "Photo"],
+        .clients: ["ID", "First Name", "Last Name", "Email", "Phone", "Emergency Contact", "Emergency Phone", "Notes", "Active"],
+        .transactions: ["ID", "Date", "Type", "Category", "Amount", "Memo", "Client", "Paid", "Client ID"],
+        .horseClients: ["ID", "Horse ID", "Client ID"],
+        .vetRecords: ["ID", "Date", "Horse", "Vet", "Description", "Cost", "Next Due", "Horse ID"],
+        .farrierVisits: ["ID", "Date", "Horse", "Farrier", "Service", "Cost", "Next Due", "Horse ID"],
+        .dentistVisits: ["ID", "Date", "Horse", "Dentist", "Service", "Cost", "Next Due", "Horse ID"],
+        .weightEntries: ["ID", "Date", "Horse", "Weight (lbs)", "Horse ID"],
+        .feedProducts: ["ID", "Name", "Brand", "Default Unit", "Notes", "Photo"],
+        .feedPlan: ["ID", "Horse", "Feed Time", "Product", "Brand", "Amount", "Unit", "Assigned To", "Notes", "Horse ID", "Product ID"],
+        .reminders: ["ID", "Due Date", "Time", "Title", "Horse", "Repeats", "Completed", "Notes", "Horse ID"],
+        .lessons: ["ID", "Date", "Time", "Duration (min)", "Type", "Client", "Horse", "Cost", "Paid", "Repeats", "Next Date",
+                   "Notes", "Client ID", "Horse ID"],
+        .barnNotes: ["ID", "Date", "Category", "Horse", "Content", "Horse ID"],
+        .supplies: ["ID", "Name", "Category", "Quantity", "Unit", "Reorder At", "Last Ordered"],
+        .invoices: ["ID", "Created", "Client", "Start Date", "End Date", "Total", "Client ID", "File"],
+        .horseDocuments: ["ID", "Created", "Horse", "Title", "Type", "Horse ID", "File"],
+        .clientDocuments: ["ID", "Created", "Client", "Title", "Type", "Client ID", "File"],
+    ]
+
     private static var csvNames: Set<String> { Set(CSVExportKind.allCases.map { $0.rawValue + ".csv" }) }
+    private static var v1CSVNames: Set<String> { Set(v1Columns.keys.map { $0.rawValue + ".csv" }) }
 
     static func write(in root: URL, options: CSVOptions) throws {
         var walkError: Error?
@@ -61,7 +88,7 @@ struct AllDataManifest: Codable {
         }
         guard data.count <= maxManifestBytes,
               let manifest = try? JSONDecoder().decode(Self.self, from: data),
-              manifest.version == 1, csvNames.isSubset(of: manifest.files.keys),
+              manifest.version == 1, v1CSVNames.isSubset(of: manifest.files.keys),
               manifest.files.allSatisfy({ path, entry in
                   safePath(path) && entry.bytes >= 0 &&
                   (csvNames.contains(path) ? (entry.rows ?? -1) >= 0 : entry.rows == nil && path.contains("/"))
@@ -87,8 +114,14 @@ struct AllDataManifest: Codable {
         for kind in CSVExportKind.allCases {
             let name = kind.rawValue + ".csv"
             let url = verified.appendingPathComponent(name)
+            guard let entry = files[name] else {
+                // A kind added after this export. The restore would read an
+                // unlisted file unchecked, so there must be none.
+                guard !FileManager.default.fileExists(atPath: url.path) else { throw ReplacementRestore.Error.invalidBundle }
+                continue
+            }
             let count = try Self.rows(in: url, kind: kind) { attachments.insert($0) }
-            guard count == files[name]?.rows else { throw ReplacementRestore.Error.invalidBundle }
+            guard count == entry.rows else { throw ReplacementRestore.Error.invalidBundle }
         }
         guard attachments == Set(files.keys).subtracting(Self.csvNames) else { throw ReplacementRestore.Error.invalidBundle }
     }
@@ -97,11 +130,20 @@ struct AllDataManifest: Codable {
         var count = 0
         try coordinatedRead(url) { resolved in
             let reader = try CSVReader(url: resolved)
-            guard let header = reader.nextRow(), !reader.lastRowUnterminated,
-                  kind.map({ header == DataExportService.bundleHeader(for: $0) }) ?? true else {
+            guard let header = reader.nextRow(), !reader.lastRowUnterminated else {
                 throw ReplacementRestore.Error.invalidBundle
             }
             let columns = DataImportService.columnIndex(header)
+            if let kind {
+                // ID first, no blank or repeated names, nothing this build
+                // would drop, and nothing missing that it can't default.
+                let names = Set(columns.keys)
+                guard columns["id"] == 0, names.count == header.count,
+                      names.isSubset(of: DataImportService.columnIndex(DataExportService.bundleHeader(for: kind)).keys),
+                      names.isSuperset(of: DataImportService.columnIndex(Self.v1Columns[kind] ?? ["ID"]).keys) else {
+                    throw ReplacementRestore.Error.invalidBundle
+                }
+            }
             while let fields = reader.nextRow() {
                 try Task.checkCancellation()
                 guard !reader.lastRowUnterminated, fields.count == header.count else {

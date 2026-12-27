@@ -241,7 +241,8 @@ enum DataRestoreService {
         private func open(_ kind: CSVExportKind) throws -> (reader: CSVReader, header: [String])? {
             let url = root.appendingPathComponent("\(kind.rawValue).csv")
             guard FileManager.default.fileExists(atPath: url.path) else {
-                if replacement { throw ReplacementRestore.Error.invalidBundle }
+                // A kind added after v1 may be absent from an older export.
+                if replacement, AllDataManifest.v1Columns[kind] != nil { throw ReplacementRestore.Error.invalidBundle }
                 BarnHubLogger.warning("Restore: no \(kind.rawValue).csv in folder")
                 return nil
             }
