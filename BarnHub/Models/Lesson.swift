@@ -58,17 +58,15 @@ final class Lesson {
 extension Lesson {
     var isRecurring: Bool { frequency != .once }
 
-    /// The first date of the series.
+    /// The scheduled date of a one-off lesson or the first date of a series.
     var recurrenceAnchor: Date { nextDate ?? date }
 
-    /// Every date this lesson falls on within `start...end` (inclusive). A one-off
-    /// lesson only has its `nextDate`.
+    /// Every date this lesson falls on within `start...end` (inclusive).
     func occurrences(from start: Date, to end: Date, calendar: Calendar = .current) -> [Date] {
-        guard isRecurring else {
-            guard let nextDate, nextDate >= start, nextDate <= end else { return [] }
-            return [nextDate]
-        }
         let anchor = recurrenceAnchor
+        guard isRecurring else {
+            return anchor >= start && anchor <= end ? [anchor] : []
+        }
         let frequency = self.frequency
         guard start <= end, let first = frequency.firstStep(from: anchor, onOrAfter: start, calendar: calendar) else { return [] }
         var result: [Date] = []
@@ -80,21 +78,17 @@ extension Lesson {
         return result
     }
 
-    /// When this lesson is next scheduled: the first occurrence on or after the
-    /// start of `day` for a recurring lesson, otherwise its `nextDate` (which
-    /// may be in the past).
+    /// The first scheduled occurrence on or after the start of `day`.
     func scheduledDate(onOrAfter day: Date = .now, calendar: Calendar = .current) -> Date? {
-        guard isRecurring else { return nextDate }
         let start = calendar.startOfDay(for: day)
         let anchor = recurrenceAnchor
+        guard isRecurring else { return anchor >= start ? anchor : nil }
         guard let index = frequency.firstStep(from: anchor, onOrAfter: start, calendar: calendar) else { return nil }
         return frequency.advance(anchor, by: index, calendar: calendar)
     }
 
-    /// Dates in `start..<end` for the Home screen, which lists one-off lessons by
-    /// their lesson `date` and recurring ones by occurrence.
+    /// Dates in `start..<end` for the Home screen.
     func homeDates(from start: Date, before end: Date, calendar: Calendar = .current) -> [Date] {
-        let dates = isRecurring ? occurrences(from: start, to: end, calendar: calendar) : [date]
-        return dates.filter { $0 >= start && $0 < end }
+        occurrences(from: start, to: end, calendar: calendar).filter { $0 < end }
     }
 }

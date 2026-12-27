@@ -255,26 +255,23 @@ enum DashboardQueries {
     }
 
     /// Lessons that can have a calendar occurrence in `[start, end]`: one-off
-    /// lessons whose `nextDate` falls in it, and recurring series that have
-    /// started by `end`. Rows with an unknown frequency are included and then
-    /// treated as one-off by `Lesson.occurrences`.
+    /// lessons scheduled within the window and recurring series started by `end`.
+    /// `Lesson.occurrences` treats an unknown frequency as one-off.
     static func calendarLessons(from start: Date, through end: Date) -> FetchDescriptor<Lesson> {
         let onceRaw = Self.onceRaw
-        let past = Date.distantPast
         return FetchDescriptor(predicate: #Predicate<Lesson> { lesson in
-            (lesson.frequencyRaw != onceRaw && (lesson.nextDate ?? lesson.date) <= end)
-                || ((lesson.nextDate ?? past) >= start && (lesson.nextDate ?? past) <= end)
+            (lesson.nextDate ?? lesson.date) <= end
+                && (lesson.frequencyRaw != onceRaw || (lesson.nextDate ?? lesson.date) >= start)
         })
     }
 
-    /// Lessons Home can list in `[start, end)`: one-off lessons by their lesson
-    /// `date` (see `Lesson.homeDates`) and recurring series started by `end`.
+    /// Lessons Home can list in the half-open window `[start, end)`.
     static func homeLessons(from start: Date, before end: Date) -> FetchDescriptor<Lesson> {
         let onceRaw = Self.onceRaw
         return FetchDescriptor(
             predicate: #Predicate<Lesson> { lesson in
-                (lesson.frequencyRaw != onceRaw && (lesson.nextDate ?? lesson.date) < end)
-                    || (lesson.date >= start && lesson.date < end)
+                (lesson.nextDate ?? lesson.date) < end
+                    && (lesson.frequencyRaw != onceRaw || (lesson.nextDate ?? lesson.date) >= start)
             },
             sortBy: [SortDescriptor(\.date)]
         )

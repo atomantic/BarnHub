@@ -28,7 +28,7 @@ struct LessonListView: View {
                     icon: "book.fill",
                     title: showUpcomingOnly ? "No Upcoming Lessons" : "No Lessons",
                     subtitle: showUpcomingOnly
-                        ? "Lessons with a next date will appear here."
+                        ? "Lessons scheduled for today or later will appear here."
                         : "Add your first lesson to get started."
                 )
             } else {
@@ -102,8 +102,9 @@ struct LessonListView: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
-                // A recurring lesson shows its next occurrence, not its first date.
-                let displayDate = lesson.scheduledDate() ?? lesson.date
+                let displayDate = lesson.isRecurring
+                    ? lesson.scheduledDate() ?? lesson.date
+                    : lesson.recurrenceAnchor
                 Text(displayDate.shortFormatted)
                     .font(.subheadline)
                     .foregroundStyle(displayDate.isOverdue ? .red : .primary)
