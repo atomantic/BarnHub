@@ -3,6 +3,9 @@ import SwiftUI
 extension Color {
     static let barnGreen = Color(light: Color(red: 74/255, green: 124/255, blue: 63/255),
                                   dark: Color(red: 100/255, green: 164/255, blue: 84/255))
+    static let barnGreenFill = Color(light: Color(red: 59/255, green: 104/255, blue: 50/255),
+                                     dark: Color(red: 46/255, green: 90/255, blue: 39/255))
+    static let barnErrorFill = Color(red: 185/255, green: 28/255, blue: 28/255)
     static let barnBrown = Color(light: Color(red: 92/255, green: 61/255, blue: 30/255),
                                   dark: Color(red: 210/255, green: 180/255, blue: 140/255))
     static let barnTan = Color(light: Color(red: 196/255, green: 162/255, blue: 101/255),
