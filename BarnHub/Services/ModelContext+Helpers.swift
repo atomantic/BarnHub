@@ -324,6 +324,7 @@ extension RecordRemoval {
         // Save the unlink before deleting, so the delete can't cascade to them.
         guard context.saveWithLogging() else { return }
         context.deleteWithLogging(horse)
+        PhotoDecodeCache.shared.removeAll()
     }
 }
 

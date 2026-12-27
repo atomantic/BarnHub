@@ -19,16 +19,19 @@ struct ShareSheet: UIViewControllerRepresentable {
 struct ShareSheet: View {
     let items: [Any]
     @Environment(\.dismiss) private var dismiss
+    @State private var revealedInFinder = false
 
     var body: some View {
+        let url = items.first as? URL
         VStack(spacing: 16) {
             Image(systemName: "square.and.arrow.up")
                 .font(.largeTitle)
                 .foregroundStyle(.secondary)
             Text("Export Complete")
                 .font(.headline)
-            if let url = items.first as? URL {
+            if let url {
                 Button("Reveal in Finder") {
+                    revealedInFinder = true
                     NSWorkspace.shared.selectFile(url.path, inFileViewerRootedAtPath: "")
                     dismiss()
                 }
@@ -39,6 +42,9 @@ struct ShareSheet: View {
         }
         .padding(24)
         .frame(minWidth: 260)
+        .onDisappear {
+            if !revealedInFinder { ShareTempFiles.removeShareFolder(for: url) }
+        }
     }
 }
 
@@ -57,12 +63,15 @@ struct SharedFile: Identifiable {
 
 extension View {
     /// Shows the share sheet for `file` and removes its temp file once the
-    /// sheet closes.
+    /// sheet closes unless it was revealed in Finder.
     func shareSheet(_ file: Binding<SharedFile?>) -> some View {
         sheet(item: file) { file in
             ShareSheet(items: [file.url])
+                .id(file.id)
         }
-        .onChange(of: file.wrappedValue?.url) { old, _ in ShareTempFiles.cleanUp(old) }
+        #if os(iOS)
+        .onChange(of: file.wrappedValue?.url) { old, _ in ShareTempFiles.removeShareFolder(for: old) }
+        #endif
         #if DEBUG
         // iPad shows the system share sheet out of process, where UI tests
         // can't see it; this marks that one is up (ScreenWalkTests).
@@ -79,10 +88,10 @@ extension View {
 
     /// Quick Look for tapping a stored document (photo or PDF) and a share
     /// sheet for its Share action. Both take temp files from `ShareTempFiles`,
-    /// and each file is removed once its preview or sheet closes.
+    /// with preview copies removed when Quick Look closes.
     func documentPresentation(preview: Binding<URL?>, share: Binding<SharedFile?>) -> some View {
         quickLookPreview(preview)
-            .onChange(of: preview.wrappedValue) { old, _ in ShareTempFiles.cleanUp(old) }
+            .onChange(of: preview.wrappedValue) { old, _ in ShareTempFiles.removeShareFolder(for: old) }
             #if DEBUG
             // The Mac's Quick Look panel runs out of process, where UI tests
             // can't see it; this marks that a preview is up (ScreenWalkTests).

@@ -362,26 +362,27 @@ final class AllDataExportTests: XCTestCase {
 
     // MARK: - Share folder
 
-    func test_shareFolder_cleanUpRemovesExportSubfolder() throws {
+    func test_removeShareFolder_removesExportSubfolder() throws {
         let folder = try ShareTempFiles.makeShareFolder()
+        defer { ShareTempFiles.discardShareFolder(folder) }
         XCTAssertEqual(folder.deletingLastPathComponent().standardizedFileURL, ShareTempFiles.rootDirectory.standardizedFileURL)
         let exportFolder = folder.appendingPathComponent("BarnHub Export", isDirectory: true)
         try FileManager.default.createDirectory(at: exportFolder, withIntermediateDirectories: true)
         try Data("a\n".utf8).write(to: exportFolder.appendingPathComponent("horses.csv"))
 
-        ShareTempFiles.cleanUp(exportFolder)
-        #if os(macOS)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path), "macOS keeps the share until the next launch")
-        ShareTempFiles.discardShareFolder(folder)
-        #endif
+        ShareTempFiles.removeShareFolder(for: exportFolder)
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
     }
 
-    func test_discardShareFolder_ignoresFoldersOutsideShareRoot() throws {
+    func test_shareFolderRemoval_ignoresFoldersOutsideShareRoot() throws {
         let outside = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: outside) }
+        let file = outside.appendingPathComponent("export.csv")
+        try Data("sample".utf8).write(to: file)
+        ShareTempFiles.removeShareFolder(for: file)
         ShareTempFiles.discardShareFolder(outside)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))
     }
 }

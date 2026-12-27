@@ -42,7 +42,9 @@ struct CachedPhotoView<Content: View, Placeholder: View>: View {
         }
         .task(id: key) {
             guard let key, let data else { decoded = nil; return }
-            if let cached = PhotoDecodeCache.shared.image(forKey: key) {
+            let cache = PhotoDecodeCache.shared
+            let generation = cache.generation
+            if let cached = cache.image(forKey: key) {
                 decoded = DecodedImage(key: key, image: cached)
                 return
             }
@@ -50,8 +52,8 @@ struct CachedPhotoView<Content: View, Placeholder: View>: View {
             let image = await Task.detached(priority: .userInitiated) {
                 ImageProcessing.downsampledCGImage(from: data, maxPixelSize: size)
             }.value
-            guard !Task.isCancelled, let image else { return }
-            PhotoDecodeCache.shared.setImage(image, forKey: key)
+            guard !Task.isCancelled, let image,
+                  cache.setImage(image, forKey: key, generation: generation) else { return }
             decoded = DecodedImage(key: key, image: image)
         }
     }
@@ -71,6 +73,13 @@ final class PhotoDecodeCache: @unchecked Sendable {
         init(_ image: CGImage) { self.image = image }
     }
 
+    private let lock = NSLock()
+    private var currentGeneration: UInt64 = 0
+
+    var generation: UInt64 {
+        lock.withLock { currentGeneration }
+    }
+
     private let cache: NSCache<NSString, Entry> = {
         let cache = NSCache<NSString, Entry>()
         cache.totalCostLimit = 64 * 1024 * 1024
@@ -81,8 +90,20 @@ final class PhotoDecodeCache: @unchecked Sendable {
         cache.object(forKey: key as NSString)?.image
     }
 
-    func setImage(_ image: CGImage, forKey key: String) {
-        cache.setObject(Entry(image), forKey: key as NSString, cost: image.bytesPerRow * image.height)
+    /// A decode already in progress during erasure must not repopulate the cache.
+    func setImage(_ image: CGImage, forKey key: String, generation: UInt64) -> Bool {
+        lock.withLock {
+            guard generation == currentGeneration else { return false }
+            cache.setObject(Entry(image), forKey: key as NSString, cost: image.bytesPerRow * image.height)
+            return true
+        }
+    }
+
+    func removeAll() {
+        lock.withLock {
+            currentGeneration &+= 1
+            cache.removeAllObjects()
+        }
     }
 
     /// A cheap content fingerprint: the length plus a hash of the head and tail.
