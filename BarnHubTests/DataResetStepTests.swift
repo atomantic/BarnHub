@@ -71,7 +71,7 @@ final class DataResetStepTests: XCTestCase {
 /// mounted while the worker finishes.
 @MainActor
 final class DataOperationCoordinatorTests: XCTestCase {
-    func testActiveExportRejectsAllOtherJobsAndKeepsFileUntilDismissed() async throws {
+    func testActiveExportRejectsAllOtherJobsAndShareLifecycleCleansUpFile() async throws {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let container = try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -99,9 +99,16 @@ final class DataOperationCoordinatorTests: XCTestCase {
         jobs.dismissExport()
         XCTAssertNil(jobs.exportFile)
         XCTAssertTrue(jobs.canStart)
-        #if os(iOS)
+        // The coordinator only clears the presentation binding. With no
+        // ShareSheet mounted, its exported file must still be available.
+        let shareFolder = file.deletingLastPathComponent()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: shareFolder.path))
+        // On iOS the shareSheet binding's onChange performs this cleanup;
+        // on macOS ShareSheet.onDisappear does so unless revealed in Finder.
+        ShareTempFiles.removeShareFolder(for: file)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
-        #endif
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shareFolder.path))
     }
 
     func testRestoreBlocksEditingAndKeepsFailureUntilAcknowledged() async throws {
