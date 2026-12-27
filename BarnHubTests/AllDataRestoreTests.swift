@@ -1,4 +1,5 @@
 import XCTest
+import CryptoKit
 import SwiftData
 import CoreGraphics
 import os
@@ -825,6 +826,110 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
         let additive = try await restore(folder)
         XCTAssertEqual(additive.imported, 0)
+    }
+
+    /// Rewrites one CSV of an export and lists its new bytes in the manifest,
+    /// so only the checks on its contents can object.
+    private func rewrite(_ kind: CSVExportKind, in folder: URL, _ change: (inout [[String]]) -> Void) throws {
+        let name = "\(kind.rawValue).csv"
+        let url = folder.appendingPathComponent(name)
+        let reader = try CSVReader(url: url)
+        var table: [[String]] = []
+        while let row = try reader.nextRow() { table.append(row) }
+        change(&table)
+        let writer = try CSVWriter(url: url)
+        for row in table { try writer.writeRow(row) }
+        try writer.finish()
+
+        let data = try Data(contentsOf: url)
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        try relist(name, in: folder) {
+            AllDataManifest.Entry(bytes: Int64(data.count), sha256: digest, rows: $0?.rows)
+        }
+    }
+
+    private func relist(_ name: String, in folder: URL,
+                        _ entry: (AllDataManifest.Entry?) -> AllDataManifest.Entry?) throws {
+        let (manifest, _) = try XCTUnwrap(AllDataManifest.load(in: folder, required: true))
+        var files = manifest.files
+        files[name] = entry(files[name])
+        let updated = AllDataManifest(version: manifest.version, timeZone: manifest.timeZone,
+                                      locale: manifest.locale, files: files)
+        try JSONEncoder().encode(updated).write(to: folder.appendingPathComponent(AllDataManifest.fileName))
+    }
+
+    private func dropColumns(_ names: [String], from kind: CSVExportKind, in folder: URL) throws {
+        try rewrite(kind, in: folder) { table in
+            let dropped = names.compactMap { table[0].firstIndex(of: $0) }.sorted(by: >)
+            XCTAssertEqual(dropped.count, names.count)
+            for row in table.indices {
+                for column in dropped { table[row].remove(at: column) }
+            }
+        }
+    }
+
+    func test_v1Columns_stillExistInTheCurrentExport() {
+        for (kind, columns) in AllDataManifest.v1Columns {
+            XCTAssertTrue(Set(columns).isSubset(of: DataExportService.bundleHeader(for: kind)), kind.rawValue)
+        }
+    }
+
+    func test_v1BackupWithoutOptionalColumns_verifiesAndRestoresBothWays() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        try seed()
+        let expected = try recordCount(try snapshot())
+        let folder = try await exportAllData()
+        try dropColumns(["Gender"], from: .horses, in: folder)
+        try dropColumns(["Repeats"], from: .vetRecords, in: folder)
+        try dropColumns(["Notification Key", "Recurrence"], from: .reminders, in: folder)
+        let (manifest, _) = try XCTUnwrap(AllDataManifest.load(in: folder, required: true))
+        XCTAssertNoThrow(try manifest.verify(in: folder))
+
+        try wipe()
+        let additive = try await restore(folder)
+        XCTAssertEqual(additive.imported, expected)
+        XCTAssertEqual(additive.skipped, 0)
+
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        let replaced = try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)
+        XCTAssertEqual(replaced.imported, expected)
+        XCTAssertEqual(replaced.skipped, 0)
+        XCTAssertFalse(recovery.hasPending)
+        let horses = try ModelContext(container).fetch(FetchDescriptor<Horse>())
+        XCTAssertEqual(horses.count, 3)
+        XCTAssertTrue(horses.allSatisfy { $0.genderRaw == Horse(name: "New").genderRaw })
+    }
+
+    func test_v1Backup_rejectsBadHeadersAndRowsDespiteMatchingChecksums() async throws {
+        try seed()
+        let changes: [(String, (inout [[String]]) -> Void)] = [
+            ("no ID", { table in table = table.map { Array($0.dropFirst()) } }),
+            ("ID not first", { table in table = table.map { Array($0.dropFirst()) + [$0[0]] } }),
+            ("unknown column", { table in table = table.enumerated().map { $1 + [$0 == 0 ? "Future" : ""] } }),
+            ("repeated column", { table in table = table.enumerated().map { $1 + [$0 == 0 ? "cost" : ""] } }),
+            ("blank column", { table in table = table.enumerated().map { $1 + [""] } }),
+            ("required column missing", { table in
+                let cost = table[0].firstIndex(of: "Cost")!
+                for row in table.indices { table[row].remove(at: cost) }
+            }),
+            ("short row", { table in table[1].removeLast() }),
+            ("missing row", { table in table.removeLast() }),
+        ]
+        for (label, change) in changes {
+            let folder = try await exportAllData()
+            try rewrite(.vetRecords, in: folder, change)
+            let (manifest, _) = try XCTUnwrap(AllDataManifest.load(in: folder, required: true))
+            XCTAssertThrowsError(try manifest.verify(in: folder), label) {
+                XCTAssertEqual($0 as? ReplacementRestore.Error, .invalidBundle, label)
+            }
+        }
+
+        let folder = try await exportAllData()
+        try relist("vet_records.csv", in: folder) { _ in nil }
+        XCTAssertThrowsError(try AllDataManifest.load(in: folder, required: true)) {
+            XCTAssertEqual($0 as? ReplacementRestore.Error, .invalidBundle)
+        }
     }
 
     func test_danglingManifestIsRejectedInsteadOfRestoredAsLegacy() async throws {
