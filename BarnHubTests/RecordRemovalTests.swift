@@ -57,6 +57,60 @@ final class RecordRemovalTests: XCTestCase {
         try context.fetch(FetchDescriptor<Transaction>()).reduce(0) { $0 + $1.amount }
     }
 
+    // MARK: - Thumbnail backfill
+
+    @MainActor
+    func test_thumbnailBackfill_savesWithoutTouchingTheCallersContext() async throws {
+        let main = container.mainContext
+        let horse = Horse(name: "Blaze")
+        horse.photoData = Data("photo".utf8)
+        let product = FeedProduct(name: "Oats")
+        product.photoData = Data("photo".utf8)
+        main.insert(horse)
+        main.insert(product)
+        try main.save()
+        let thumbnail = Data("thumbnail".utf8)
+
+        let forHorse = await ThumbnailBackfill.ensureThumbnail(for: horse, in: main) { _ in thumbnail }
+        let forProduct = await ThumbnailBackfill.ensureThumbnail(for: product, in: main) { _ in thumbnail }
+
+        XCTAssertEqual(forHorse, thumbnail)
+        XCTAssertEqual(forProduct, thumbnail)
+        XCTAssertFalse(main.hasChanges)
+        // A later edit of the row's model must not erase the thumbnail.
+        horse.name = "Blaze II"
+        product.name = "Rolled Oats"
+        try main.save()
+        let fresh = ModelContext(container)
+        XCTAssertEqual(try fresh.fetch(FetchDescriptor<Horse>()).first?.thumbnailData, thumbnail)
+        XCTAssertEqual(try fresh.fetch(FetchDescriptor<FeedProduct>()).first?.thumbnailData, thumbnail)
+    }
+
+    @MainActor
+    func test_thumbnailBackfill_recordDeletedWhileEncoding_isLeftDeleted() async throws {
+        let main = container.mainContext
+        let horse = Horse(name: "Blaze")
+        horse.photoData = Data("photo".utf8)
+        main.insert(horse)
+        try main.save()
+
+        let container = try XCTUnwrap(container)
+        let result = await ThumbnailBackfill.ensureThumbnail(for: horse, in: main) { _ in
+            let other = ModelContext(container)
+            do {
+                try other.fetch(FetchDescriptor<Horse>()).forEach(other.delete)
+                try other.save()
+            } catch {
+                XCTFail("delete failed: \(error)")
+            }
+            return Data("thumbnail".utf8)
+        }
+
+        XCTAssertNil(result)
+        XCTAssertFalse(main.hasChanges)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Horse>()), 0)
+    }
+
     // MARK: - Delete All
 
     /// One of every model type, with documents linked to a horse and a client.
@@ -224,7 +278,48 @@ final class RecordRemovalTests: XCTestCase {
         XCTAssertEqual(try count(ClientDocument.self), 0)
     }
 
+    /// #172: a delete synced from another device doesn't unlink first, so the
+    /// delete rule alone has to keep accounting history.
+    func test_directClientDelete_keepsTransactionsAndLessonsUnlinked() throws {
+        try makeClientWithHistory()
+        let other = ModelContext(container)
+        other.delete(try XCTUnwrap(other.fetch(FetchDescriptor<Client>()).first))
+        try other.save()
+        context = ModelContext(container)
+
+        XCTAssertEqual(try count(Client.self), 0)
+        let transactions = try context.fetch(FetchDescriptor<Transaction>())
+        XCTAssertEqual(transactions.count, 2)
+        XCTAssertTrue(transactions.allSatisfy { $0.client == nil })
+        XCTAssertEqual(try incomeTotal(), 350)
+        let lessons = try context.fetch(FetchDescriptor<Lesson>())
+        XCTAssertEqual(lessons.count, 1)
+        XCTAssertNil(lessons.first?.client)
+        XCTAssertEqual(try count(Invoice.self), 0)
+        XCTAssertEqual(try count(ClientDocument.self), 0)
+    }
+
     // MARK: - Horses
+
+    /// #172: as above, for a horse's lessons.
+    func test_directHorseDelete_keepsLessonsUnlinked() throws {
+        let client = try makeClientWithHistory()
+        let horse = Horse(name: "Blaze")
+        context.insert(horse)
+        try XCTUnwrap(client.lessons?.first).horse = horse
+        try context.save()
+
+        let other = ModelContext(container)
+        other.delete(try XCTUnwrap(other.fetch(FetchDescriptor<Horse>()).first))
+        try other.save()
+        context = ModelContext(container)
+
+        XCTAssertEqual(try count(Horse.self), 0)
+        let lessons = try context.fetch(FetchDescriptor<Lesson>())
+        XCTAssertEqual(lessons.count, 1)
+        XCTAssertNil(lessons.first?.horse)
+        XCTAssertEqual(lessons.first?.client?.firstName, "Anna")
+    }
 
     func test_markHorseInactive_keepsRecords() throws {
         let horse = Horse(name: "Blaze")
@@ -420,5 +515,29 @@ final class RecordRemovalTests: XCTestCase {
 
         let freshContext = ModelContext(container)
         XCTAssertTrue(freshContext.isDeletedRecord(id, as: BarnNote.self))
+    }
+
+    /// #157: the feed form holds its horse and product by ID, in a context that
+    /// has already loaded both, while another context deletes them.
+    func test_isDeletedRecord_detectsDeleteOfAnAlreadyLoadedHorseAndProduct() throws {
+        let horse = Horse(name: "Blaze")
+        let product = FeedProduct(name: "Oats")
+        context.insert(horse)
+        context.insert(product)
+        XCTAssertFalse(context.isDeletedRecord(horse.persistentModelID, as: Horse.self), "unsaved")
+        try context.save()
+        let horseID = horse.persistentModelID
+        let productID = product.persistentModelID
+        XCTAssertFalse(context.isDeletedRecord(productID, as: FeedProduct.self))
+
+        let otherContext = ModelContext(container)
+        let otherHorse: Horse? = otherContext.existingModel(for: horseID)
+        let otherProduct: FeedProduct? = otherContext.existingModel(for: productID)
+        otherContext.delete(try XCTUnwrap(otherHorse))
+        otherContext.delete(try XCTUnwrap(otherProduct))
+        try otherContext.save()
+
+        XCTAssertTrue(context.isDeletedRecord(horseID, as: Horse.self))
+        XCTAssertTrue(context.isDeletedRecord(productID, as: FeedProduct.self))
     }
 }

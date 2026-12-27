@@ -288,7 +288,7 @@ struct HorseFeedPlanView: View {
     @ViewBuilder
     private func productImage(_ entry: FeedPlanEntry) -> some View {
         if let product = entry.product {
-            CachedPhotoView(data: product.thumbnailData) { image in
+            ThumbnailPhotoView(owner: product) { image in
                 image
                     .resizable()
                     .scaledToFill()
@@ -296,7 +296,6 @@ struct HorseFeedPlanView: View {
             } placeholder: {
                 leafPlaceholder
             }
-            .backfillsThumbnail(for: product)
         } else {
             leafPlaceholder
         }

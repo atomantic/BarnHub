@@ -92,6 +92,10 @@ final class InvoiceTests: XCTestCase {
 
         let data = InvoicePDFService.render(document)
         assertValidPDF(data, containing: "Jane Doe")
+        assertValidPDF(data, containing: "Lesson")
+        assertValidPDF(data, containing: "Boarding")
+        assertValidPDF(data, containing: "Total Due:")
+        assertValidPDF(data, containing: 925.0.asCurrency)
 
         // The title sits in the top half of the page: a renderer that forgets to
         // flip Core Graphics' bottom-left origin draws it at the bottom.
@@ -168,6 +172,106 @@ final class InvoiceTests: XCTestCase {
 
             assertValidPDF(data, containing: "Biscuit", "\(type)")
         }
+    }
+
+    // MARK: - Contract PDF content
+
+    @MainActor
+    func testContractTermsInterpolateDatesRatesAndHorseName() {
+        let start = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 15))!
+        let boarding = ContractPDFService.document(
+            type: .boardingAgreement, clientName: "Jane Doe", clientPhone: "", clientEmail: "",
+            emergencyContact: "", emergencyPhone: "", horseName: "Biscuit", horseBreed: "",
+            stallNumber: "", startDate: start, monthlyRate: 650
+        )
+        XCTAssertTrue(boarding.terms.contains { $0.contains(start.shortFormatted) }, "Boarding term should include the start date")
+        XCTAssertTrue(boarding.terms.contains { $0.contains(650.0.asCurrency) }, "Boarding term should include the monthly rate")
+        XCTAssertFalse(boarding.terms.contains { $0.contains("%@") }, "No boarding term may leak a %@ placeholder")
+
+        let care = ContractPDFService.document(
+            type: .careAgreement, clientName: "Jane Doe", clientPhone: "", clientEmail: "",
+            emergencyContact: "", emergencyPhone: "", horseName: "Biscuit", horseBreed: "",
+            stallNumber: "", startDate: start, monthlyRate: 0
+        )
+        XCTAssertTrue(care.terms.contains { $0.contains("Biscuit shall receive grain") }, "Care term should include the horse name")
+        XCTAssertFalse(care.terms.contains { $0.contains("%@") }, "No care term may leak a %@ placeholder")
+
+        let waiver = ContractPDFService.document(
+            type: .liabilityWaiver, clientName: "Jane Doe", clientPhone: "", clientEmail: "",
+            emergencyContact: "", emergencyPhone: "", horseName: "Biscuit", horseBreed: "",
+            stallNumber: "", startDate: start, monthlyRate: 0
+        )
+        XCTAssertFalse(waiver.terms.contains { $0.contains("%@") }, "No waiver term may leak a %@ placeholder")
+    }
+
+    @MainActor
+    func testContractTermsHaveNoPlaceholdersInFrenchOrGerman() {
+        let start = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 15))!
+        for language in ["fr", "de"] {
+            useAppLanguage(language)
+            for type in ContractType.allCases {
+                let document = ContractPDFService.document(
+                    type: type, clientName: "Jane Doe", clientPhone: "", clientEmail: "",
+                    emergencyContact: "", emergencyPhone: "", horseName: "Biscuit", horseBreed: "",
+                    stallNumber: "", startDate: start, monthlyRate: 650
+                )
+                XCTAssertFalse(document.terms.isEmpty, "\(language) \(type)")
+                XCTAssertFalse(document.terms.contains { $0.contains("%@") }, "\(language) \(type) leaks %@")
+            }
+        }
+    }
+
+    @MainActor
+    func testContractPartyRowsShowPopulatedValuesAndFallbacks() {
+        let populated = ContractPDFService.document(
+            type: .boardingAgreement, clientName: "Jane Doe", clientPhone: "555-0100",
+            clientEmail: "jane@example.com", emergencyContact: "Sam Doe", emergencyPhone: "555-0199",
+            horseName: "Biscuit", horseBreed: "Quarter Horse", stallNumber: "4",
+            startDate: .now, monthlyRate: 650
+        )
+        XCTAssertEqual(populated.partyRows.map(\.value), [
+            "Jane Doe", "555-0100", "jane@example.com", "Sam Doe 555-0199", "Biscuit (Quarter Horse)", "4",
+        ])
+
+        let empty = ContractPDFService.document(
+            type: .boardingAgreement, clientName: "Jane Doe", clientPhone: "",
+            clientEmail: "", emergencyContact: "", emergencyPhone: "",
+            horseName: "Biscuit", horseBreed: "", stallNumber: "",
+            startDate: .now, monthlyRate: 650
+        )
+        XCTAssertEqual(empty.partyRows.map(\.value), [
+            "Jane Doe", "N/A", "N/A", "N/A", "Biscuit (Breed not specified)", "TBD",
+        ])
+    }
+
+    func testContractFileNameUsesTypeClientAndPDFExtension() {
+        let fileName = ContractPDFService.fileName(type: .boardingAgreement, clientName: "Jane Doe")
+        XCTAssertTrue(fileName.hasPrefix("BarnHub_Boarding_Agreement_Jane_Doe_"), fileName)
+        XCTAssertTrue(fileName.hasSuffix(".pdf"), fileName)
+        XCTAssertFalse(fileName.contains(" "), "Spaces should be replaced with underscores")
+        XCTAssertFalse(fileName.dropLast(4).contains("/"), "Date slashes must not appear in a file name")
+    }
+
+    @MainActor
+    func testLongContractPaginatesAndRendersSignatureBlock() {
+        let terms = (1...120).map { "Term \($0) MARKER-\($0)." }
+        let document = ContractPDFService.Document(
+            title: "BarnHub Test Contract",
+            generatedLine: "Generated: now",
+            partyRows: [.init(label: "Client:", value: "Jane Doe")],
+            termsHeader: "Terms and Conditions",
+            terms: terms,
+            ownerSignatureLabel: "Owner / Client: Jane Doe",
+            managerSignatureLabel: "Barn Manager",
+            dateLine: "Date: _______________"
+        )
+
+        let data = ContractPDFService.render(document)
+        let pdf = PDFDocument(data: data)
+        XCTAssertGreaterThan(pdf?.pageCount ?? 0, 1, "120 terms must spill onto more pages")
+        assertValidPDF(data, containing: "MARKER-120")
+        assertValidPDF(data, containing: "Owner / Client: Jane Doe")
+        assertValidPDF(data, containing: "Barn Manager")
     }
 
     // MARK: - Empty renderer output (#108)

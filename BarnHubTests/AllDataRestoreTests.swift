@@ -112,7 +112,7 @@ final class AllDataRestoreTests: XCTestCase {
         context.insert(general)
 
         let lesson = Lesson(date: date(2026, 5, 2, hour: 16, minute: 15), duration: 45, lessonType: .group, notes: "Bring helmet",
-                            cost: 70, isPaid: true, frequency: .weekly, nextDate: date(2026, 5, 9))
+                            cost: 70, isPaid: true, frequency: .weekly, nextDate: date(2026, 5, 9, hour: 17, minute: 45))
         context.insert(lesson)
         lesson.client = janeB
         lesson.horse = stormA
@@ -186,7 +186,7 @@ final class AllDataRestoreTests: XCTestCase {
         try add("plan", FeedPlanEntry.self) { ["\($0.amount)", $0.unitRaw, $0.feedTimeRaw, $0.assignedPerson, $0.notes, horse($0.horse), product($0.product)] }
         try add("reminders", Reminder.self) { [t($0.dueDate), $0.title, $0.notes, "\($0.isCompleted)", $0.frequencyRaw, horse($0.horse)] }
         try add("lessons", Lesson.self) {
-            [t($0.date), "\($0.duration)", $0.lessonTypeRaw, $0.notes, "\($0.cost)", "\($0.isPaid)", $0.frequencyRaw, d($0.nextDate),
+            [t($0.date), "\($0.duration)", $0.lessonTypeRaw, $0.notes, "\($0.cost)", "\($0.isPaid)", $0.frequencyRaw, $0.nextDate.map(t) ?? "-",
              client($0.client), horse($0.horse)]
         }
         try add("notes", BarnNote.self) { [d($0.date), $0.categoryRaw, $0.content, horse($0.horse)] }
@@ -704,6 +704,24 @@ final class AllDataRestoreTests: XCTestCase {
         try wipe()
         let result = try await restore(folder.deletingLastPathComponent())
         XCTAssertGreaterThan(result.imported, 0)
+    }
+
+    func test_backupWithoutNextTime_restoresTheLessonDateAtNoon() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        let csv = folder.appendingPathComponent("lessons.csv")
+        let text = try String(contentsOf: csv, encoding: .utf8)
+        XCTAssertTrue(text.contains(",Next Time") && text.contains(",17:45"))
+        try text.replacingOccurrences(of: ",Next Time", with: "").replacingOccurrences(of: ",17:45", with: "")
+            .write(to: csv, atomically: true, encoding: .utf8)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(AllDataManifest.fileName))
+        try AllDataManifest.write(in: folder, options: options)
+        try wipe()
+
+        _ = try await restore(folder)
+
+        let lesson = try XCTUnwrap(ModelContext(container).fetch(FetchDescriptor<Lesson>()).first)
+        XCTAssertEqual(lesson.nextDate, date(2026, 5, 9))
     }
 
     func test_folderWithoutAnExport_isRejected() async throws {

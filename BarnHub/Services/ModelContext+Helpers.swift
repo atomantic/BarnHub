@@ -108,6 +108,9 @@ enum BarnHubSchema {
     static var schema: Schema { Schema(versionedSchema: BarnHubSchemaV2.self) }
 }
 
+/// Delete rules aren't part of an entity's version hash (or of the CloudKit
+/// schema), so changing only those, as #172 did, needs no new version. Adding
+/// one anyway would crash migration with "Duplicate version checksums".
 enum BarnHubSchemaV2: VersionedSchema {
     static let versionIdentifier = Schema.Version(2, 0, 0)
     static var models: [any PersistentModel.Type] { BarnHubSchema.models }
@@ -329,8 +332,9 @@ extension CSVDataActor {
     }
 }
 
-/// Removing one client or horse. Their history is unlinked in code before the
-/// delete, so accounting records survive whatever delete rule the relationship has.
+/// Removing one client or horse. Transactions and lessons are also unlinked in
+/// code, in the same save as the delete, rather than relying only on the
+/// relationships' nullify rule.
 extension RecordRemoval {
     /// Hides the client from the list; every invoice, transaction, lesson and
     /// document stays linked, so Reports and history are unchanged.
@@ -350,8 +354,6 @@ extension RecordRemoval {
             guard let client = try writer.storedModel(matching: client) else { return }
             for transaction in client.transactions ?? [] { transaction.client = nil }
             for lesson in client.lessons ?? [] { lesson.client = nil }
-            // Clear the cascade collections before deleting the owner so the
-            // unlinks and deletion can persist together.
             client.transactions = []
             client.lessons = []
             for invoice in client.invoices ?? [] { writer.delete(invoice) }
@@ -390,6 +392,9 @@ extension ModelContext {
     func isDeletedRecord<T: PersistentModel>(_ id: PersistentIdentifier?, as _: T.Type) -> Bool {
         guard let id else { return false }
         let model: T? = existingModel(for: id)
-        return model == nil
+        guard model != nil else { return true }
+        // A loaded model outlives a delete saved by another context, so ask the store too.
+        let descriptor = FetchDescriptor<T>(predicate: #Predicate { $0.persistentModelID == id })
+        return (try? fetchCount(descriptor)) == 0
     }
 }

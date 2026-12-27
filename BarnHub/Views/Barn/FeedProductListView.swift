@@ -73,7 +73,7 @@ struct FeedProductListView: View {
 
     private func productRow(_ product: FeedProduct) -> some View {
         HStack(spacing: 12) {
-            CachedPhotoView(data: product.thumbnailData) { image in
+            ThumbnailPhotoView(owner: product) { image in
                 image
                     .resizable()
                     .scaledToFill()
@@ -87,7 +87,6 @@ struct FeedProductListView: View {
                     .background(Color.barnGreen.opacity(0.1))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             }
-            .backfillsThumbnail(for: product)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(product.name)
