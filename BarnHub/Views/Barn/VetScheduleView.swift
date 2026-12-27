@@ -11,6 +11,7 @@ struct VetScheduleView: View {
         ScheduleListView(
             records: scheduledRecords,
             newest: \.vet,
+            editRoute: HorseRoute.editVetRecord,
             providerName: { $0.vetName },
             description: { $0.descriptionText },
             navigationTitle: "Vet Schedule",
