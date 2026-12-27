@@ -246,7 +246,7 @@ struct ReplacementRestore: Sendable {
         }
     }
 
-    enum Checkpoint: Equatable { case deletionSaved, restoreSaved }
+    enum Checkpoint: Equatable { case deletionSaved, restoreSaved, discardStarted }
     private struct Journal: Codable {
         let version: Int
         let storeURL: URL
@@ -271,7 +271,9 @@ struct ReplacementRestore: Sendable {
 
     private var staging: URL { directory.appendingPathComponent("staging", isDirectory: true) }
     private var pending: URL { directory.appendingPathComponent("pending", isDirectory: true) }
+    private var discarding: URL { directory.appendingPathComponent("discarding", isDirectory: true) }
     var hasPending: Bool { FileManager.default.fileExists(atPath: pending.path) }
+    var needsDiscardCleanup: Bool { FileManager.default.fileExists(atPath: discarding.path) }
 
     func purgeStaging() {
         guard Self.lock.try() else { return }
@@ -279,12 +281,31 @@ struct ReplacementRestore: Sendable {
         try? FileManager.default.removeItem(at: staging)
     }
 
+    func discardPending(checkpoint: ((Checkpoint) throws -> Void)? = nil) throws {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        let manager = FileManager.default
+        if hasPending {
+            // Commit the discard before deleting any files. A crash or cleanup
+            // error leaves a retryable discard and no resumable replacement.
+            try manager.moveItem(at: pending, to: discarding)
+            try checkpoint?(.discardStarted)
+        }
+        for folder in [staging, discarding] {
+            do {
+                try manager.removeItem(at: folder)
+            } catch CocoaError.fileNoSuchFile {
+                continue
+            }
+        }
+    }
+
     func replace(from folder: URL, in container: ModelContainer, keepDocuments: Bool,
                  progress: CSVProgressHandler?, step: CSVStepHandler?,
                  checkpoint: ((Checkpoint) throws -> Void)? = nil) throws -> DataRestoreService.Result {
         Self.lock.lock()
         defer { Self.lock.unlock() }
-        guard !hasPending else { throw Error.pending }
+        guard !hasPending, !needsDiscardCleanup else { throw Error.pending }
         let storeURL = try persistentURL(in: container)
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)

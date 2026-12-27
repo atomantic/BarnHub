@@ -28,6 +28,8 @@
 ### Bug Fixes
 
 - Confirmation dialogs keep keyboard and VoiceOver focus in the dialog, support Escape, and scroll at larger text sizes. Deleted-record notices announce the deletion and hide the underlying form from assistive technology (#125).
+- Discard a pending replacement backup to remove its local copy and return to BarnHub when recovery cannot finish (#121).
+- Delivered alerts are cleared from Notification Center after the related task is deleted or completed, including after deletions sync from iCloud (#120).
 - CSV imports stop with an error when a row exceeds 4 MiB. All Data backups support attachments up to 25 MB. Restore rejects unsafe CSV paths, and replacement restore checks these limits before deleting records (#115).
 - Data transfers now share progress and results across windows. BarnHub prevents overlapping jobs and pauses editing while restoring or deleting barn data (#147).
 - The Week calendar shows all-day and midnight events above the hourly grid, and you can open them directly (#142).
@@ -94,6 +96,7 @@
 - CSV exports protect against formulas after whitespace or line breaks. Import and restore preserve the original text (#114).
 - Bug report logs omit filenames and deep-link hosts and redact local paths (#116).
 - VoiceOver announces toasts and identifies currency fields by name. Error messages stay visible for four seconds, and status icons distinguish errors from successes (#126, #127).
+- Schedule events support keyboard activation, calendar dates and appointments have fuller VoiceOver labels, and the calendar scales with larger text and uses higher-contrast event chips (#124).
 
 ### Privacy and security
 

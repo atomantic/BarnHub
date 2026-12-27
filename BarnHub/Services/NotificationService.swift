@@ -12,8 +12,10 @@ protocol NotificationCenterScheduling: AnyObject {
     func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool
     func currentAuthorizationStatus() async -> UNAuthorizationStatus
     func pendingNotificationRequests() async -> [UNNotificationRequest]
+    func deliveredNotificationIdentifiers() async -> [String]
     func add(_ request: UNNotificationRequest) async throws
     func removePendingNotificationRequests(withIdentifiers identifiers: [String])
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String])
     func removeAllPendingNotificationRequests()
     func removeAllDeliveredNotifications()
 }
@@ -22,11 +24,15 @@ extension UNUserNotificationCenter: NotificationCenterScheduling {
     func currentAuthorizationStatus() async -> UNAuthorizationStatus {
         await notificationSettings().authorizationStatus
     }
+
+    func deliveredNotificationIdentifiers() async -> [String] {
+        await deliveredNotifications().map(\.request.identifier)
+    }
 }
 
 extension Notification.Name {
     /// Posted after `ModelContext.saveWithLogging()` / `deleteWithLogging(_:)`
-    /// succeed, so derived state (pending notifications) follows every edit,
+    /// succeed, so derived state (local notifications) follows every edit,
     /// including cascade deletes of a horse and Delete All.
     static let barnHubModelContextDidSave = Notification.Name("net.shadowpuppet.BarnBook.modelContextDidSave")
 }
@@ -87,6 +93,25 @@ enum NotificationPlanner {
     /// iOS keeps at most 64 pending requests per app; leave room for the summary.
     static let maxItemRequests = 60
     static let summaryIdentifier = "morning-summary"
+
+    static func staleDeliveredIdentifiers(
+        delivered: [String], activeKeys: Set<String>, includeReminders: Bool
+    ) -> [String] {
+        // Match BarnHub item IDs and capture the key, including the series step.
+        let itemIdentifier = #/
+            (
+                reminder-series-[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}--?[0-9]+
+                | (?:reminder|vet|farrier|dentist)-[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}
+                | lesson-[a-f0-9]{64}
+            )-[0-9]{8}(?:-late)?
+            /#
+        return delivered.filter { identifier in
+            if identifier == summaryIdentifier { return includeReminders && activeKeys.isEmpty }
+            if !includeReminders && identifier.hasPrefix("reminder-") { return false }
+            guard let match = identifier.wholeMatch(of: itemIdentifier) else { return false }
+            return !activeKeys.contains(String(match.1))
+        }
+    }
 
     /// - Parameters:
     ///   - scheduledIdentifiers: regular and "fire soon" requests already
@@ -206,13 +231,14 @@ enum NotificationPlanner {
 
 // MARK: - Service
 
-/// Keeps the app's pending local notifications in line with the store.
+/// Keeps the app's local notifications in line with the store.
 ///
 /// Every sync rebuilds the wanted set (incomplete reminders, upcoming lessons,
 /// and the latest vet/farrier/dentist record per horse), caps it below iOS's
 /// 64-request limit, and diffs it against what is pending: stale requests are
-/// removed and missing or changed ones added. Syncs run on launch, on scene
-/// activation, after `saveWithLogging()`, after CloudKit imports
+/// removed and missing or changed ones added. Delivered alerts are removed when
+/// their tasks are no longer active. Syncs run on launch, on scene activation,
+/// after `saveWithLogging()`, after CloudKit imports
 /// (`NSPersistentStoreRemoteChange`), and on time-zone or calendar-day changes.
 @MainActor
 @Observable
@@ -434,6 +460,15 @@ final class NotificationService {
             center.removePendingNotificationRequests(withIdentifiers: stale)
         }
 
+        let delivered = await center.deliveredNotificationIdentifiers()
+        guard revision == self.revision else { return }
+        let staleDelivered = NotificationPlanner.staleDeliveredIdentifiers(
+            delivered: delivered, activeKeys: Set(items.map(\.key)), includeReminders: includeReminders
+        )
+        if !staleDelivered.isEmpty {
+            center.removeDeliveredNotifications(withIdentifiers: staleDelivered)
+        }
+
         // Keep today's delivery history across relaunches plus future requests
         // still in the plan. Drop cancelled future requests so they can be re-added.
         let stamp = NotificationPlanner.dayStamp(currentDate, calendar: calendar)
@@ -468,7 +503,7 @@ final class NotificationService {
             }
         }
 
-        BarnHubLogger.info("Notification sync candidates=\(items.count) wanted=\(wanted.count) removed=\(stale.count) added=\(added)")
+        BarnHubLogger.info("Notification sync candidates=\(items.count) wanted=\(wanted.count) removed=\(stale.count) removedDelivered=\(staleDelivered.count) added=\(added)")
     }
 
     private func reconcileReminders(in context: ModelContext) -> Bool {
