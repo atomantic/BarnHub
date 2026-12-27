@@ -25,6 +25,7 @@ struct ClientListView: View {
             let matchesSearch = searchText.isEmpty
                 || client.fullName.localizedCaseInsensitiveContains(searchText)
                 || client.email.localizedCaseInsensitiveContains(searchText)
+                || client.phone.localizedCaseInsensitiveContains(searchText)
             let matchesActive = showInactive || client.isActive
             return matchesSearch && matchesActive
         }
@@ -44,39 +45,14 @@ struct ClientListView: View {
         @Bindable var router = router
         // Filtered once per render.
         let filteredClients = self.filteredClients
+        let hasInactiveClients = clients.contains { !$0.isActive }
         return Group {
             if !isPro {
                 ClientsUpgradeView()
-            } else if filteredClients.isEmpty {
-                EmptyStateView(
-                    icon: "person.2",
-                    title: "No Clients",
-                    subtitle: "Tap + to add your first client."
-                )
-            } else if showsSplit {
-                ListDetailSplit {
-                    List(filteredClients, id: \.persistentModelID, selection: $router.selectedClientID) { client in
-                        ClientRowView(client: client)
-                            .contextMenu { rowActions(client) }
-                    }
-                } detail: {
-                    // Only for an item in the list: a just-inserted item has a temporary
-                    // ID until it's saved, and resolving that afterwards traps.
-                    if let id = router.selectedClientID,
-                       filteredClients.contains(where: { $0.persistentModelID == id }) {
-                        ClientDetailView(clientID: id, isEmbedded: true) {
-                            router.selectedClientID = nil
-                        }
-                        .id(id)
-                    }
-                }
             } else {
-                List(filteredClients, id: \.persistentModelID) { client in
-                    NavigationLink(value: ClientRoute.detail(client.persistentModelID)) {
-                        ClientRowView(client: client)
-                    }
-                    .contextMenu { rowActions(client) }
-                }
+                // Search is only for Pro: the upgrade screen has nothing to search.
+                proContent(filteredClients)
+                    .searchable(text: $searchText, prompt: "Search clients")
             }
         }
         .onGeometryChange(for: Bool.self) {
@@ -87,6 +63,10 @@ struct ClientListView: View {
         }
         .onChange(of: showsSplit, initial: true) { _, split in
             router.clientsShowSplit = split
+        }
+        .onChange(of: hasInactiveClients) { _, hasInactive in
+            // The toggle hides with the last inactive client; don't leave it on unseen.
+            if !hasInactive { showInactive = false }
         }
         .overlay {
             ClientRemovalDialog(
@@ -101,7 +81,6 @@ struct ClientListView: View {
         .toast(toast)
         .navigationTitle("Clients")
         .inlineNavTitle()
-        .searchable(text: $searchText, prompt: "Search clients")
         .prioritizedToolbarItem(.high, placement: .trailingBar, isPresent: isPro) {
             Button {
                 router.navigate(to: ClientRoute.edit(nil))
@@ -111,16 +90,80 @@ struct ClientListView: View {
             .help(Text("Add Client"))
         }
         .toolbar {
-            if isPro {
+            // Only useful when there's an inactive client to show or hide.
+            if isPro && hasInactiveClients {
                 ToolbarItem(placement: .leadingBar) {
-                    Toggle(isOn: $showInactive) {
-                        Label("Show Inactive", systemImage: "eye")
+                    Toggle(isOn: showInactiveBinding) {
+                        Label("Show Inactive", systemImage: showInactive ? "eye" : "eye.slash")
                     }
                     .toggleStyle(.button)
                     .help(Text("Show Inactive"))
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func proContent(_ filteredClients: [Client]) -> some View {
+        @Bindable var router = router
+        if clients.isEmpty {
+            EmptyStateView(
+                icon: "person.2",
+                title: "No Clients",
+                subtitle: "Tap + to add your first client."
+            )
+        } else if filteredClients.isEmpty, !searchText.isEmpty {
+            ContentUnavailableView.search(text: searchText)
+        } else if filteredClients.isEmpty {
+            // Clients exist but every one is inactive and hidden.
+            ContentUnavailableView {
+                Label("No Active Clients", systemImage: "eye.slash")
+            } description: {
+                Text("All of your clients are marked inactive.")
+            } actions: {
+                Button("Show Inactive") { showInactiveBinding.wrappedValue = true }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.barnGreen)
+            }
+        } else if showsSplit {
+            ListDetailSplit {
+                List(filteredClients, id: \.persistentModelID, selection: $router.selectedClientID) { client in
+                    ClientRowView(client: client)
+                        .contextMenu { rowActions(client) }
+                }
+            } detail: {
+                // Only for an item in the list: a just-inserted item has a temporary
+                // ID until it's saved, and resolving that afterwards traps.
+                if let id = router.selectedClientID,
+                   filteredClients.contains(where: { $0.persistentModelID == id }) {
+                    ClientDetailView(clientID: id, isEmbedded: true) {
+                        router.selectedClientID = nil
+                    }
+                    .id(id)
+                }
+            }
+        } else {
+            List(filteredClients, id: \.persistentModelID) { client in
+                NavigationLink(value: ClientRoute.detail(client.persistentModelID)) {
+                    ClientRowView(client: client)
+                }
+                .contextMenu { rowActions(client) }
+            }
+        }
+    }
+
+    /// Toggles the filter and says what the list now shows, since the eye icon
+    /// alone doesn't explain it.
+    private var showInactiveBinding: Binding<Bool> {
+        Binding(
+            get: { showInactive },
+            set: { newValue in
+                showInactive = newValue
+                toast.show(newValue
+                    ? appLocalized("Showing all clients", comment: "Toast after turning on Show Inactive on the Clients list")
+                    : appLocalized("Showing only active clients", comment: "Toast after turning off Show Inactive on the Clients list"))
+            }
+        )
     }
 
     /// Right-click (Mac) or long-press actions on a client row.

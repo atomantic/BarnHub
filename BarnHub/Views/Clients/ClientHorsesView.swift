@@ -18,7 +18,10 @@ struct ClientHorsesView: View {
             if let client {
                 // A set, so each row's check is O(1) instead of a scan of the client's horses.
                 let assignedIDs = Set((client.horses ?? []).map(\.persistentModelID))
-                List(allHorses, id: \.persistentModelID) { horse in
+                // Inactive horses show only if already assigned, so they can be removed
+                // but not assigned by accident.
+                let horses = allHorses.filter { $0.isActive || assignedIDs.contains($0.persistentModelID) }
+                List(horses, id: \.persistentModelID) { horse in
                     let isAssigned = assignedIDs.contains(horse.persistentModelID)
                     Button {
                         toggleHorse(horse, for: client, currentlyAssigned: isAssigned)
@@ -35,6 +38,11 @@ struct ClientHorsesView: View {
                                 }
                             }
                             Spacer()
+                            if !horse.isActive {
+                                Text("Inactive")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                             if isAssigned {
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
@@ -45,6 +53,22 @@ struct ClientHorsesView: View {
                                     .imageScale(.large)
                             }
                         }
+                        .contentShape(Rectangle())
+                    }
+                }
+                .overlay {
+                    if allHorses.isEmpty {
+                        EmptyStateView(
+                            icon: "horse",
+                            title: "No Horses",
+                            subtitle: "Add a horse in the Horses tab first."
+                        )
+                    } else if horses.isEmpty {
+                        EmptyStateView(
+                            icon: "eye.slash",
+                            title: "No Active Horses",
+                            subtitle: "All of your horses are marked inactive."
+                        )
                     }
                 }
             } else {
