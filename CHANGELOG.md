@@ -4,6 +4,8 @@
 
 ### Bug Fixes
 
+- Delete All Data and replacement restores clear temporary exports, cached photos, and recent in-memory diagnostics. On Mac, closing a preview or share sheet removes its temporary files unless you revealed them in Finder (#119).
+
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
 
 ## 1.7.2

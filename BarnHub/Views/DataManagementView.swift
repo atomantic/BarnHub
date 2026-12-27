@@ -2,13 +2,18 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 
+private func purgeTemporaryData() {
+    ShareTempFiles.purgeAll()
+    PhotoDecodeCache.shared.removeAll()
+    RecentLogBuffer.shared.removeAll()
+}
+
 struct DataManagementView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(ReplacementRestoreJob.self) private var replacement
     @State private var toast = ToastState()
-    @State private var showExportSheet = false
     @State private var showImportPicker = false
-    @State private var exportURL: URL?
+    @State private var exportFile: SharedFile?
     @State private var importType: ImportDataType?
     @State private var showImportConfirmation = false
     @State private var pendingImportURL: URL?
@@ -160,14 +165,7 @@ struct DataManagementView: View {
         #endif
         .inlineNavTitle()
         .toast(toast)
-        .sheet(isPresented: $showExportSheet, onDismiss: {
-            ShareTempFiles.cleanUp(exportURL)
-            exportURL = nil
-        }) {
-            if let url = exportURL {
-                ShareSheet(items: [url])
-            }
-        }
+        .shareSheet($exportFile)
         .fileImporter(
             isPresented: $showImportPicker,
             allowedContentTypes: pickingFolder ? [.folder] : [.commaSeparatedText, .plainText],
@@ -315,9 +313,7 @@ struct DataManagementView: View {
             toast.show(appLocalized("Export failed"), isError: true)
             return
         }
-        ShareTempFiles.cleanUp(exportURL)
-        exportURL = url
-        showExportSheet = true
+        exportFile = SharedFile(url: url)
         BarnHubLogger.success("Exported \(type.label) files=\(type.kinds.count)")
     }
 
@@ -471,6 +467,7 @@ struct DataManagementView: View {
             let actor = CSVDataActor(modelContainer: container)
             try await actor.deleteAllData(keepDocuments: keepDocuments, progress: progress)
         } onSuccess: {
+            purgeTemporaryData()
             NotificationService.cancelAllNotifications()
             // Same hook as a save on the main context, so derived state re-syncs.
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)
@@ -763,6 +760,7 @@ final class ReplacementRestoreJob {
         } onSuccess: { result in
             self.pending = false
             self.result = result
+            purgeTemporaryData()
             NotificationService.cancelAllNotifications()
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: context)
         } onFailure: { error in
