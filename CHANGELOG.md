@@ -4,6 +4,7 @@
 
 ### Bug Fixes
 
+- Camera capture is offered only when available, and the app now declares its camera use for document, horse record, and feed product photos (#123).
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
 
 ## 1.7.2

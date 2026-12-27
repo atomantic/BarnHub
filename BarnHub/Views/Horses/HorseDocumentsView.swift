@@ -69,10 +69,12 @@ struct HorseDocumentsView: View {
                         Label("Choose Photo", systemImage: "photo.fill")
                     }
                     #if os(iOS)
-                    Button {
-                        showCamera = true
-                    } label: {
-                        Label("Take Photo", systemImage: "camera.fill")
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button {
+                            showCamera = true
+                        } label: {
+                            Label("Take Photo", systemImage: "camera.fill")
+                        }
                     }
                     #endif
                 } label: {

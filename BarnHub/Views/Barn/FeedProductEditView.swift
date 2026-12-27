@@ -52,11 +52,13 @@ struct FeedProductEditView: View {
                         }
 
                         #if os(iOS)
-                        Button {
-                            showCamera = true
-                        } label: {
-                            Label("Camera", systemImage: "camera")
-                                .font(.subheadline)
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                            Button {
+                                showCamera = true
+                            } label: {
+                                Label("Camera", systemImage: "camera")
+                                    .font(.subheadline)
+                            }
                         }
                         #endif
 
