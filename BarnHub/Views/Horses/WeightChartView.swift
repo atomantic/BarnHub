@@ -91,11 +91,7 @@ struct WeightChartView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.barnCardBackground)
-                .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
-        )
+        .barnCard()
     }
 
     // MARK: - Chart
@@ -140,11 +136,7 @@ struct WeightChartView: View {
             }
         }
         .padding()
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.barnCardBackground)
-                .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
-        )
+        .barnCard()
     }
 }
 
@@ -253,11 +245,7 @@ private struct WeightTrendChart: View {
             .frame(height: 240)
         }
         .padding()
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.barnCardBackground)
-                .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
-        )
+        .barnCard()
     }
 
     private func selectEntry(at location: CGPoint, proxy: ChartProxy, geometry: GeometryProxy, entries: [WeightEntry]) {
