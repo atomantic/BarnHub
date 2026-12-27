@@ -412,6 +412,22 @@ final class InvoiceTests: XCTestCase {
         XCTAssertEqual(contract.partyRows.first?.label, "Kunde:")
     }
 
+    @MainActor
+    func testGermanBoardingContractOmitsNonpositiveLateFees() throws {
+        useGermanEuros()
+        for lateFee in [0.0, -12.50] {
+            let term = try XCTUnwrap(boardingContract(lateFee: lateFee).terms.dropFirst().first)
+            XCTAssertEqual(term, "2. EINSTALLUNGSGEBÜHR: Die monatliche Einstallungsgebühr beträgt 650,00\u{00A0}€ und ist am 1. jedes Monats fällig.")
+        }
+    }
+
+    @MainActor
+    func testGermanBoardingContractFormatsMonthlyRateAndLateFeeInEuros() throws {
+        useGermanEuros()
+        let term = try XCTUnwrap(boardingContract(lateFee: 12.50).terms.dropFirst().first)
+        XCTAssertEqual(term, "2. EINSTALLUNGSGEBÜHR: Die monatliche Einstallungsgebühr beträgt 650,00\u{00A0}€ und ist am 1. jedes Monats fällig. Bei Zahlung nach dem 10. des Monats fällt eine Mahngebühr in Höhe von 12,50\u{00A0}€ an.")
+    }
+
     /// `appLocalized` resolves `Bundle.app` from whatever thread renders a PDF
     /// while the UI resolves it on main, and the language picker resets it.
     func testBundleAppIsSafeToCallConcurrently() {
@@ -424,6 +440,35 @@ final class InvoiceTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private func useGermanEuros() {
+        useAppLanguage("de")
+        let key = "net.shadowpuppet.BarnBook.currencyCode"
+        let saved = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.set("EUR", forKey: key)
+        addTeardownBlock {
+            if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+    }
+
+    @MainActor
+    private func boardingContract(lateFee: Double) -> ContractPDFService.Document {
+        ContractPDFService.document(
+            type: .boardingAgreement,
+            clientName: "Erika Muster",
+            clientPhone: "",
+            clientEmail: "",
+            emergencyContact: "",
+            emergencyPhone: "",
+            horseName: "Biscuit",
+            horseBreed: "",
+            stallNumber: "",
+            startDate: start,
+            monthlyRate: 650,
+            lateFee: lateFee,
+            generatedAt: end
+        )
+    }
 
     /// Runs `render` on a background thread and blocks the main thread until it
     /// finishes (or 30 seconds pass, which fails the test).
