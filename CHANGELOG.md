@@ -31,6 +31,7 @@
 - The Horses list no longer says you have no horses when a search finds nothing or every horse is inactive; it shows "no results", or a Show Inactive button. Horse Detail's Active/Inactive status is now translated (#202).
 - The Upgrade to Pro screens scroll on small screens and with large text, and no longer stretch across wide windows. The plan comparison fits longer translations, the free trial is offered only when you can still use it, Pro owners see that they already have Pro, and locked Invoices and Documents screens have titles (#201).
 - Settings shows every currency name, and the Mac paywall's Close button, in your language. Lifetime PRO owners no longer see Manage Subscription unless a subscription is still active, and feedback sent from an iPad says iPadOS (#206).
+- The Mac step of `scripts/test.sh` reliably refuses to start while BarnHub is open, instead of sometimes skipping that check under `pipefail` (#191).
 - Delete All Data's Keep Documents choice now says that horses without saved documents, including their profile photos, and feed photos are still deleted (#203).
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
 - CSV imports and All Data restores report file read errors, including iCloud Drive failures. An additive restore rolls back the records it added if a file cannot be read (#148).

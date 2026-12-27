@@ -34,7 +34,7 @@
 set -uo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$PROJECT_DIR"
+cd "$PROJECT_DIR" || exit 1
 PROJECT="BarnHub.xcodeproj"
 OUT_DIR="$PROJECT_DIR/.build/test-results"
 DERIVED_DATA="$PROJECT_DIR/.build/TestDerivedData"
@@ -121,7 +121,7 @@ for step in "${STEPS[@]}"; do
                 -destination "platform=iOS Simulator,id=$(udid "$IPAD")" CODE_SIGNING_ALLOWED=NO ;;
         mac)
             # Only the Mac app: simulator copies of BarnHub don't count.
-            if ps -axo command= | grep -q '/BarnHub\.app/Contents/MacOS/BarnHub'; then
+            if pgrep -f '/BarnHub\.app/Contents/MacOS/BarnHub' >/dev/null; then
                 FAILED=1; RESULTS+=("❌ mac: quit BarnHub first (the tests launch their own copy)"); continue
             fi
             # Ad-hoc signed without entitlements: an unsigned test runner is
