@@ -62,6 +62,7 @@ struct BarnNoteEditView: View {
                     save()
                 }
                 .disabled(content.trimmingCharacters(in: .whitespaces).isEmpty)
+                .modalBackground(isBlocked: wasDeletedElsewhere)
             }
         }
         .task { loadExisting() }

@@ -83,6 +83,7 @@ struct VetRecordEditView: View {
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
                     .disabled(vetName.trimmingCharacters(in: .whitespaces).isEmpty || (isNew && resolvedHorseID == nil))
+                    .modalBackground(isBlocked: wasDeletedElsewhere || showDeleteConfirmation)
             }
         }
         .inlineNavTitle()
@@ -92,7 +93,7 @@ struct VetRecordEditView: View {
         .frame(maxWidth: .infinity)
         #endif
         .task { loadExisting() }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Vet Record",

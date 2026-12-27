@@ -73,8 +73,9 @@ struct SupplyListView: View {
                 Label("New Supply", systemImage: "plus")
             }
             .help(Text("New Supply"))
+            .modalBackground(isBlocked: showDeleteConfirmation)
         }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Supply",

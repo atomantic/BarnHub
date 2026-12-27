@@ -89,6 +89,7 @@ struct SupplyEditView: View {
                     save()
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .modalBackground(isBlocked: wasDeletedElsewhere)
             }
         }
         .task { loadExisting() }

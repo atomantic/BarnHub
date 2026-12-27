@@ -27,6 +27,7 @@
 
 ### Bug Fixes
 
+- Confirmation dialogs keep keyboard and VoiceOver focus in the dialog, support Escape, and scroll at larger text sizes. Deleted-record notices announce the deletion and hide the underlying form from assistive technology (#125).
 - CSV imports stop with an error when a row exceeds 4 MiB. All Data backups support attachments up to 25 MB. Restore rejects unsafe CSV paths, and replacement restore checks these limits before deleting records (#115).
 - Data transfers now share progress and results across windows. BarnHub prevents overlapping jobs and pauses editing while restoring or deleting barn data (#147).
 - The Week calendar shows all-day and midnight events above the hourly grid, and you can open them directly (#142).

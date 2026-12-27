@@ -67,6 +67,7 @@ struct ClientEditView: View {
                 Button(isNew ? "Add" : "Save") { save() }
                     .disabled(firstName.trimmingCharacters(in: .whitespaces).isEmpty
                     && lastName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .modalBackground(isBlocked: wasDeletedElsewhere)
             }
         }
         .inlineNavTitle()

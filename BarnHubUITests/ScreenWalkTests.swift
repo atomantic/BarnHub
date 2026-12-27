@@ -168,6 +168,49 @@ final class ScreenWalkTests: XCTestCase {
 
     // MARK: - Journeys
 
+    func testEscapeDismissesVetRecordConfirmation() {
+        launch(page: "editVetRecord")
+        tapText("Delete Vet Record")
+
+        let message = app.staticTexts["Are you sure you want to delete this vet record?"]
+        guard message.waitForExistence(timeout: 5) else {
+            XCTFail("The delete confirmation did not open")
+            return
+        }
+        XCTAssertFalse(app.buttons["Save"].exists)
+
+        app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
+
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
+    }
+
+    func testResetKeepsBackgroundHiddenBetweenSteps() {
+        launch(page: "dataManagement")
+        let backgroundAction = app.buttons["Restore All Data"]
+        XCTAssertTrue(backgroundAction.waitForExistence(timeout: 5))
+        tapText("Delete All Data")
+
+        let keepDocuments = app.buttons["Keep Documents"]
+        guard keepDocuments.waitForExistence(timeout: 5) else {
+            XCTFail("The reset scope dialog did not open")
+            return
+        }
+        XCTAssertFalse(backgroundAction.exists)
+        press(keepDocuments)
+
+        let warning = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "This cannot be undone.")).firstMatch
+        guard warning.waitForExistence(timeout: 5) else {
+            XCTFail("The final reset confirmation did not open")
+            return
+        }
+        XCTAssertFalse(backgroundAction.exists)
+        app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
+
+        XCTAssertTrue(warning.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(backgroundAction.waitForExistence(timeout: 5))
+    }
+
     /// Taps each tab (tab bar on iPhone, sidebar on iPad and Mac) and checks
     /// that its screen fills in.
     func testTabNavigation() {

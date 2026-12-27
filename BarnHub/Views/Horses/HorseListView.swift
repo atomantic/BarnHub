@@ -81,7 +81,7 @@ struct HorseListView: View {
             // The toggle hides with the last inactive horse; don't leave it on unseen.
             if !hasInactive { showInactive = false }
         }
-        .overlay {
+        .modalOverlay(isPresented: horsePendingRemoval != nil) {
             HorseRemovalDialog(
                 isPresented: Binding(
                     get: { horsePendingRemoval != nil },
@@ -102,6 +102,7 @@ struct HorseListView: View {
                 Label("Add Horse", systemImage: "plus")
             }
             .help(Text("Add Horse"))
+            .modalBackground(isBlocked: horsePendingRemoval != nil)
         }
         .toolbar {
             // Only useful when there's an inactive horse to show or hide.
@@ -112,6 +113,7 @@ struct HorseListView: View {
                     }
                     .toggleStyle(.button)
                     .help(Text("Show Inactive"))
+                    .modalBackground(isBlocked: horsePendingRemoval != nil)
                 }
             }
         }

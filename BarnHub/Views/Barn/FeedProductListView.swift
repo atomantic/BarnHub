@@ -57,8 +57,9 @@ struct FeedProductListView: View {
             } label: {
                 Label("New Feed Product", systemImage: "plus")
             }
+            .modalBackground(isBlocked: showDeleteConfirmation)
         }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Product",

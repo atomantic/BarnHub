@@ -64,6 +64,7 @@ struct ReminderEditView: View {
                     save()
                 }
                 .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                .modalBackground(isBlocked: wasDeletedElsewhere)
             }
         }
         .task { loadExisting() }

@@ -38,7 +38,7 @@ struct HorseDetailView: View {
                 )
             }
         }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             HorseRemovalDialog(
                 isPresented: $showDeleteConfirmation,
                 onMarkInactive: markHorseInactive,
@@ -410,12 +410,14 @@ struct HorseDetailView: View {
                 Label("Edit", systemImage: "pencil")
             }
             .help(Text("Edit"))
+            .modalBackground(isBlocked: showDeleteConfirmation)
             Button(role: .destructive) {
                 showDeleteConfirmation = true
             } label: {
                 Label("Delete", systemImage: "trash")
             }
             .help(Text("Delete"))
+            .modalBackground(isBlocked: showDeleteConfirmation)
         }
     }
 

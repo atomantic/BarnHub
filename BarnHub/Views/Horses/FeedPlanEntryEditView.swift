@@ -107,6 +107,7 @@ struct FeedPlanEntryEditView: View {
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
                     .disabled(selectedProduct == nil)
+                    .modalBackground(isBlocked: wasDeletedElsewhere)
             }
         }
         .deletedRecordNotice(wasDeletedElsewhere)

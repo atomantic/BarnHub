@@ -98,6 +98,7 @@ struct LessonEditView: View {
                 Button("Save") {
                     save()
                 }
+                .modalBackground(isBlocked: wasDeletedElsewhere)
             }
         }
         .task { loadExisting() }
