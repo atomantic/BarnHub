@@ -39,12 +39,12 @@
 - **SwiftUI** + **SwiftData** for a modern, declarative iOS experience
 - **CloudKit** sync via SwiftData for seamless multi-device access
 - **NavigationStack** with deep-linkable routes (`barnhub://` URL scheme)
-- CI/CD via **GitHub Actions** with automatic **TestFlight** deployment
+- Manual **GitHub Actions** CI for builds and tests; TestFlight uploads use the local `./deploy.sh` workflow
 
 ## Requirements
 
 - iOS 17.0+
-- Xcode 15.0+
+- Xcode 27 with the iOS 27 SDK (also builds for iOS 17.0+ and macOS 14.0+)
 
 ## Getting Started
 
@@ -66,15 +66,18 @@ To launch the app with sample data for development or screenshots:
 
 ## Screenshots
 
-Screenshots can be regenerated automatically:
+Run the unit tests on the newest available iPhone 17 simulator (or override it
+with `IPHONE_SIM` and `SIM_OS`):
 
 ```bash
-xcodebuild test \
-  -project BarnHub.xcodeproj \
-  -scheme BarnHub \
-  -only-testing:BarnHubUITests/ScreenshotTests \
-  -destination 'platform=iOS Simulator,name=iPhone 16 Pro Max'
+./scripts/test.sh
 ```
+
+To regenerate the App Store screenshots, use `./take_screenshots.sh`. It
+captures the configured screenshot profiles: iPhone 16 Pro Max and iPad Pro
+13-inch (M4), both on iOS 18.6. For one locale or device, see
+`./take_screenshots.sh --help`. These screenshot profiles are separate from
+the iPhone 17 simulator used by the unit-test script.
 
 ## License
 
