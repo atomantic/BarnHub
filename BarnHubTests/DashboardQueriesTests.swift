@@ -297,6 +297,27 @@ final class DashboardQueriesTests: XCTestCase {
         XCTAssertEqual(Set(again.byDay.values.flatMap { $0 }.map(\.id)), Set(all.map(\.id)))
     }
 
+    // MARK: - Calendar selection
+
+    /// #185: the event query reads only `window`, which must not change (or
+    /// notify) for selections within the month.
+    func testCalendarSelectionChangesWindowOnlyAcrossMonths() throws {
+        let midMonth = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 15, hour: 12)))
+        let selection = ScheduleCalendarSelection(selectedDate: midMonth)
+        XCTAssertEqual(selection.window, ScheduleEventIndex.window(around: midMonth))
+
+        let changed = expectation(description: "window changed")
+        changed.isInverted = true
+        withObservationTracking { _ = selection.window } onChange: { changed.fulfill() }
+        selection.selectedDate = days(10, from: midMonth)
+        selection.selectedDate = days(-10, from: midMonth)
+        wait(for: [changed], timeout: 0)
+
+        let nextMonth = days(30, from: midMonth)
+        selection.selectedDate = nextMonth
+        XCTAssertEqual(selection.window, ScheduleEventIndex.window(around: nextMonth))
+    }
+
     // MARK: - Home summary
 
     func testHomeUsesItsAnchorForDentistVisitsAndReminders() throws {

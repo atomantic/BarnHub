@@ -4,6 +4,7 @@
 
 ### Improvements
 
+- Schedule responds faster when you pick another day in the same month or switch between Day, Week and Month: events are no longer reloaded and rebuilt each time (#185).
 - On Mac, Horse Detail shows medical notes and feeding in the right column, as on iPad, so the two columns are more even (#154).
 - The Mac app download is about half the size: sample-data photos and the StoreKit test configuration no longer ship in release builds (#192).
 - Tap a client's phone number, emergency number or email to call or write. Tap a transaction on a client to edit it or mark it paid. Payment History now shows the balance first, and an empty Horses section has a Manage Horses button (#196).
