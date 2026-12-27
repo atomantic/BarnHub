@@ -30,6 +30,7 @@
 - Delete incorrect weight entries from a horse's Weight Trend history. The chart and current weight update immediately (#144).
 - Reports hides locked placeholder charts from VoiceOver and keyboard navigation, describes each category slice, and gives income and expense trends distinct markers (#132).
 - Delete an individual transaction from its edit form or the Transactions list, with a confirmation before removal (#143).
+- iOS and macOS Release builds omit preview fixtures and demo-seeding code (#112).
 - TestFlight builds for iPhone and iPad are now signed from the app's entitlements file, so a newly added capability can't be left out of a release, and the signature is checked before upload (#190).
 - The welcome screens have Back and a step indicator, and when reopened from Settings can be closed at any step. The Pro offer there now has Restore Purchases, Terms of Use and Privacy Policy, describes the plan you select, and offers the free trial only when you can still use it. Reminder wording no longer mentions iOS on Mac and iPad, and icons grow with larger text (#200).
 - Restoring an All Data backup keeps the time of each barn note instead of moving it to noon. Backups made with earlier versions don't contain that time (#175).

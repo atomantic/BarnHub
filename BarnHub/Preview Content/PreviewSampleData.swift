@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import SwiftData
 #if canImport(UIKit)
@@ -722,3 +723,4 @@ struct PreviewSampleData {
         return notes
     }
 }
+#endif
