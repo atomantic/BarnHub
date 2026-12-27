@@ -5,6 +5,7 @@ struct SyncIndicatorView: View {
     /// White icon for a transparent bar over the green Home header (iOS before 26;
     /// Liquid Glass bars use the system colors instead).
     var onBrandHeader = false
+    var isDecorative = false
 
     var body: some View {
         Image(systemName: syncMonitor.status.icon)
@@ -12,6 +13,7 @@ struct SyncIndicatorView: View {
             .foregroundStyle(iconColor)
             .symbolEffect(.pulse, isActive: syncMonitor.status == .syncing)
             .accessibilityLabel(syncMonitor.status.label)
+            .accessibilityHidden(isDecorative)
             #if os(macOS)
             .padding(.leading, 4)
             #endif
@@ -22,11 +24,11 @@ struct SyncIndicatorView: View {
         #if os(macOS)
         case .succeeded: .secondary
         case .syncing: .accentColor
-        case .failed, .idle, .notAvailable: .secondary.opacity(0.5)
+        case .failed, .idle, .notAvailable: .secondary
         #else
         case .succeeded: onBrandHeader ? .white.opacity(0.8) : .secondary
         case .syncing: onBrandHeader ? .white : .accentColor
-        case .failed, .idle, .notAvailable: onBrandHeader ? .white.opacity(0.5) : .secondary.opacity(0.5)
+        case .failed, .idle, .notAvailable: onBrandHeader ? .white : .secondary
         #endif
         }
     }
