@@ -9,6 +9,8 @@
 - `./scripts/test.sh` also runs the unit tests natively on macOS (the new `BarnHubMacTests` target), so the Mac PDF and file-sharing code is tested before release (#180).
 - Home, Schedule and the vet, farrier and dentist lists no longer reread every care record after each save. Only the kind of record that changed is read again, in the background, so large imports, restores and everyday edits stutter less (#183).
 - Reminders, Lessons and Barn Notes load only the records they are showing, so they stay quick as barn history grows (#186).
+- Unit tests now cover loading, buying, restoring and revoking BarnHub Pro against the local StoreKit configuration, which gains the Lifetime product (#179).
+- Home does less work as you use the app: horse and client counts and the All Time balance are recalculated only when those records change, the balance is computed in the background (so imports and restores stay responsive), and returning to Home on the same day no longer reloads its lists (#184).
 - On Mac, Horse Detail shows medical notes and feeding in the right column, as on iPad, so the two columns are more even (#154).
 - The Mac app download is about half the size: sample-data photos and the StoreKit test configuration no longer ship in release builds (#192).
 - Tap a client's phone number, emergency number or email to call or write. Tap a transaction on a client to edit it or mark it paid. Payment History now shows the balance first, and an empty Horses section has a Manage Horses button (#196).
@@ -29,6 +31,10 @@
 - Buying and restoring BarnHub Pro can no longer start twice from repeated taps. Cancelling the payment sheet during onboarding no longer shows an error, failed and awaiting-approval purchases now say so, Try Again selects a plan on the welcome screens, and closing right after a purchase no longer dismisses twice (#165).
 - If saving fails while BarnHub merges synced reminders, the unsaved changes are now undone instead of blocking later reminder updates. While reminders are waiting to be processed, the morning summary is left as it was and scheduled alerts stay within the system limit (#170).
 - Restoring an All Data backup keeps the time of a lesson's next date instead of moving it to noon. Backups made with earlier versions don't contain that time (#151).
+- If BarnHub can't open its data store, a full-screen warning now replaces the app. Before, tapping Retry on iPhone or iPad could dismiss the warning and let you enter records that would be lost (#166).
+- Reminders and notifications are no longer updated while an import, restore or Delete All Data is still running, and Delete All Data can't be left with old notification history (#169).
+- Restoring a backup no longer mistakes different photos or scans saved on the same day, or an invoice generated again, for one you already have, which could leave one out and copy another (#174).
+- Tests: `scripts/test.sh` UI runs now include the Delete All Data and amount entry regression tests, which run on sample data and no longer touch the simulator's saved data (#182).
 - Clients: the search bar no longer appears on the free upgrade screen, search matches phone numbers, and empty results and all-inactive lists say so. Show Inactive appears only when there are inactive clients. Manage Horses explains an empty list, hides inactive horses unless already assigned, and labels them (#198).
 - Adding a feed item for a horse that was deleted meanwhile, such as on another device, no longer saves a hidden orphaned entry, and a deleted feed product can no longer be saved to a feed plan. Edit forms now also notice a record deleted elsewhere after they had already loaded it (#157).
 - Deleting a client or horse on one device no longer deletes transactions or lessons that another device added to it before syncing; they are kept without the client or horse (#172).

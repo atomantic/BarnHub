@@ -657,6 +657,160 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before, "undo also removes rows saved by earlier files")
     }
 
+    // MARK: Same-day documents and invoices (#174)
+
+    /// A horse and a client, so photos and invoices have owners.
+    private func seedOwners() throws -> (Horse, Client) {
+        let horse = Horse(name: "Juniper")
+        let client = Client(firstName: "Test", lastName: "Rider")
+        context.insert(horse)
+        context.insert(client)
+        try context.save()
+        return (horse, client)
+    }
+
+    @discardableResult
+    private func addPhoto(_ bytes: UInt8, to horse: Horse, hour: Int) throws -> HorseDocument {
+        let doc = HorseDocument(title: "Photo", documentType: .photo, fileData: Data([bytes]))
+        doc.createdAt = date(2026, 2, 1, hour: hour)
+        context.insert(doc)
+        doc.horse = horse
+        try context.save()
+        return doc
+    }
+
+    @discardableResult
+    private func addPhoto(_ bytes: UInt8, to client: Client, hour: Int) throws -> ClientDocument {
+        let doc = ClientDocument(title: "Photo", documentType: .photo, fileData: Data([bytes]))
+        doc.createdAt = date(2026, 2, 1, hour: hour)
+        context.insert(doc)
+        doc.client = client
+        try context.save()
+        return doc
+    }
+
+    @discardableResult
+    private func addInvoice(total: Double, pdf: String, to client: Client, hour: Int) throws -> Invoice {
+        let invoice = Invoice(startDate: date(2026, 4, 1), endDate: date(2026, 4, 30), totalAmount: total,
+                              createdAt: date(2026, 5, 1, hour: hour), pdfData: Data(pdf.utf8))
+        context.insert(invoice)
+        invoice.client = client
+        try context.save()
+        return invoice
+    }
+
+    private func documentBytes<T: PersistentModel>(_: T.Type, _ data: (T) -> Data?) throws -> [[UInt8]] {
+        try ModelContext(container).fetch(FetchDescriptor<T>()).map { [UInt8](data($0) ?? Data()) }
+            .sorted { $0.lexicographicallyPrecedes($1) }
+    }
+
+    /// Exports list the newest first, so the deleted photo's row used to claim
+    /// the surviving one, which was then restored a second time.
+    func test_restore_recoversTheDeletedSameDayHorsePhoto_withoutDuplicatingTheOther() async throws {
+        let (horse, _) = try seedOwners()
+        try addPhoto(1, to: horse, hour: 9)
+        let second = try addPhoto(2, to: horse, hour: 10)
+        let folder = try await exportAllData()
+        context.delete(second)
+        try context.save()
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(try documentBytes(HorseDocument.self) { $0.fileData }, [[1], [2]])
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(result.filesRestored, 1)
+        let again = try await restore(folder)
+        XCTAssertEqual(again.imported, 0)
+        XCTAssertEqual(again.duplicates, result.imported + result.duplicates)
+    }
+
+    func test_restore_recoversTheDeletedSameDayClientPhoto_withoutDuplicatingTheOther() async throws {
+        let (_, client) = try seedOwners()
+        try addPhoto(1, to: client, hour: 9)
+        let second = try addPhoto(2, to: client, hour: 10)
+        let folder = try await exportAllData()
+        context.delete(second)
+        try context.save()
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(try documentBytes(ClientDocument.self) { $0.fileData }, [[1], [2]])
+        XCTAssertEqual(result.imported, 1)
+        let again = try await restore(folder)
+        XCTAssertEqual(again.imported, 0)
+        XCTAssertEqual(again.duplicates, result.imported + result.duplicates)
+    }
+
+    func test_keepDocumentsThenRestore_keepsBothTheExportedAndTheLaterSameDayPhoto() async throws {
+        let (horse, client) = try seedOwners()
+        let horsePhoto = try addPhoto(1, to: horse, hour: 9)
+        let clientPhoto = try addPhoto(3, to: client, hour: 9)
+        let folder = try await exportAllData()
+        context.delete(horsePhoto)
+        context.delete(clientPhoto)
+        try addPhoto(2, to: horse, hour: 10)
+        try addPhoto(4, to: client, hour: 10)
+
+        try RecordRemoval.deleteAllData(in: container, keepDocuments: true)
+        _ = try await restore(folder)
+
+        XCTAssertEqual(try documentBytes(HorseDocument.self) { $0.fileData }, [[1], [2]])
+        XCTAssertEqual(try documentBytes(ClientDocument.self) { $0.fileData }, [[3], [4]])
+    }
+
+    func test_restore_recoversARegeneratedSameDayInvoice_byTotalOrPDF() async throws {
+        // A different total, and the same total with a different PDF.
+        for (total, pdf) in [(650.0, "B"), (700.0, "B")] {
+            try RecordRemoval.deleteAllData(in: container, keepDocuments: false)
+            let (_, client) = try seedOwners()
+            try addInvoice(total: 700, pdf: "A", to: client, hour: 9)
+            let regenerated = try addInvoice(total: total, pdf: pdf, to: client, hour: 10)
+            let folder = try await exportAllData()
+            context.delete(regenerated)
+            try context.save()
+
+            let result = try await restore(folder)
+
+            XCTAssertEqual(try documentBytes(Invoice.self) { $0.pdfData }, [Array("A".utf8), Array("B".utf8)], "total=\(total)")
+            XCTAssertEqual(result.imported, 1)
+            let again = try await restore(folder)
+            XCTAssertEqual(again.imported, 0)
+            XCTAssertEqual(again.duplicates, result.imported + result.duplicates)
+        }
+    }
+
+    /// A listed file that's gone can't prove the row is the stored document.
+    func test_restore_missingFile_doesNotMatchADocumentWithContent() async throws {
+        let (horse, _) = try seedOwners()
+        try addPhoto(1, to: horse, hour: 9)
+        let folder = try await exportAllData()
+        try makeLegacy(folder)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("Documents"))
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(result.filesMissing, 1)
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(try documentBytes(HorseDocument.self) { $0.fileData }, [[], [1]])
+    }
+
+    /// Documents without a file still match each other, once each.
+    func test_restore_documentsWithoutFiles_matchOnMetadata() async throws {
+        let (horse, _) = try seedOwners()
+        for _ in 0..<2 {
+            let doc = HorseDocument(title: "Empty", documentType: .pdf, fileData: nil)
+            context.insert(doc)
+            doc.horse = horse
+        }
+        try context.save()
+        let folder = try await exportAllData()
+
+        let result = try await restore(folder)
+
+        XCTAssertEqual(result.imported, 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<HorseDocument>()), 2)
+    }
+
     func test_missingFile_isCountedAndTheRecordStillRestores() async throws {
         try seed()
         let folder = try await exportAllData()

@@ -26,16 +26,22 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
     private(set) var removeCount = 0
     var didAdd: ((UNNotificationRequest) -> Void)?
     var didRemove: (() -> Void)?
+    /// Awaited inside `add`, to hold a sync pass there.
+    var beforeAdd: (() async -> Void)?
 
     func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool { status == .authorized }
     func currentAuthorizationStatus() async -> UNAuthorizationStatus { status }
     func pendingNotificationRequests() async -> [UNNotificationRequest] { Array(requests.values) }
 
     func add(_ request: UNNotificationRequest) async throws {
+        await beforeAdd?()
         requests[request.identifier] = request
         addCount += 1
         didAdd?(request)
     }
+
+    func removeAllPendingNotificationRequests() { requests = [:] }
+    func removeAllDeliveredNotifications() {}
 
     func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
         for identifier in identifiers where requests.removeValue(forKey: identifier) != nil {
@@ -737,6 +743,95 @@ final class NotificationServiceTests: XCTestCase {
             XCTAssertEqual(center.addCount, 0)
             XCTAssertEqual(center.removeCount, 0)
         }
+    }
+
+    // MARK: - Bulk store operations
+
+    func test_bulkOperation_ignoresTriggersUntilTheLastEndThenSyncsOnce() async throws {
+        let context = try makeContext()
+        context.insert(Reminder(title: "Clip", dueDate: day(2)))
+        try context.save()
+        let center = FakeNotificationCenter()
+        let fixedNow = now
+        var scans = 0
+        let service = NotificationService(center: center, defaults: defaults, calendar: calendar, now: { fixedNow }) {
+            scans += 1
+            return try await NotificationCandidates.scan(in: $0)
+        }
+        service.attach(to: context)
+        service.beginBulkStoreOperation()
+        service.beginBulkStoreOperation()
+
+        NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: context)
+        NotificationCenter.default.post(name: .NSPersistentStoreRemoteChange, object: nil)
+        service.requestSync(delay: .zero)
+        await service.sync()
+        service.endBulkStoreOperation()
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(scans, 0)
+        XCTAssertEqual(center.addCount, 0)
+
+        let scheduled = expectation(description: "Synced after the last bulk operation ended")
+        center.didAdd = { if $0.identifier != NotificationPlanner.summaryIdentifier { scheduled.fulfill() } }
+        service.endBulkStoreOperation()
+        await fulfillment(of: [scheduled], timeout: 5)
+        XCTAssertFalse(service.isSuspended)
+        XCTAssertEqual(scans, 1)
+        XCTAssertEqual(itemRequests(center).count, 1)
+
+        service.endBulkStoreOperation()
+        service.beginBulkStoreOperation()
+        XCTAssertTrue(service.isSuspended, "An extra end must not be owed by the next begin")
+    }
+
+    func test_beginBulkOperationAndCancelAll_abortASyncSuspendedInAdd() async throws {
+        let previousMode = StorageMode.current
+        StorageMode.current = .cloudKit
+        defer { StorageMode.current = previousMode }
+        let context = try makeContext()
+        context.insert(Reminder(title: "Feed", dueDate: day(0)))
+        context.insert(Reminder(title: "Clip", dueDate: day(2)))
+        try context.save()
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        let adding = expectation(description: "Suspended in the first add")
+        var release: CheckedContinuation<Void, Never>?
+        center.beforeAdd = {
+            guard release == nil else { return }
+            await withCheckedContinuation { continuation in
+                release = continuation
+                adding.fulfill()
+            }
+        }
+
+        let pass = Task { await service.sync(context: context) }
+        await fulfillment(of: [adding], timeout: 5)
+        service.beginBulkStoreOperation()
+        service.cancelAllNotifications()
+        release?.resume()
+        await pass.value
+
+        XCTAssertEqual(center.addCount, 1, "No further adds after the bulk operation began")
+        XCTAssertNil(defaults.object(forKey: "net.shadowpuppet.BarnBook.notifications.lateIdentifiers"))
+    }
+
+    func test_replacementRestore_resumesNotificationsAfterAFailureWithNothingPending() async throws {
+        let container = try makeOnDiskContainer()
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let service = makeService(FakeNotificationCenter())
+        let replacement = ReplacementRestoreJob(recovery: ReplacementRestore(directory: directory.appending(path: "recovery")))
+
+        replacement.start(from: directory.appending(path: "missing"), context: ModelContext(container),
+                          notifications: service)
+        XCTAssertTrue(service.isSuspended)
+
+        for _ in 0..<500 where service.isSuspended {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotNil(replacement.failure)
+        XCTAssertFalse(replacement.pending)
+        XCTAssertFalse(service.isSuspended)
     }
 
     // MARK: - Delegate

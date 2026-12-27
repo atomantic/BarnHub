@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct DataManagementView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(ReplacementRestoreJob.self) private var replacement
+    @Environment(NotificationService.self) private var notificationService
     @State private var toast = ToastState()
     @State private var showExportSheet = false
     @State private var showImportPicker = false
@@ -241,7 +242,8 @@ struct DataManagementView: View {
             deleteAllData(keepDocuments: keepDocuments)
         case .deleteThenRestore(let url, let keepDocuments):
             resetStep = nil
-            replacement.start(from: url, keepDocuments: keepDocuments, context: modelContext)
+            replacement.start(from: url, keepDocuments: keepDocuments, context: modelContext,
+                              notifications: notificationService)
         }
     }
 
@@ -361,7 +363,8 @@ struct DataManagementView: View {
 
         let container = modelContext.container
         let options = CSVOptions()
-        csvJob.run(title: appLocalized("Importing…", comment: "CSV import progress title")) { progress, _ in
+        csvJob.run(title: appLocalized("Importing…", comment: "CSV import progress title"),
+                   suspending: notificationService) { progress, _ in
             defer { url.stopAccessingSecurityScopedResource() }
             let actor = CSVDataActor(modelContainer: container)
             return try await actor.importCSV(type, from: url, options: options, progress: progress)
@@ -420,7 +423,8 @@ struct DataManagementView: View {
         guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         let container = modelContext.container
         let options = CSVOptions()
-        csvJob.run(title: appLocalized("Restoring…", comment: "Restore All Data progress title")) { progress, step in
+        csvJob.run(title: appLocalized("Restoring…", comment: "Restore All Data progress title"),
+                   suspending: notificationService) { progress, step in
             // A picked folder is security scoped on iOS and in the Mac sandbox;
             // otherwise reading still works or reports a real error.
             let scoped = url.startAccessingSecurityScopedResource()
@@ -467,11 +471,12 @@ struct DataManagementView: View {
         // Pending edits are saved first so they're deleted too, not saved again afterwards.
         guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         let container = modelContext.container
-        csvJob.run(title: appLocalized("Deleting…", comment: "Delete All Data progress title"), isCancellable: false) { progress, _ in
+        csvJob.run(title: appLocalized("Deleting…", comment: "Delete All Data progress title"), isCancellable: false,
+                   suspending: notificationService) { progress, _ in
             let actor = CSVDataActor(modelContainer: container)
             try await actor.deleteAllData(keepDocuments: keepDocuments, progress: progress)
         } onSuccess: {
-            NotificationService.cancelAllNotifications()
+            notificationService.cancelAllNotifications()
             // Same hook as a save on the main context, so derived state re-syncs.
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)
             toast.show(appLocalized("All data deleted"))
@@ -561,9 +566,12 @@ private final class CSVJob {
     private(set) var isCancellable = true
     private var task: Task<Void, Never>?
 
+    /// `suspending` is paused for as long as the job runs, until after its
+    /// callback. A refused start never pauses it.
     func run<T: Sendable>(
         title: String,
         isCancellable: Bool = true,
+        suspending notifications: NotificationService? = nil,
         work: @escaping @Sendable (@escaping CSVProgressHandler, @escaping CSVStepHandler) async throws -> T,
         onSuccess: @escaping (T) -> Void,
         onFailure: @escaping (Error) -> Void
@@ -574,6 +582,7 @@ private final class CSVJob {
         progress = 0
         isCancelling = false
         self.isCancellable = isCancellable
+        notifications?.beginBulkStoreOperation()
         let report: CSVProgressHandler = { [weak self] value in
             Task { @MainActor in self?.progress = value }
         }
@@ -606,6 +615,7 @@ private final class CSVJob {
             case .success(let value): onSuccess(value)
             case .failure(let error): onFailure(error)
             }
+            notifications?.endBulkStoreOperation()
         }
     }
 
@@ -733,6 +743,9 @@ final class ReplacementRestoreJob {
     private(set) var pending: Bool
     private(set) var failure: String?
     private(set) var result: DataRestoreService.Result?
+    /// The service paused for this replacement. It stays paused while the
+    /// journal is pending, since the store may be only partly replaced.
+    private var suspended: NotificationService?
 
     init(recovery: ReplacementRestore) {
         self.recovery = recovery
@@ -741,7 +754,8 @@ final class ReplacementRestoreJob {
 
     var isVisible: Bool { pending || job.title != nil || failure != nil || result != nil }
 
-    func start(from folder: URL? = nil, keepDocuments: Bool = false, context: ModelContext) {
+    func start(from folder: URL? = nil, keepDocuments: Bool = false, context: ModelContext,
+               notifications: NotificationService) {
         guard job.title == nil else { return }
         failure = nil
         let container = context.container
@@ -756,6 +770,11 @@ final class ReplacementRestoreJob {
         }
 
         let recovery = self.recovery
+        // A resume after a failure is still paused from the first attempt.
+        if suspended == nil {
+            notifications.beginBulkStoreOperation()
+            suspended = notifications
+        }
         job.run(title: appLocalized("Restoring…", comment: "Restore All Data progress title"), isCancellable: false) { progress, step in
             let actor = CSVDataActor(modelContainer: container)
             return try await actor.replaceAllData(from: folder, recovery: recovery, keepDocuments: keepDocuments,
@@ -763,8 +782,9 @@ final class ReplacementRestoreJob {
         } onSuccess: { result in
             self.pending = false
             self.result = result
-            NotificationService.cancelAllNotifications()
+            notifications.cancelAllNotifications()
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: context)
+            self.resumeNotifications()
         } onFailure: { error in
             self.pending = recovery.hasPending
             let details = error as NSError
@@ -774,7 +794,13 @@ final class ReplacementRestoreJob {
             } else {
                 self.failure = error.localizedDescription
             }
+            if !self.pending { self.resumeNotifications() }
         }
+    }
+
+    private func resumeNotifications() {
+        suspended?.endBulkStoreOperation()
+        suspended = nil
     }
 
     func dismiss() {
@@ -786,6 +812,7 @@ final class ReplacementRestoreJob {
 struct ReplacementRecoveryView: View {
     @Environment(\.modelContext) private var context
     @Environment(ReplacementRestoreJob.self) private var replacement
+    @Environment(NotificationService.self) private var notificationService
 
     var body: some View {
         VStack(spacing: 16) {
@@ -801,7 +828,9 @@ struct ReplacementRecoveryView: View {
                 Text("Replacement Interrupted").font(.headline)
                 Text("Resume the replacement using the backup saved on this device.")
                 if let failure = replacement.failure { Text(failure).foregroundStyle(.secondary) }
-                Button("Resume Replacement") { replacement.start(context: context) }
+                Button("Resume Replacement") {
+                    replacement.start(context: context, notifications: notificationService)
+                }
                     .buttonStyle(.borderedProminent)
             } else {
                 if let result = replacement.result {

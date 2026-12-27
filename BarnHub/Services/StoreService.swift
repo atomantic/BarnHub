@@ -62,7 +62,12 @@ final class StoreService {
         || UserDefaults.standard.bool(forKey: "ForceProMode")
     #endif
 
-    init(syncStore: @escaping @MainActor () async throws -> Void = { try await AppStore.sync() }) {
+    /// `autoStart: false` skips the initial load and entitlement check, so tests
+    /// can set up StoreKit first. Transaction updates are always observed.
+    init(
+        autoStart: Bool = true,
+        syncStore: @escaping @MainActor () async throws -> Void = { try await AppStore.sync() }
+    ) {
         self.syncStore = syncStore
         #if DEBUG
         if forceProMode {
@@ -78,6 +83,7 @@ final class StoreService {
                 await self.handleUpdate(result)
             }
         }
+        guard autoStart else { return }
         setupTask = Task { [weak self] in
             await self?.loadProducts()
             await self?.refreshEntitlements()

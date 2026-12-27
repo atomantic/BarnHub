@@ -22,7 +22,8 @@ import SwiftData
 /// When several existing owners share a key, rows that match one in every
 /// field get it first; the other rows take what's left. Horses and feed
 /// products that also match each other in every field are told apart by their
-/// photos (#85).
+/// photos (#85). Documents and invoices must also hold the same file, since
+/// several can be made with the same fields on one day (#174).
 ///
 /// **Cancel and errors.** Rows are saved in batches (500 rows, or about 32 MB
 /// of files) through a fresh `ModelContext` per batch, so photos and PDFs
@@ -480,6 +481,8 @@ enum DataRestoreService {
             /// Duplicate key plus signature shared by two or more records,
             /// whose signatures then also carry their photo's fingerprint.
             var twins: Set<String> = []
+            /// Fingerprints of existing records' files, filled in as compared.
+            var files: [PersistentIdentifier: String] = [:]
         }
 
         /// Existing records of `T` grouped by duplicate key, read through a
@@ -555,6 +558,42 @@ enum DataRestoreService {
             let id = candidates.removeFirst().id
             map.byKey[key] = candidates
             return id
+        }
+
+        /// Takes an unclaimed existing record with `key` whose `data` is the
+        /// row's `File`. Photos and scans taken on one day, or an invoice
+        /// generated again, differ only in their file (#174). Files are read
+        /// only when `key` matches, each existing one once. A listed file that
+        /// can't be found matches nothing, so it's still reported missing.
+        private func claimFile<T: PersistentModel>(_ key: String, row: DataImportService.Row,
+                                                   _ data: KeyPath<T, Data?>, in map: inout Candidates) throws -> Bool {
+            guard let candidates = map.byKey[key], !candidates.isEmpty else { return false }
+            // The export writes no file for an empty blob, so it counts as none.
+            func fileFingerprint(_ data: Data?) -> String { fingerprint(data?.isEmpty == true ? nil : data) }
+            var wanted = ""
+            if row.text("file") != nil {
+                guard let incoming = try attachment(row, "file") else { return false }
+                wanted = fileFingerprint(incoming)
+            }
+            for (index, candidate) in candidates.enumerated() {
+                let stored: String
+                if let known = map.files[candidate.id] {
+                    stored = known
+                } else {
+                    // A context per record, so compared blobs don't pile up.
+                    guard let hashed: String = autoreleasepool(invoking: {
+                        let model: T? = ModelContext(container).existingModel(for: candidate.id)
+                        return model.map { fileFingerprint($0[keyPath: data]) }
+                    }) else { continue }
+                    stored = hashed
+                    map.files[candidate.id] = hashed
+                }
+                if stored == wanted {
+                    map.byKey[key]?.remove(at: index)
+                    return true
+                }
+            }
+            return false
         }
 
         // MARK: Values
@@ -1016,8 +1055,11 @@ enum DataRestoreService {
         }
 
         private func restoreInvoices(_ progress: (Double) -> Void) throws {
+            func invoiceKey(client: String, start: Date, end: Date, created: Date, total: Double) -> String {
+                key(client, day(start), day(end), day(created), DataImportService.centsKey(total))
+            }
             var existing = try existingRecords(Invoice.self) {
-                key(clientKey($0.client), day($0.startDate), day($0.endDate), day($0.createdAt))
+                invoiceKey(client: clientKey($0.client), start: $0.startDate, end: $0.endDate, created: $0.createdAt, total: $0.totalAmount)
             }
             try each(.invoices, progress: progress) { row in
                 try parsing {
@@ -1025,9 +1067,11 @@ enum DataRestoreService {
                     let start = try parseDate(row, "start date") ?? created
                     let end = try parseDate(row, "end date") ?? created
                     let clientID = row.text("client id")
-                    if claim(key(ownerKey(clientID), day(start), day(end), day(created)), in: &existing) != nil { return .duplicate }
+                    let total = try double(row, "total") ?? 0
+                    let match = invoiceKey(client: ownerKey(clientID), start: start, end: end, created: created, total: total)
+                    if try claimFile(match, row: row, \Invoice.pdfData, in: &existing) { return .duplicate }
                     let pdf = try file(row, "file")
-                    let invoice = Invoice(startDate: start, endDate: end, totalAmount: try double(row, "total") ?? 0,
+                    let invoice = Invoice(startDate: start, endDate: end, totalAmount: total,
                                           createdAt: created, pdfData: pdf)
                     insert(invoice, bytes: pdf?.count ?? 0)
                     link(invoice, to: owner(clientID, as: Client.self), \.invoices)
@@ -1044,7 +1088,8 @@ enum DataRestoreService {
                     let horseID = row.text("horse id")
                     let title = row.text("title") ?? ""
                     let type = row.text("type") ?? DocumentType.pdf.rawValue
-                    if claim(key(ownerKey(horseID), title, type, day(created)), in: &existing) != nil { return .duplicate }
+                    if try claimFile(key(ownerKey(horseID), title, type, day(created)), row: row,
+                                     \HorseDocument.fileData, in: &existing) { return .duplicate }
                     let data = try file(row, "file")
                     let document = HorseDocument(title: title, fileData: data)
                     document.typeRaw = type
@@ -1064,7 +1109,8 @@ enum DataRestoreService {
                     let clientID = row.text("client id")
                     let title = row.text("title") ?? ""
                     let type = row.text("type") ?? DocumentType.pdf.rawValue
-                    if claim(key(ownerKey(clientID), title, type, day(created)), in: &existing) != nil { return .duplicate }
+                    if try claimFile(key(ownerKey(clientID), title, type, day(created)), row: row,
+                                     \ClientDocument.fileData, in: &existing) { return .duplicate }
                     let data = try file(row, "file")
                     let document = ClientDocument(title: title, fileData: data)
                     document.typeRaw = type

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 
 // Fetch descriptors and the derived values built from them for Home, Schedule
@@ -104,17 +105,89 @@ struct TransactionTotals: Equatable {
     }
 }
 
-/// The all-time balance, recomputed only when the data has changed since the
-/// last read (`version` is bumped on every save and CloudKit import). A class so
-/// a view's body can fill it on demand without invalidating its own state.
-final class AllTimeBalanceCache {
-    private var cached: (version: Int, balance: Double)?
+// MARK: - Cache invalidation
 
-    func balance(version: Int, context: ModelContext) -> Double {
-        if let cached, cached.version == version { return cached.balance }
-        let balance = TransactionTotals.allTime(in: context).balance
-        cached = (version, balance)
-        return balance
+/// Counters that tell Home which of its cached values are stale.
+struct DataRevisions: Equatable {
+    private(set) var horses = 0
+    private(set) var clients = 0
+    private(set) var transactions = 0
+
+    /// Anything may have changed, e.g. after a CloudKit import.
+    mutating func invalidateAll() {
+        horses &+= 1
+        clients &+= 1
+        transactions &+= 1
+    }
+
+    /// Records a `ModelContext.didSave` from any context. A notification that
+    /// doesn't say what changed invalidates everything.
+    mutating func recordSave(_ userInfo: [AnyHashable: Any]?) {
+        typealias Key = ModelContext.NotificationKey
+        var changed: Set<String> = []
+        var understood = false
+        for key in [Key.insertedIdentifiers, .updatedIdentifiers, .deletedIdentifiers] {
+            guard let value = userInfo?[key.rawValue] else { continue }
+            guard let ids = value as? [PersistentIdentifier] else { return invalidateAll() }
+            understood = true
+            changed.formUnion(ids.map(\.entityName))
+        }
+        guard understood, userInfo?[Key.invalidatedAllIdentifiers.rawValue] == nil else { return invalidateAll() }
+        if changed.contains(String(describing: Horse.self)) { horses &+= 1 }
+        if changed.contains(String(describing: Client.self)) { clients &+= 1 }
+        if changed.contains(String(describing: Transaction.self)) { transactions &+= 1 }
+    }
+}
+
+/// A value rebuilt only when `version` differs from the last read. A class so
+/// a view's body can fill it on demand without invalidating its own state.
+final class VersionedCache<Value> {
+    private var cached: (version: Int, value: Value)?
+
+    func value(version: Int, make: () -> Value) -> Value {
+        if let cached, cached.version == version { return cached.value }
+        let value = make()
+        cached = (version, value)
+        return value
+    }
+}
+
+/// The all-time balance. It reads every transaction, so it is computed off the
+/// main actor, and a burst of saves (a CSV import or a restore) is coalesced.
+@MainActor
+@Observable
+final class AllTimeBalanceCache {
+    /// Nil until the first scan finishes; the previous value while a newer one is computed.
+    private(set) var balance: Double?
+    @ObservationIgnored private var loadedRevision: Int?
+    @ObservationIgnored private var hasScanned = false
+    @ObservationIgnored private let debounce: Duration
+    @ObservationIgnored private let scan: @Sendable (ModelContainer) -> Double
+
+    init(
+        debounce: Duration = .milliseconds(500),
+        scan: @escaping @Sendable (ModelContainer) -> Double = { TransactionTotals.allTime(in: ModelContext($0)).balance }
+    ) {
+        self.debounce = debounce
+        self.scan = scan
+    }
+
+    /// Brings `balance` up to `revision`. Cancel the task running this when a
+    /// newer revision arrives (as `.task(id:)` does): that restarts the wait,
+    /// and drops the result of a scan already under way.
+    func refresh(revision: Int, container: ModelContainer) async {
+        guard revision != loadedRevision else { return }
+        // Only the first scan starts at once.
+        if hasScanned {
+            try? await Task.sleep(for: debounce)
+        }
+        guard !Task.isCancelled else { return }
+        hasScanned = true
+        let scan = scan
+        let result = await Task.detached(priority: .userInitiated) { scan(container) }.value
+        guard !Task.isCancelled else { return }
+        balance = result
+        loadedRevision = revision
     }
 }
 
@@ -468,9 +541,9 @@ enum DashboardQueries {
 /// Everything Home shows that is derived from records, computed once per render
 /// from the bounded fetches Home runs (see `HomeSummary.Window`).
 struct HomeSummary {
-    /// The fetch bounds as of `anchor`. Home rebuilds its queries when it appears,
-    /// returns to the foreground or the date changes; the exact "now" cut-offs
-    /// are applied when the summary is computed, so a later render stays correct.
+    /// The fetch bounds as of `anchor`. Home rebuilds its queries when the date
+    /// changes; the exact "now" cut-offs are applied when the summary is computed,
+    /// so a later render stays correct.
     struct Window: Equatable {
         let anchor: Date
         let today: Date
