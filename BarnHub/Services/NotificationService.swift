@@ -102,6 +102,7 @@ enum NotificationPlanner {
             (
                 reminder-series-[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}--?[0-9]+
                 | (?:reminder|vet|farrier|dentist)-[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}
+                | lesson-[a-f0-9]{64}
             )-[0-9]{8}(?:-late)?
             /#
         return delivered.filter { identifier in

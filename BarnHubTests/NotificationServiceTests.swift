@@ -47,7 +47,7 @@ final class FakeNotificationCenter: NotificationCenterScheduling {
     }
 
     func removeAllPendingNotificationRequests() { requests = [:] }
-    func removeAllDeliveredNotifications() {}
+    func removeAllDeliveredNotifications() { deliveredIdentifiers = [] }
 
     func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
         for identifier in identifiers where requests.removeValue(forKey: identifier) != nil {
@@ -389,25 +389,53 @@ final class NotificationServiceTests: XCTestCase {
 
     func test_staleDeliveredIdentifiers_recognizesItemKeysAndPreservesRemindersDuringPartialScan() {
         let uuid = UUID().uuidString
+        let digest = String(repeating: "a", count: 64)
         let reminder = "reminder-\(uuid)-20260310"
         let occurrence = "reminder-series-\(uuid)-12-20260310-late"
         let vet = "vet-\(uuid)-20260310"
         let farrier = "farrier-\(uuid)-20260310-late"
         let dentist = "dentist-\(uuid)-20260310"
+        let lesson = "lesson-\(digest)-20260310"
         let summary = NotificationPlanner.summaryIdentifier
-        let delivered = [reminder, occurrence, vet, farrier, dentist, summary,
+        let delivered = [reminder, occurrence, vet, farrier, dentist, lesson, summary,
                          "other-\(uuid)-20260310", "vet-\(uuid)-2026031",
-                         "vet-\(String(repeating: "-", count: 36))-20260310"]
+                         "vet-\(String(repeating: "-", count: 36))-20260310",
+                         "lesson-deadbeef-20260310"]
 
         XCTAssertEqual(NotificationPlanner.staleDeliveredIdentifiers(
-            delivered: delivered, activeKeys: ["reminder-series-\(uuid)-12", "vet-\(uuid)"], includeReminders: true
+            delivered: delivered, activeKeys: ["reminder-series-\(uuid)-12", "vet-\(uuid)", "lesson-\(digest)"], includeReminders: true
         ), [reminder, farrier, dentist])
         XCTAssertEqual(NotificationPlanner.staleDeliveredIdentifiers(
             delivered: delivered, activeKeys: [], includeReminders: false
-        ), [vet, farrier, dentist])
+        ), [vet, farrier, dentist, lesson])
         XCTAssertEqual(NotificationPlanner.staleDeliveredIdentifiers(
             delivered: delivered, activeKeys: [], includeReminders: true
-        ), [reminder, occurrence, vet, farrier, dentist, summary])
+        ), [reminder, occurrence, vet, farrier, dentist, lesson, summary])
+    }
+
+    func test_deletedLesson_removesDeliveredAlertWhileKeepingActiveLessonAlert() async throws {
+        let context = try makeContext()
+        let activeHorse = addHorse("Active", to: context)
+        let deleted = Lesson(date: day(0, hour: 14))
+        let active = Lesson(date: day(0, hour: 16))
+        active.horse = activeHorse
+        context.insert(deleted)
+        context.insert(active)
+        try context.save()
+
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+        let requests = itemRequests(center)
+        XCTAssertEqual(requests.count, 2)
+        let kept = try XCTUnwrap(requests.first { $0.content.body.contains("Active") })
+        for request in requests { center.deliver(request.identifier) }
+
+        context.delete(deleted)
+        try context.save()
+        await service.sync(context: context)
+
+        XCTAssertEqual(center.deliveredIdentifiers, [kept.identifier])
     }
 
     func test_deletedHorseAndCareRecord_removeDeliveredAlertsWhileKeepingActiveCareAlert() async throws {
