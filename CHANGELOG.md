@@ -4,6 +4,7 @@
 
 ### Bug Fixes
 
+- Accounting and Reports totals have higher contrast, read as one item per card in VoiceOver, and stack at accessibility text sizes (#128).
 - Camera capture is offered only when available, and the app now declares its camera use for document, horse record, and feed product photos (#123).
 - Delete All Data and replacement restores clear temporary exports, cached photos, and recent in-memory diagnostics. On Mac, closing a preview or share sheet removes its temporary files unless you revealed them in Finder (#119).
 

@@ -3,6 +3,13 @@ import SwiftUI
 extension Color {
     static let barnGreen = Color(light: Color(red: 74/255, green: 124/255, blue: 63/255),
                                   dark: Color(red: 100/255, green: 164/255, blue: 84/255))
+    // Financial amounts need contrast on both the solid card and its 10% tinted variant.
+    static let barnIncomeGreen = Color(light: Color(red: 48/255, green: 102/255, blue: 43/255),
+                                       dark: Color(red: 158/255, green: 222/255, blue: 144/255))
+    static let barnExpenseRed = Color(light: Color(red: 185/255, green: 28/255, blue: 28/255),
+                                      dark: Color(red: 255/255, green: 168/255, blue: 168/255))
+    static let barnWarningAmber = Color(light: Color(red: 154/255, green: 77/255, blue: 0),
+                                        dark: Color(red: 255/255, green: 188/255, blue: 113/255))
     static let barnBrown = Color(light: Color(red: 92/255, green: 61/255, blue: 30/255),
                                   dark: Color(red: 210/255, green: 180/255, blue: 140/255))
     static let barnTan = Color(light: Color(red: 196/255, green: 162/255, blue: 101/255),
