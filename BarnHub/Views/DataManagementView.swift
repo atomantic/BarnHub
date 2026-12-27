@@ -155,9 +155,7 @@ struct DataManagementView: View {
         #endif
         .inlineNavTitle()
         .toast(toast)
-        .sheet(item: Binding(get: { jobs.exportFile }, set: { if $0 == nil { jobs.dismissExport() } })) { file in
-            ShareSheet(items: [file.url])
-        }
+        .shareSheet(Binding(get: { jobs.exportFile }, set: { if $0 == nil { jobs.dismissExport() } }))
         .fileImporter(
             isPresented: $showImportPicker,
             allowedContentTypes: pickingFolder ? [.folder] : [.commaSeparatedText, .plainText],

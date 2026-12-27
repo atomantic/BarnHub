@@ -16,7 +16,7 @@ struct DashboardWidget<Content: View>: View {
     let title: LocalizedStringKey
     let icon: String
     let accent: Color
-    var seeAll: (() -> Void)? = nil
+    var seeAll: (label: LocalizedStringKey, action: () -> Void)? = nil
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -25,21 +25,25 @@ struct DashboardWidget<Content: View>: View {
                 Image(systemName: icon)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(accent)
+                    .accessibilityHidden(true)
                 Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.barnBrown)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let seeAll {
-                    Button(action: seeAll) {
+                    Button(action: seeAll.action) {
                         HStack(spacing: 2) {
                             Text("See all")
                             Image(systemName: "chevron.right")
                                 .font(.caption2)
+                                .accessibilityHidden(true)
                         }
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.barnGreen)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(Text(seeAll.label))
                 }
             }
             content
@@ -72,6 +76,7 @@ struct DashboardStatCard: View {
                     Image(systemName: icon)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(accent)
+                        .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
@@ -99,6 +104,8 @@ struct DashboardStatCard: View {
 }
 
 struct DashboardEventRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let event: DashboardEvent
 
     var body: some View {
@@ -108,18 +115,20 @@ struct DashboardEventRow: View {
                     .font(.caption)
                     .foregroundStyle(event.iconColor)
                     .frame(width: 18)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(event.title)
                         .font(.subheadline)
                         .foregroundStyle(.primary)
-                        .lineLimit(2)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     if let subtitle = event.subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     }
                 }
+                .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
                 Spacer(minLength: 6)
                 Text(event.date, format: .dateTime.weekday(.abbreviated).hour().minute())
                     .font(.caption2)
@@ -134,6 +143,8 @@ struct DashboardEventRow: View {
 }
 
 struct DashboardActionRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let icon: String
     let iconColor: Color
     let title: String
@@ -147,20 +158,23 @@ struct DashboardActionRow: View {
                     .font(.caption)
                     .foregroundStyle(iconColor)
                     .frame(width: 18)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(.subheadline)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     Text(subtitle)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 }
+                .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
                 Spacer(minLength: 6)
                 Image(systemName: "chevron.right")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 6)
@@ -179,6 +193,7 @@ struct DashboardEmptyRow: View {
             Image(systemName: icon)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -206,6 +221,7 @@ struct FinanceMetric: View {
                 .minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -228,5 +244,6 @@ struct IncomeExpenseBar: View {
         }
         .frame(height: 6)
         .opacity(income + expenses > 0 ? 1 : 0.15)
+        .accessibilityHidden(true)
     }
 }

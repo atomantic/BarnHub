@@ -14,7 +14,7 @@ struct HomeTodayWidget: View {
             title: "Today & Tomorrow",
             icon: "calendar",
             accent: .blue,
-            seeAll: { router.switchTab(.schedule) }
+            seeAll: (label: "See all scheduled events", action: { router.switchTab(.schedule) })
         ) {
             if events.isEmpty {
                 DashboardEmptyRow(
@@ -203,7 +203,7 @@ struct HomeFinanceWidget: View {
             title: "Finance · This Month",
             icon: "chart.line.uptrend.xyaxis",
             accent: .barnGreen,
-            seeAll: { router.switchTab(.accounting) }
+            seeAll: (label: "See all accounting activity", action: { router.switchTab(.accounting) })
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {

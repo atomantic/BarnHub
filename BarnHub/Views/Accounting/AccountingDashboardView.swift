@@ -27,10 +27,10 @@ struct AccountingDashboardView: View {
     private func dashboard(month: TransactionTotals, recentTransactions: [Transaction]) -> some View {
         List {
             Section("This Month") {
-                HStack(spacing: 12) {
-                    SummaryCard(title: "Income", amount: month.income, color: .green)
-                    SummaryCard(title: "Expenses", amount: month.expenses, color: .red)
-                    SummaryCard(title: "Balance", amount: month.balance, color: month.balance >= 0 ? .blue : .orange)
+                SummaryCardRow {
+                    SummaryCard(title: "Income", amount: month.income, color: .barnIncomeGreen)
+                    SummaryCard(title: "Expenses", amount: month.expenses, color: .barnExpenseRed)
+                    SummaryCard(title: "Balance", amount: month.balance, color: month.balance >= 0 ? .barnIncomeGreen : .barnWarningAmber)
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                 .listRowBackground(Color.clear)

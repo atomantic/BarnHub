@@ -42,8 +42,13 @@ final class DataOperationCoordinator {
     }
 
     func dismissExport() {
-        ShareTempFiles.cleanUp(exportFile?.url)
         exportFile = nil
+    }
+
+    private func purgeTemporaryData() {
+        ShareTempFiles.purgeAll()
+        PhotoDecodeCache.shared.removeAll()
+        RecentLogBuffer.shared.removeAll()
     }
 
     func dismissImport() { importResult = nil }
@@ -89,6 +94,7 @@ final class DataOperationCoordinator {
         } onSuccess: { result in
             self.hasPendingReplacement = false
             self.bulkResult = .restored(result)
+            self.purgeTemporaryData()
             (notifications ?? self.suspendedForReplacement)?.cancelAllNotifications()
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: context)
             self.resumeReplacementNotifications()
@@ -298,6 +304,7 @@ final class DataOperationCoordinator {
             let actor = CSVDataActor(modelContainer: container)
             try await actor.deleteAllData(keepDocuments: keepDocuments, progress: progress)
         } onSuccess: {
+            self.purgeTemporaryData()
             notifications?.cancelAllNotifications()
             // Same hook as a save on the main context, so derived state re-syncs.
             NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)

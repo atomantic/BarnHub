@@ -169,6 +169,25 @@ final class ImageProcessingTests: XCTestCase {
         XCTAssertEqual(data, Data("%PDF-1.4".utf8))
     }
 
+    func test_photoDecodeCache_removeAllEvictsImagesAndRejectsPendingDecodes() throws {
+        let cache = PhotoDecodeCache()
+        let oldGeneration = cache.generation
+        let image = try makeImage(width: 6, height: 6)
+        XCTAssertTrue(cache.setImage(image, forKey: "horse", generation: oldGeneration))
+        XCTAssertTrue(cache.setImage(image, forKey: "feed", generation: oldGeneration))
+        XCTAssertNotNil(cache.image(forKey: "horse"))
+        XCTAssertNotNil(cache.image(forKey: "feed"))
+
+        cache.removeAll()
+
+        XCTAssertNil(cache.image(forKey: "horse"))
+        XCTAssertNil(cache.image(forKey: "feed"))
+        XCTAssertFalse(cache.setImage(image, forKey: "horse", generation: oldGeneration))
+        XCTAssertNil(cache.image(forKey: "horse"))
+        XCTAssertTrue(cache.setImage(image, forKey: "feed", generation: cache.generation))
+        XCTAssertNotNil(cache.image(forKey: "feed"))
+    }
+
     // MARK: - Share temp files
 
     func test_sanitizedFileName_removesSeparatorsAndKeepsOneExtension() {
@@ -182,18 +201,19 @@ final class ImageProcessingTests: XCTestCase {
     func test_write_usesUniqueFolderPerShare() throws {
         let first = try ShareTempFiles.write(Data([1]), fileName: "Same", fileExtension: "pdf")
         let second = try ShareTempFiles.write(Data([2]), fileName: "Same", fileExtension: "pdf")
-        defer { ShareTempFiles.cleanUp(first); ShareTempFiles.cleanUp(second) }
+        defer {
+            ShareTempFiles.removeShareFolder(for: first)
+            ShareTempFiles.removeShareFolder(for: second)
+        }
 
         XCTAssertNotEqual(first, second)
         XCTAssertEqual(first.lastPathComponent, "Same.pdf")
         XCTAssertEqual(try Data(contentsOf: first), Data([1]))
         XCTAssertEqual(try Data(contentsOf: second), Data([2]))
 
-        #if !os(macOS)
-        ShareTempFiles.cleanUp(first)
+        ShareTempFiles.removeShareFolder(for: first)
         XCTAssertFalse(FileManager.default.fileExists(atPath: first.deletingLastPathComponent().path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
-        #endif
     }
 }
 

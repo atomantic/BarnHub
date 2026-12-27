@@ -122,10 +122,10 @@ struct ReportsView: View {
     // MARK: - Summary Cards
 
     private func summaryCards(data: FinanceSummary) -> some View {
-        HStack(spacing: 12) {
-            SummaryCard(title: "Income", amount: data.totalIncome, color: .green, icon: "arrow.down.circle.fill")
-            SummaryCard(title: "Expenses", amount: data.totalExpenses, color: .red, icon: "arrow.up.circle.fill")
-            SummaryCard(title: "Net", amount: data.netBalance, color: data.netBalance >= 0 ? .barnGreen : .red, icon: "equal.circle.fill")
+        SummaryCardRow {
+            SummaryCard(title: "Income", amount: data.totalIncome, color: .barnIncomeGreen, icon: "arrow.down.circle.fill")
+            SummaryCard(title: "Expenses", amount: data.totalExpenses, color: .barnExpenseRed, icon: "arrow.up.circle.fill")
+            SummaryCard(title: "Net", amount: data.netBalance, color: data.netBalance >= 0 ? .barnIncomeGreen : .barnExpenseRed, icon: "equal.circle.fill")
         }
     }
 
