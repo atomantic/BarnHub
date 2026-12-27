@@ -4,6 +4,7 @@
 
 ### Improvements
 
+- Replacing your data from a backup needs less free storage and starts sooner: the backup is checked without writing a second temporary copy of its photos and documents. BarnHub still stops before deleting anything if there isn't room for the restored data (#188).
 - On Mac, Horse Detail shows medical notes and feeding in the right column, as on iPad, so the two columns are more even (#154).
 - The Mac app download is about half the size: sample-data photos and the StoreKit test configuration no longer ship in release builds (#192).
 - Tap a client's phone number, emergency number or email to call or write. Tap a transaction on a client to edit it or mark it paid. Payment History now shows the balance first, and an empty Horses section has a Manage Horses button (#196).
