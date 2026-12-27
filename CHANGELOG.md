@@ -14,6 +14,7 @@
 
 ### Bug Fixes
 
+- `deploy.sh` rejects unknown options instead of starting a deploy, has `--help`, refuses a dirty git tree, runs tests before raising the build number, and keeps the new number when one platform already uploaded it (#189).
 - Restoring an All Data backup keeps the time of a lesson's next date instead of moving it to noon. Backups made with earlier versions don't contain that time (#151).
 - Clients: the search bar no longer appears on the free upgrade screen, search matches phone numbers, and empty results and all-inactive lists say so. Show Inactive appears only when there are inactive clients. Manage Horses explains an empty list, hides inactive horses unless already assigned, and labels them (#198).
 - Adding a feed item for a horse that was deleted meanwhile, such as on another device, no longer saves a hidden orphaned entry, and a deleted feed product can no longer be saved to a feed plan. Edit forms now also notice a record deleted elsewhere after they had already loaded it (#157).
