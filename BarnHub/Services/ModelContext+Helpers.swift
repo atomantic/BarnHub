@@ -390,6 +390,9 @@ extension ModelContext {
     func isDeletedRecord<T: PersistentModel>(_ id: PersistentIdentifier?, as _: T.Type) -> Bool {
         guard let id else { return false }
         let model: T? = existingModel(for: id)
-        return model == nil
+        guard model != nil else { return true }
+        // A loaded model outlives a delete saved by another context, so ask the store too.
+        let descriptor = FetchDescriptor<T>(predicate: #Predicate { $0.persistentModelID == id })
+        return (try? fetchCount(descriptor)) == 0
     }
 }
