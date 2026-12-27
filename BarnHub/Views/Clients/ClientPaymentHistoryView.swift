@@ -4,6 +4,7 @@ import SwiftData
 struct ClientPaymentHistoryView: View {
     let clientID: PersistentIdentifier
     @Environment(\.modelContext) private var modelContext
+    @Environment(Router.self) private var router
 
     private var client: Client? {
         modelContext.existingModel(for: clientID)
@@ -31,42 +32,6 @@ struct ClientPaymentHistoryView: View {
                 } else {
                     List {
                         Section {
-                            ForEach(sorted, id: \.persistentModelID) { transaction in
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(transaction.category.displayName)
-                                            .font(.subheadline)
-                                            .fontWeight(.medium)
-                                        Text(transaction.date.shortFormatted)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                        if !transaction.memo.isEmpty {
-                                            Text(transaction.memo)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(2)
-                                        }
-                                    }
-
-                                    Spacer()
-
-                                    VStack(alignment: .trailing, spacing: 4) {
-                                        Text(transaction.signedAmount.asCurrency)
-                                            .font(.subheadline)
-                                            .fontWeight(.medium)
-                                            .foregroundStyle(transaction.type == .income ? .green : .primary)
-                                        Label(
-                                            transaction.isPaid ? "Paid" : "Unpaid",
-                                            systemImage: transaction.isPaid ? "checkmark.circle.fill" : "xmark.circle.fill"
-                                        )
-                                        .font(.caption2)
-                                        .foregroundStyle(transaction.isPaid ? .green : .red)
-                                    }
-                                }
-                            }
-                        }
-
-                        Section {
                             LabeledContent("Total", value: balance.charged.asCurrency)
                             LabeledContent("Paid") {
                                 Text(balance.paid.asCurrency)
@@ -84,6 +49,49 @@ struct ClientPaymentHistoryView: View {
                         } footer: {
                             if balance.linkedExpenses > 0 {
                                 Text("Total, Paid and Unpaid count charges to the client only. Expenses linked to the client are the barn's own costs, so they aren't part of what the client owes.")
+                            }
+                        }
+
+                        Section {
+                            ForEach(sorted, id: \.persistentModelID) { transaction in
+                                Button {
+                                    router.navigate(to: AccountingRoute.edit(transaction.persistentModelID))
+                                } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(transaction.category.displayName)
+                                                .font(.subheadline)
+                                                .fontWeight(.medium)
+                                            Text(transaction.date.shortFormatted)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                            if !transaction.memo.isEmpty {
+                                                Text(transaction.memo)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(2)
+                                            }
+                                        }
+
+                                        Spacer()
+
+                                        VStack(alignment: .trailing, spacing: 4) {
+                                            Text(transaction.signedAmount.asCurrency)
+                                                .font(.subheadline)
+                                                .fontWeight(.medium)
+                                                .foregroundStyle(transaction.type == .income ? .green : .primary)
+                                            Label(
+                                                transaction.isPaid ? "Paid" : "Unpaid",
+                                                systemImage: transaction.isPaid ? "checkmark.circle.fill" : "xmark.circle.fill"
+                                            )
+                                            .font(.caption2)
+                                            .foregroundStyle(transaction.isPaid ? .green : .red)
+                                        }
+                                    }
+                                }
+                                // Not .buttonStyle(.plain): in a Mac list a plain
+                                // button's click only selects the row.
+                                .foregroundStyle(.primary)
                             }
                         }
                     }
