@@ -231,21 +231,34 @@ extension View {
     func deletedRecordNotice(_ isDeleted: Bool) -> some View {
         modalOverlay(isPresented: isDeleted) {
             if isDeleted {
-                EmptyStateView(
-                    icon: "trash.slash",
-                    title: "This item was deleted",
-                    subtitle: "It was deleted on this or another device, so your changes can't be saved."
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.background)
-                .accessibilityElement(children: .contain)
-                .accessibilityAddTraits(.isModal)
-                .task {
-                    AccessibilityNotification.Announcement(
-                        appLocalized("This item was deleted", comment: "Announces that the record being edited was deleted")
-                    ).post()
-                }
+                DeletedRecordNotice()
             }
+        }
+    }
+}
+
+private struct DeletedRecordNotice: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("This item was deleted", systemImage: "trash.slash")
+        } description: {
+            Text("It was deleted on this or another device, so your changes can't be saved.")
+        } actions: {
+            Button("Done", role: .cancel) { dismiss() }
+                .buttonStyle(.bordered)
+                .keyboardShortcut(.cancelAction)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.background)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { dismiss() }
+        .task {
+            AccessibilityNotification.Announcement(
+                appLocalized("This item was deleted", comment: "Announces that the record being edited was deleted")
+            ).post()
         }
     }
 }
