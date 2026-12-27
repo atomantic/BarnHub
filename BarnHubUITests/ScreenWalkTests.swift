@@ -199,7 +199,9 @@ final class ScreenWalkTests: XCTestCase {
         XCTAssertFalse(backgroundAction.exists)
         press(keepDocuments)
 
-        let warning = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "This cannot be undone.")).firstMatch
+        let warning = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "This cannot be undone.")
+        ).firstMatch
         guard warning.waitForExistence(timeout: 5) else {
             XCTFail("The final reset confirmation did not open")
             return
