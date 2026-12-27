@@ -2,6 +2,7 @@ import Foundation
 import UserNotifications
 import SwiftData
 import CoreData
+import CryptoKit
 
 // MARK: - Notification center abstraction
 
@@ -32,7 +33,7 @@ extension Notification.Name {
 
 /// Something with a due date that may deserve a notification.
 struct NotificationDueItem: Equatable, Sendable {
-    enum Kind: String, Sendable { case reminder, vet, farrier, dentist }
+    enum Kind: String, Sendable { case reminder, vet, farrier, dentist, lesson }
 
     /// Stable per-record key, e.g. `reminder-<uuid>`.
     let key: String
@@ -56,8 +57,7 @@ struct PlannedNotification: Equatable {
     let title: String
     let body: String
     let deepLink: String
-    /// When the notification is meant for (8:00 on the due day, or 7:00 for the
-    /// summary). Used for ordering and change detection.
+    /// The intended delivery time, used for ordering and change detection.
     let fireDate: Date
     let trigger: Trigger
 
@@ -102,11 +102,14 @@ enum NotificationPlanner {
 
         for item in items {
             let dueDay = calendar.startOfDay(for: item.dueDate)
-            // Overdue items only appear in the morning summary.
+            // Lessons that have already begun no longer need an alert.
             guard dueDay >= today,
-                  let fireDate = calendar.date(bySettingHour: itemHour, minute: 0, second: 0, of: dueDay)
+                  item.kind != .lesson || item.dueDate > now,
+                  let morning = calendar.date(bySettingHour: itemHour, minute: 0, second: 0, of: dueDay)
             else { continue }
 
+            // Early lessons receive their alert by the start of the lesson.
+            let fireDate = item.kind == .lesson ? min(morning, item.dueDate) : morning
             let stamp = dayStamp(dueDay, calendar: calendar)
             if fireDate > now {
                 planned.append(PlannedNotification(
@@ -160,7 +163,7 @@ enum NotificationPlanner {
         for item in items {
             let dueDay = calendar.startOfDay(for: item.dueDate)
             if dueDay < summaryDay {
-                overdue += 1
+                if item.kind != .lesson { overdue += 1 }
             } else if dueDay == summaryDay {
                 dueToday += 1
             }
@@ -202,10 +205,10 @@ enum NotificationPlanner {
 
 /// Keeps the app's pending local notifications in line with the store.
 ///
-/// Every sync rebuilds the wanted set (incomplete reminders plus the latest
-/// vet/farrier/dentist record per horse), caps it below iOS's 64-request limit,
-/// and diffs it against what is pending: stale requests are removed and missing
-/// or changed ones added. Syncs run on launch, on scene activation, after
+/// Every sync rebuilds the wanted set (incomplete reminders, upcoming lessons,
+/// and the latest vet/farrier/dentist record per horse), caps it below iOS's 64-request
+/// limit, and diffs it against what is pending: stale requests are removed and
+/// missing or changed ones added. Syncs run on launch, on scene activation, after
 /// `saveWithLogging()`, and after CloudKit imports (`NSPersistentStoreRemoteChange`).
 @MainActor
 @Observable
@@ -217,7 +220,7 @@ final class NotificationService {
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let now: () -> Date
 
-    @ObservationIgnored private let scanCandidates: @MainActor (ModelContainer) async throws -> NotificationCandidateSnapshot
+    @ObservationIgnored private let scanCandidates: @MainActor (ModelContainer, Date, Calendar, Bool) async throws -> NotificationCandidateSnapshot
     @ObservationIgnored private weak var modelContext: ModelContext?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var pendingSync: Task<Void, Never>?
@@ -232,7 +235,7 @@ final class NotificationService {
         defaults: UserDefaults = .standard,
         calendar: Calendar = .current,
         now: @escaping () -> Date = { .now },
-        scanCandidates: @escaping @MainActor (ModelContainer) async throws -> NotificationCandidateSnapshot = NotificationCandidates.scan
+        scanCandidates: @escaping @MainActor (ModelContainer, Date, Calendar, Bool) async throws -> NotificationCandidateSnapshot = NotificationCandidates.scan
     ) {
         self.center = center
         self.defaults = defaults
@@ -339,8 +342,7 @@ final class NotificationService {
         guard isAuthorized else { return }
 
         func scan() async throws -> NotificationCandidateSnapshot {
-            if includeReminders { return try await scanCandidates(container) }
-            return try await NotificationCandidates.scan(in: container, includeReminders: false)
+            try await scanCandidates(container, now(), calendar, includeReminders)
         }
 
         let items: [NotificationDueItem]
@@ -368,13 +370,18 @@ final class NotificationService {
             uniquingKeysWith: { first, _ in first }
         )
         var scheduled = Set(defaults.stringArray(forKey: Self.scheduledIdentifiersKey) ?? [])
-        let plan = NotificationPlanner.plan(
+        var plan = NotificationPlanner.plan(
             items: items,
             now: currentDate,
             calendar: calendar,
             scheduledIdentifiers: scheduled,
             pendingIdentifiers: Set(pendingFingerprints.keys)
         )
+        if !includeReminders {
+            // Preserve pending reminders while their records cannot be reconciled.
+            let protectedCount = pendingFingerprints.keys.filter { $0.hasPrefix("reminder-") }.count
+            plan.items = Array(plan.items.prefix(max(0, NotificationPlanner.maxItemRequests - protectedCount)))
+        }
         let wanted = Dictionary(plan.all.map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first })
 
         let stale = pendingFingerprints.compactMap { identifier, fingerprint -> String? in
@@ -473,21 +480,21 @@ extension FarrierVisit: NotificationKeyedRecord {}
 extension DentistVisit: NotificationKeyedRecord {}
 
 enum NotificationCandidates {
-    static func scan(in container: ModelContainer) async throws -> NotificationCandidateSnapshot {
-        try await scan(in: container, includeReminders: true)
-    }
-
-    static func scan(in container: ModelContainer, includeReminders: Bool) async throws -> NotificationCandidateSnapshot {
+    static func scan(
+        in container: ModelContainer, now: Date = .now, calendar: Calendar = .current, includeReminders: Bool = true
+    ) async throws -> NotificationCandidateSnapshot {
         // Create and use the context off the main actor. A new context for each
         // pass avoids keeping registered models from before a CloudKit import.
         try await Task.detached(priority: .utility) {
             let context = ModelContext(container)
             context.autosaveEnabled = false
-            return try collect(in: context, includeReminders: includeReminders)
+            return try collect(in: context, now: now, calendar: calendar, includeReminders: includeReminders)
         }.value
     }
 
-    private static func collect(in context: ModelContext, includeReminders: Bool) throws -> NotificationCandidateSnapshot {
+    private static func collect(
+        in context: ModelContext, now: Date, calendar: Calendar, includeReminders: Bool
+    ) throws -> NotificationCandidateSnapshot {
         var snapshot = NotificationCandidateSnapshot()
         func append(
             _ record: some NotificationKeyedRecord, kind: NotificationDueItem.Kind,
@@ -560,7 +567,45 @@ enum NotificationCandidates {
                    body: body(visit.horse, visit.dentistName), deepLink: "barnhub://schedule/dentist", dueDate: due)
         }
 
+        snapshot.items += try lessonItems(in: context, now: now, calendar: calendar)
         return snapshot
+    }
+
+    private static func lessonItems(in context: ModelContext, now: Date, calendar: Calendar) throws -> [NotificationDueItem] {
+        let start = calendar.startOfDay(for: now)
+        // Include the entire 30th day ahead.
+        guard let end = calendar.date(byAdding: .day, value: 31, to: start) else { return [] }
+        let once = ReminderFrequency.once.rawValue
+        let lessons = try context.fetch(FetchDescriptor<Lesson>(predicate: #Predicate { lesson in
+            (lesson.nextDate ?? lesson.date) < end &&
+            (lesson.frequencyRaw != once || (lesson.nextDate ?? lesson.date) >= start)
+        }))
+
+        let title = appLocalized("Lesson", comment: "Notification title for an upcoming lesson")
+        let timeStyle = Date.FormatStyle(date: .omitted, time: .shortened, locale: .app,
+                                        calendar: calendar, timeZone: calendar.timeZone)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try lessons.flatMap { lesson -> [NotificationDueItem] in
+            // A one-off entered without an explicit next date uses its lesson date.
+            let occurrences = lesson.isRecurring
+                ? lesson.occurrences(from: start, to: end, calendar: calendar)
+                : [lesson.recurrenceAnchor]
+            let dates = occurrences.filter { $0 >= start && $0 < end }
+            guard !dates.isEmpty else { return [] }
+
+            // Committed store IDs survive edits and relaunches on this device.
+            // Use canonical JSON so dictionary key order cannot change the digest.
+            let data = try encoder.encode(lesson.persistentModelID)
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            let details = [lesson.lessonType.displayName, lesson.client?.fullName, lesson.horse?.name]
+                .compactMap { $0 }.filter { !$0.isEmpty }
+            return dates.map { date in
+                NotificationDueItem(key: "lesson-\(digest)", kind: .lesson, title: title,
+                                    body: ([date.formatted(timeStyle)] + details).joined(separator: " • "),
+                                    deepLink: "barnhub://schedule/lessons", dueDate: date)
+            }
+        }
     }
 
     /// Backfill in the app context after revision validation, so registered
@@ -577,6 +622,7 @@ enum NotificationCandidates {
             case .vet: assign(VetRecord.self, id: key.id)
             case .farrier: assign(FarrierVisit.self, id: key.id)
             case .dentist: assign(DentistVisit.self, id: key.id)
+            case .lesson: break // Lesson keys are derived from the local store ID.
             }
         }
         if context.hasChanges { try context.save() }
