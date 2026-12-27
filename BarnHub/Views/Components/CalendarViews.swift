@@ -222,13 +222,28 @@ struct CalendarWeekView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            weekDayHeaders
-            Divider()
-            GeometryReader { geo in
+        let allDayEvents = weekDays.map { day in
+            (eventsByDay[cal.startOfDay(for: day)] ?? []).filter { isAllDay($0.date) }
+        }
+        GeometryReader { geo in
+            let dayWidth = max(0, (geo.size.width - timeColWidth) / 7)
+            VStack(spacing: 0) {
+                weekDayHeaders(dayWidth: dayWidth)
+                Divider()
+                if allDayEvents.contains(where: { !$0.isEmpty }) {
+                    ViewThatFits(in: .vertical) {
+                        allDayStrip(allDayEvents, dayWidth: dayWidth)
+                        ScrollView {
+                            allDayStrip(allDayEvents, dayWidth: dayWidth)
+                        }
+                        .scrollIndicators(.hidden)
+                    }
+                    .frame(maxHeight: geo.size.height / 3)
+                    Divider()
+                }
                 ScrollViewReader { proxy in
                     ScrollView(.vertical, showsIndicators: false) {
-                        weekTimeGrid(width: geo.size.width)
+                        weekTimeGrid(width: geo.size.width, dayWidth: dayWidth)
                     }
                     .onAppear {
                         DispatchQueue.main.async {
@@ -241,7 +256,39 @@ struct CalendarWeekView: View {
         }
     }
 
-    private var weekDayHeaders: some View {
+    private func allDayStrip(_ eventsByColumn: [[ScheduleEvent]], dayWidth: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            Text("All-day")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .padding(.trailing, 4)
+                .frame(width: timeColWidth, alignment: .trailing)
+            ForEach(eventsByColumn.indices, id: \.self) { column in
+                VStack(spacing: 2) {
+                    ForEach(eventsByColumn[column]) { event in
+                        Button { onEventTapped(event) } label: {
+                            Text(event.title)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(event.type.color, in: RoundedRectangle(cornerRadius: 4))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 2)
+                .frame(width: dayWidth)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func weekDayHeaders(dayWidth: CGFloat) -> some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: timeColWidth)
             ForEach(weekDays, id: \.self) { day in
@@ -258,7 +305,7 @@ struct CalendarWeekView: View {
                             .frame(width: 24, height: 24)
                             .background { Circle().fill(isToday ? Color.barnGreen : .clear) }
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(width: dayWidth)
                     .padding(.vertical, 4)
                 }
                 .buttonStyle(.plain)
@@ -267,8 +314,7 @@ struct CalendarWeekView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func weekTimeGrid(width: CGFloat) -> some View {
-        let dayWidth = (width - timeColWidth) / 7
+    private func weekTimeGrid(width: CGFloat, dayWidth: CGFloat) -> some View {
         let totalHeight = CGFloat(24) * hourHeight
 
         return ZStack(alignment: .topLeading) {
@@ -279,8 +325,8 @@ struct CalendarWeekView: View {
                         Text(hourLabel(hour))
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
-                            .frame(width: timeColWidth, alignment: .trailing)
                             .padding(.trailing, 4)
+                            .frame(width: timeColWidth, alignment: .trailing)
                             .offset(y: -7)
                         Rectangle()
                             .fill(Color.secondary.opacity(0.2))
@@ -305,7 +351,7 @@ struct CalendarWeekView: View {
                     weekEventChip(
                         event: event,
                         xOffset: timeColWidth + CGFloat(idx) * dayWidth + 2,
-                        width: dayWidth - 4
+                        width: max(0, dayWidth - 4)
                     )
                     .onTapGesture { onEventTapped(event) }
                 }
