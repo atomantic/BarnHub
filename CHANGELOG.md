@@ -27,6 +27,7 @@
 - Accounting and Reports totals have higher contrast, read as one item per card in VoiceOver, and stack at accessibility text sizes (#128).
 - Camera capture is offered only when available, and the app now declares its camera use for document, horse record, and feed product photos (#123).
 - Delete All Data and replacement restores clear temporary exports, cached photos, and recent in-memory diagnostics. On Mac, closing a preview or share sheet removes its temporary files unless you revealed them in Finder (#119).
+- iOS and macOS Release builds omit preview fixtures and demo-seeding code (#112).
 - TestFlight builds for iPhone and iPad are now signed from the app's entitlements file, so a newly added capability can't be left out of a release, and the signature is checked before upload (#190).
 - The welcome screens have Back and a step indicator, and when reopened from Settings can be closed at any step. The Pro offer there now has Restore Purchases, Terms of Use and Privacy Policy, describes the plan you select, and offers the free trial only when you can still use it. Reminder wording no longer mentions iOS on Mac and iPad, and icons grow with larger text (#200).
 - Restoring an All Data backup keeps the time of each barn note instead of moving it to noon. Backups made with earlier versions don't contain that time (#175).
