@@ -48,7 +48,7 @@ struct ClientListView: View {
             // The toggle hides with the last inactive client; don't leave it on unseen.
             if !hasInactive { showInactive = false }
         }
-        .overlay {
+        .modalOverlay(isPresented: clientPendingRemoval != nil) {
             ClientRemovalDialog(
                 isPresented: Binding(
                     get: { clientPendingRemoval != nil },
@@ -68,6 +68,7 @@ struct ClientListView: View {
                 Label("Add Client", systemImage: "plus")
             }
             .help(Text("Add Client"))
+            .modalBackground(isBlocked: clientPendingRemoval != nil)
         }
         .toolbar {
             // Only useful when there's an inactive client to show or hide.
@@ -78,6 +79,7 @@ struct ClientListView: View {
                     }
                     .toggleStyle(.button)
                     .help(Text("Show Inactive"))
+                    .modalBackground(isBlocked: clientPendingRemoval != nil)
                 }
             }
         }

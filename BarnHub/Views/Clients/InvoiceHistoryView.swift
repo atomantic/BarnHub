@@ -97,13 +97,14 @@ struct InvoiceHistoryView: View {
                     } label: {
                         Label("Generate Invoice", systemImage: "plus")
                     }
+                    .modalBackground(isBlocked: showDeleteConfirmation)
                 }
             }
         }
         .sheet(isPresented: $showInvoiceGenerator) {
             InvoiceGeneratorView(clientID: clientID)
         }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Invoice",

@@ -77,6 +77,7 @@ struct LessonListView: View {
                 } label: {
                     Label("Add Lesson", systemImage: "plus")
                 }
+                .modalBackground(isBlocked: showDeleteConfirmation)
             }
             ToolbarItem(placement: .leadingBar) {
                 // A menu with a title + symbol adapts to vertical bars and the
@@ -91,9 +92,10 @@ struct LessonListView: View {
                           ? "line.3.horizontal.decrease.circle.fill"
                           : "line.3.horizontal.decrease.circle")
                 }
+                .modalBackground(isBlocked: showDeleteConfirmation)
             }
         }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: pendingDeletion.count > 1 ? "Delete" : "Delete Lesson",

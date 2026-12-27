@@ -67,6 +67,7 @@ struct HorseFeedPlanView: View {
                 } label: {
                     Label("Add", systemImage: "plus")
                 }
+                .modalBackground(isBlocked: showDeleteConfirmation)
             }
         }
         .sheet(item: $sheetState) { state in
@@ -83,7 +84,7 @@ struct HorseFeedPlanView: View {
             .frame(minWidth: 480, idealWidth: 560, minHeight: 560, idealHeight: 640)
             #endif
         }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Remove Feed Item",

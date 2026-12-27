@@ -73,13 +73,15 @@ struct ReminderListView: View {
             } label: {
                 Label("New Reminder", systemImage: "plus")
             }
+            .modalBackground(isBlocked: showDeleteConfirmation)
         }
         .toolbar {
             ToolbarItem(placement: .secondaryAction) {
                 Toggle("Show Completed", isOn: $showCompleted)
+                    .modalBackground(isBlocked: showDeleteConfirmation)
             }
         }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Reminder",

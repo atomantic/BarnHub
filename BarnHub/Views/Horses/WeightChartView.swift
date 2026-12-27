@@ -42,7 +42,7 @@ struct WeightChartView: View {
         }
         .navigationTitle("Weight Trend")
         .inlineNavTitle()
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Weight Entry",

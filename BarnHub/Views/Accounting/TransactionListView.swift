@@ -57,7 +57,7 @@ struct TransactionListView: View {
         }
         .navigationTitle("Transactions")
         .inlineNavTitle()
-        .overlay {
+        .modalOverlay(isPresented: transactionToDelete != nil) {
             ConfirmationDialog(
                 isPresented: showDeleteConfirmation,
                 title: "Delete Transaction",
@@ -76,6 +76,7 @@ struct TransactionListView: View {
                     Label("New Transaction", systemImage: "plus")
                 }
                 .help(Text("New Transaction"))
+                .modalBackground(isBlocked: transactionToDelete != nil)
             }
         }
     }

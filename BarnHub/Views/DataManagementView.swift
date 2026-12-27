@@ -167,16 +167,13 @@ struct DataManagementView: View {
                 handleFileSelection(result)
             }
         }
-        .overlay {
-            ConfirmationDialog(
-                isPresented: $showImportConfirmation,
-                title: importType?.importTitle ?? "Import",
-                message: "This will add new records from the CSV file. Existing data will not be modified or removed.",
-                confirmTitle: "Import",
-                onConfirm: performImport
-            )
+        .modalOverlay(isPresented: showImportConfirmation || resetStep != nil) {
+            if resetStep != nil {
+                resetDialog
+            } else {
+                importDialog
+            }
         }
-        .overlay { resetDialog }
         .alert(jobs.importResult?.cancelled == true ? Text("Import Cancelled") : Text("Import Complete"),
                isPresented: Binding(get: { jobs.importResult != nil }, set: { if !$0 { jobs.dismissImport() } })) {
             Button("OK") {}
@@ -194,6 +191,16 @@ struct DataManagementView: View {
             }
         }
 
+    }
+
+    private var importDialog: some View {
+        ConfirmationDialog(
+            isPresented: $showImportConfirmation,
+            title: importType?.importTitle ?? "Import",
+            message: "This will add new records from the CSV file. Existing data will not be modified or removed.",
+            confirmTitle: "Import",
+            onConfirm: performImport
+        )
     }
 
     // MARK: - Delete / Restore Dialogs

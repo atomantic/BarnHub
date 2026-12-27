@@ -137,6 +137,7 @@ struct HorseEditView: View {
                 ToolbarItem(placement: .pinnedConfirmation) {
                     Button(isNew ? "Add" : "Save") { save() }
                         .disabled(photo.isLoading || selectedPhoto != nil || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .modalBackground(isBlocked: wasDeletedElsewhere)
                 }
             }
             .deletedRecordNotice(wasDeletedElsewhere)

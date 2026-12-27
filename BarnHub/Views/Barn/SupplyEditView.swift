@@ -89,10 +89,11 @@ struct SupplyEditView: View {
                     save()
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .modalBackground(isBlocked: wasDeletedElsewhere || (showDeleteConfirmation && existingItem != nil))
             }
         }
         .task { loadExisting() }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation && existingItem != nil) {
             if let item = existingItem {
                 ConfirmationDialog(
                     isPresented: $showDeleteConfirmation,

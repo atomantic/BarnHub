@@ -27,6 +27,7 @@
 
 ### Bug Fixes
 
+- Confirmation dialogs keep keyboard and VoiceOver focus in the dialog, support Escape, and scroll at larger text sizes. Deleted-record notices announce the deletion and hide the underlying form from assistive technology (#125).
 - Discard a pending replacement backup to remove its local copy and return to BarnHub when recovery cannot finish (#121).
 - Delivered alerts are cleared from Notification Center after the related task is deleted or completed, including after deletions sync from iCloud (#120).
 - CSV imports stop with an error when a row exceeds 4 MiB. All Data backups support attachments up to 25 MB. Restore rejects unsafe CSV paths, and replacement restore checks these limits before deleting records (#115).

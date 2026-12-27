@@ -64,10 +64,11 @@ struct ReminderEditView: View {
                     save()
                 }
                 .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || showDeleteConfirmation)
             }
         }
         .task { loadExisting() }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Reminder",

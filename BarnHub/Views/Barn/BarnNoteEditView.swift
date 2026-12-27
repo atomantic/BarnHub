@@ -62,10 +62,11 @@ struct BarnNoteEditView: View {
                     save()
                 }
                 .disabled(content.trimmingCharacters(in: .whitespaces).isEmpty)
+                .modalBackground(isBlocked: wasDeletedElsewhere || showDeleteConfirmation)
             }
         }
         .task { loadExisting() }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Note",

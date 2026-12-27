@@ -114,10 +114,11 @@ struct FeedProductEditView: View {
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
                     .disabled(photo.isLoading || selectedPhoto != nil || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .modalBackground(isBlocked: wasDeletedElsewhere || (showDeleteConfirmation && existingProduct != nil))
             }
         }
         .inlineNavTitle()
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation && existingProduct != nil) {
             if let product = existingProduct {
                 ConfirmationDialog(
                     isPresented: $showDeleteConfirmation,

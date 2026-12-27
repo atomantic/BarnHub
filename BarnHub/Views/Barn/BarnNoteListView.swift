@@ -68,8 +68,9 @@ struct BarnNoteListView: View {
             } label: {
                 Label("New Note", systemImage: "plus")
             }
+            .modalBackground(isBlocked: showDeleteConfirmation)
         }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: pendingDeletion.count > 1 ? "Delete" : "Delete Note",

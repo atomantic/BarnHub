@@ -134,6 +134,7 @@ struct DocumentListView<Owner: DocumentOwner>: View {
                     } label: {
                         Label("Add Document", systemImage: "plus")
                     }
+                    .modalBackground(isBlocked: showDeleteConfirmation)
                 }
             }
         }
@@ -194,7 +195,7 @@ struct DocumentListView<Owner: DocumentOwner>: View {
             }
         }
         #endif
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: "Delete Document",

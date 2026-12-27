@@ -71,6 +71,7 @@ struct CareVisitEditView<Visit: CareVisit>: View {
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
                     .disabled(providerName.trimmingCharacters(in: .whitespaces).isEmpty || (isNew && resolvedHorseID == nil))
+                    .modalBackground(isBlocked: wasDeletedElsewhere || showDeleteConfirmation)
             }
         }
         .inlineNavTitle()
@@ -80,7 +81,7 @@ struct CareVisitEditView<Visit: CareVisit>: View {
         .frame(maxWidth: .infinity)
         #endif
         .task { loadExisting() }
-        .overlay {
+        .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
                 title: Visit.deleteTitle,
