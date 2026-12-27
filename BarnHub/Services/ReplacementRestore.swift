@@ -98,7 +98,7 @@ struct AllDataManifest: Codable {
             var count = 0
             let reader = try CSVReader(url: resolved)
             guard let header = try reader.nextRow(), !reader.lastRowUnterminated,
-                  kind.map({ header == DataExportService.bundleHeader(for: $0) }) ?? true else {
+                  kind.map({ isBundleHeader(header, for: $0) }) ?? true else {
                 throw ReplacementRestore.Error.invalidBundle
             }
             let columns = DataImportService.columnIndex(header)
@@ -115,6 +115,12 @@ struct AllDataManifest: Codable {
             }
             return count
         }
+    }
+
+    /// Backups made before lessons exported "Next Time" stay restorable.
+    private static func isBundleHeader(_ header: [String], for kind: CSVExportKind) -> Bool {
+        let current = DataExportService.bundleHeader(for: kind)
+        return header == current || (kind == .lessons && header == current.filter { $0 != "Next Time" })
     }
 
     private static func safePath(_ path: String) -> Bool {

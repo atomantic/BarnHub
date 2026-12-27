@@ -77,7 +77,8 @@ final class AllDataExportTests: XCTestCase {
         reminder.horse = daisy
         context.insert(reminder)
 
-        let lesson = Lesson(date: date(2026, 5, 2, hour: 16, minute: 15), duration: 45, cost: 70, isPaid: true)
+        let lesson = Lesson(date: date(2026, 5, 2, hour: 16, minute: 15), duration: 45, cost: 70, isPaid: true,
+                            nextDate: date(2026, 5, 9, hour: 17, minute: 45))
         lesson.client = jane
         lesson.horse = storm
         context.insert(lesson)
@@ -183,7 +184,7 @@ final class AllDataExportTests: XCTestCase {
         try seed()
         XCTAssertEqual(try rows(.reminders)[1], ["2026-05-01", "07:30", "Deworm", "Daisy", ReminderFrequency.monthly.rawValue, "false", ""])
         XCTAssertEqual(try rows(.lessons)[1], ["2026-05-02", "16:15", "45", LessonType.privateLesson.rawValue, "Jane Doe", "Storm",
-                                               "70.0", "true", ReminderFrequency.once.rawValue, "", ""])
+                                               "70.0", "true", ReminderFrequency.once.rawValue, "2026-05-09", ""])
     }
 
     // MARK: - All Data bundle (IDs and files)
@@ -225,6 +226,16 @@ final class AllDataExportTests: XCTestCase {
                 XCTAssertEqual(row.count, parsed[0].count, "\(kind) column count")
             }
         }
+    }
+
+    func test_exportAllData_lessonsIncludeNextTime() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        defer { ShareTempFiles.discardShareFolder(folder.deletingLastPathComponent()) }
+
+        let lesson = try XCTUnwrap(records(.lessons, in: folder).first)
+        XCTAssertEqual(lesson["Next Date"], "2026-05-09")
+        XCTAssertEqual(lesson["Next Time"], "17:45")
     }
 
     func test_exportAllData_copiesFilesIntoSubfoldersAndRowsPointAtThem() async throws {
