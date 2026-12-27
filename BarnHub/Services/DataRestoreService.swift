@@ -41,7 +41,7 @@ enum DataRestoreService {
         var skipReasons: [DataImportService.SkipReason: Int] = [:]
         /// Photos, documents and invoice PDFs read from the folder.
         var filesRestored = 0
-        /// `Photo` / `File` paths that weren't in the folder (or were unsafe).
+        /// `Photo` / `File` paths that were missing, unsafe or oversized.
         var filesMissing = 0
 
         var skipped: Int { skipReasons.values.reduce(0, +) }
@@ -69,12 +69,20 @@ enum DataRestoreService {
     /// Accepts the export folder or its "BarnHub Export" subfolder. If a
     /// manifest exists without horses.csv, let verification report the damage.
     static func exportRoot(for folder: URL) throws -> URL {
-        let candidates = [folder, folder.appendingPathComponent(CSVDataActor.allDataFolderName, isDirectory: true)]
+        func isRealDirectory(_ url: URL) -> Bool {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            return values?.isDirectory == true && values?.isSymbolicLink == false
+        }
+        guard isRealDirectory(folder) else { throw RestoreError.notAnExport }
+        let nested = folder.appendingPathComponent(CSVDataActor.allDataFolderName, isDirectory: true)
+        let candidates = isRealDirectory(nested) ? [folder, nested] : [folder]
         for candidate in candidates {
             let url = candidate.appendingPathComponent("\(CSVExportKind.horses.rawValue).csv")
             guard try isPresent(url) else { continue }
+            _ = try regularFileValues(at: url, in: candidate)
             let header = try FileCoordination.read(url) { resolved in
-                try CSVReader(url: resolved).nextRow()
+                _ = try regularFileValues(at: resolved, in: candidate)
+                return try CSVReader(url: resolved).nextRow()
             }
             if header?.first?.trimmingCharacters(in: .whitespaces).lowercased() == "id" { return candidate }
         }
@@ -95,6 +103,15 @@ enum DataRestoreService {
         }
     }
 
+    private static func regularFileValues(at url: URL, in root: URL) throws -> URLResourceValues {
+        guard isContained(url, in: root) else { throw ReplacementRestore.Error.invalidBundle }
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink == false else {
+            throw ReplacementRestore.Error.invalidBundle
+        }
+        return values
+    }
+
     /// Check the staged rows with the real decoder before publishing the
     /// recovery journal. A valid checksum alone cannot detect skipped rows.
     /// The trial store lives in memory and attachments are only opened, so
@@ -110,12 +127,14 @@ enum DataRestoreService {
         try Task.checkCancellation()
     }
 
-    private static func containedFile(_ path: String, in root: URL) -> URL? {
+    private static func relativeFile(_ path: String, in root: URL) -> URL? {
         let components = path.split(separator: "/")
         guard !path.hasPrefix("/"), !components.contains(where: { $0 == ".." || $0 == "." }) else { return nil }
-        let url = root.appendingPathComponent(path)
-        guard url.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/") else { return nil }
-        return url
+        return root.appendingPathComponent(path)
+    }
+
+    private static func isContained(_ url: URL, in root: URL) -> Bool {
+        url.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/")
     }
 
     // MARK: - Restorer
@@ -263,7 +282,9 @@ enum DataRestoreService {
                 BarnHubLogger.warning("Restore: no \(kind.rawValue).csv in folder")
                 return nil
             }
+            _ = try DataRestoreService.regularFileValues(at: url, in: root)
             return try FileCoordination.read(url) { resolved in
+                _ = try DataRestoreService.regularFileValues(at: resolved, in: root)
                 let reader = try makeReader(resolved)
                 guard let header = try reader.nextRow() else { return nil }
                 return try body(reader, header)
@@ -628,41 +649,90 @@ enum DataRestoreService {
         }
 
         /// Reads a `Photo` / `File` path relative to the folder. Blank paths are
-        /// "no file"; missing files and paths leaving the folder are counted.
+        /// "no file"; missing, unsafe or oversized files are counted.
         /// A validation run counts the same way but returns no data.
         private func file(_ row: DataImportService.Row, _ column: String) throws -> Data? {
             guard row.text(column) != nil else { return nil }
-            guard let url = try attachmentURL(row, column), try (!validateOnly || isReadableFile(url)) else {
+            if validateOnly {
+                guard let url = try attachmentURL(row, column), try isReadableFile(url) else {
+                    result.filesMissing += 1
+                    return nil
+                }
+                result.filesRestored += 1
+                return nil
+            }
+            guard let data = try attachment(row, column) else {
                 result.filesMissing += 1
                 return nil
             }
-            let data = validateOnly ? nil : try contents(of: url)
             result.filesRestored += 1
             return data
         }
 
         private func attachment(_ row: DataImportService.Row, _ column: String) throws -> Data? {
-            try attachmentURL(row, column).map(contents(of:))
+            guard let url = try attachmentURL(row, column) else { return nil }
+            return try contents(of: url)
         }
 
         private func attachmentURL(_ row: DataImportService.Row, _ column: String) throws -> URL? {
             guard let path = row.text(column),
-                  let url = DataRestoreService.containedFile(path, in: root),
-                  try DataRestoreService.isPresent(url) else { return nil }
+                  let url = DataRestoreService.relativeFile(path, in: root),
+                  try DataRestoreService.isPresent(url),
+                  DataRestoreService.isContained(url, in: root) else { return nil }
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard values.isRegularFile == true, values.isSymbolicLink == false,
+                  let size = values.fileSize, size <= DocumentImport.maxFileSize else { return nil }
             return url
         }
 
-        private func contents(of url: URL) throws -> Data {
-            try FileCoordination.read(url) { try Data(contentsOf: $0) }
+        private func contents(of url: URL) throws -> Data? {
+            try FileCoordination.read(url) { resolved -> Data? in
+                let limit = DocumentImport.maxFileSize
+                guard DataRestoreService.isContained(resolved, in: root) else { return nil }
+                let values = try resolved.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard values.isRegularFile == true, values.isSymbolicLink == false,
+                      let size = values.fileSize, size <= limit else { return nil }
+                let file: RegularInputFile
+                do {
+                    file = try RegularInputFile(url: resolved)
+                } catch CSVReaderError.notRegularFile {
+                    return nil
+                } catch let error as POSIXError where error.code == .ELOOP {
+                    return nil
+                }
+                let handle = file.handle
+                defer { try? handle.close() }
+                guard file.size <= limit else { return nil }
+                var data = Data()
+                // The file may have grown since its size was checked.
+                while data.count <= limit {
+                    let count = min(256 * 1024, limit + 1 - data.count)
+                    guard let chunk = try handle.read(upToCount: count), !chunk.isEmpty else { return data }
+                    data.append(chunk)
+                }
+                return nil
+            }
         }
 
-        /// A regular file, not a link, that can be opened; its bytes stay unread.
+        /// A regular file within the size limit, not a link, that can be opened;
+        /// its bytes stay unread.
         private func isReadableFile(_ url: URL) throws -> Bool {
             try FileCoordination.read(url) { resolved in
-                let values = try resolved.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-                guard values.isRegularFile == true, values.isSymbolicLink == false else { return false }
-                try FileHandle(forReadingFrom: resolved).close()
-                return true
+                let limit = DocumentImport.maxFileSize
+                guard DataRestoreService.isContained(resolved, in: root) else { return false }
+                let values = try resolved.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard values.isRegularFile == true, values.isSymbolicLink == false,
+                      let size = values.fileSize, size <= limit else { return false }
+                let file: RegularInputFile
+                do {
+                    file = try RegularInputFile(url: resolved)
+                } catch CSVReaderError.notRegularFile {
+                    return false
+                } catch let error as POSIXError where error.code == .ELOOP {
+                    return false
+                }
+                defer { try? file.handle.close() }
+                return file.size <= limit
             }
         }
 

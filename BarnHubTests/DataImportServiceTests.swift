@@ -616,6 +616,49 @@ final class DataImportServiceTests: XCTestCase {
 
     // MARK: - Background actor
 
+    func test_reader_enforcesByteLimitAcrossChunksAndQuotedLineBreaks() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let exact = "\"\"\",\n" + String(repeating: "é", count: (CSVReader.maxRowBytes - 6) / 2) + "\""
+        XCTAssertEqual(exact.utf8.count, CSVReader.maxRowBytes)
+        let oversized = "\"" + String(repeating: "x", count: CSVReader.maxRowBytes - 2) + "\"\""
+        try Data((exact + "\r\n" + oversized).utf8).write(to: url)
+
+        let reader = try CSVReader(url: url)
+        XCTAssertEqual(try reader.nextRow()?.first?.utf8.count, CSVReader.maxRowBytes - 3)
+        XCTAssertThrowsError(try reader.nextRow()) {
+            XCTAssertEqual($0 as? CSVReaderError, .rowTooLarge)
+        }
+    }
+
+    func test_reader_rejectsDirectory() {
+        XCTAssertThrowsError(try CSVReader(url: FileManager.default.temporaryDirectory)) {
+            XCTAssertEqual($0 as? CSVReaderError, .notRegularFile)
+        }
+    }
+
+    func test_actor_rejectsOversizedHeaderAndRollsBackUnsavedRows() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let actor = CSVDataActor(modelContainer: container)
+        let oversized = String(repeating: "x", count: CSVReader.maxRowBytes + 1)
+        for (prefix, saved) in [("", 0), ("Name\nSaved 1\nSaved 2\nPending\n", 2)] {
+            try Data((prefix + oversized).utf8).write(to: url)
+            do {
+                _ = try await actor.importCSV(.horses, from: url, options: CSVOptions(batchSize: 2), progress: nil)
+                XCTFail("Expected oversized CSV row to throw")
+            } catch let error as CSVReaderError {
+                XCTAssertEqual(error, .rowTooLarge)
+            }
+            XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Horse>()), saved)
+        }
+        // Reuse the same actor to confirm its context does not save pending rows later.
+        try Data("Name\nValid\n".utf8).write(to: url)
+        let result = try await actor.importCSV(.horses, from: url, options: CSVOptions(), progress: nil)
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Horse>()), 3)
+    }
+
     func test_actor_importsFromFileAndExportsToFile() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SwiftData
 
@@ -232,12 +233,49 @@ struct CSVAmountParser {
 
 // MARK: - Streaming CSV reader
 
+enum CSVReaderError: LocalizedError, Equatable {
+    case notRegularFile, rowTooLarge
+
+    var errorDescription: String? {
+        switch self {
+        case .notRegularFile:
+            appLocalized("Choose a regular CSV file.", comment: "CSV input is not a regular file")
+        case .rowTooLarge:
+            appLocalized("A CSV row exceeds the 4 MiB limit.", comment: "CSV row size limit exceeded")
+        }
+    }
+}
+
+/// Check the open descriptor as well as any URL metadata checked by the caller.
+/// A final symlink or FIFO can replace the file between the two operations.
+struct RegularInputFile {
+    let handle: FileHandle
+    let size: Int64
+
+    init(url: URL) throws {
+        let descriptor = try url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { throw POSIXError(.EINVAL) }
+            let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            return descriptor
+        }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+            Darwin.close(descriptor)
+            throw CSVReaderError.notRegularFile
+        }
+        handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        size = info.st_size
+    }
+}
+
 /// Reads RFC 4180 CSV from a file in 64 KB chunks, one row at a time, so large
 /// imports never hold the whole file (or an `Array` of its characters) in memory.
 /// Quoted fields may contain commas, doubled quotes and line breaks.
 /// Fully blank lines are skipped. A leading UTF-8 BOM is ignored. Fields that
 /// aren't valid UTF-8 are decoded as Windows-1252, which older Excel exports use.
 final class CSVReader {
+    static let maxRowBytes = 4 * 1024 * 1024
     private static let chunkSize = 64 * 1024
     private static let quote = UInt8(ascii: "\"")
     private static let comma = UInt8(ascii: ",")
@@ -254,9 +292,10 @@ final class CSVReader {
     private(set) var lastRowUnterminated = false
 
     convenience init(url: URL) throws {
-        let handle = try FileHandle(forReadingFrom: url)
-        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
-        try self.init(totalBytes: size ?? 0, readChunk: handle.read(upToCount:))
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey])
+        guard values.isRegularFile == true else { throw CSVReaderError.notRegularFile }
+        let file = try RegularInputFile(url: url)
+        try self.init(totalBytes: file.size, readChunk: file.handle.read(upToCount:))
     }
 
     init(totalBytes: Int64, readChunk: @escaping (Int) throws -> Data?) throws {
@@ -304,12 +343,6 @@ final class CSVReader {
         return buffer[index]
     }
 
-    private func next() throws -> UInt8? {
-        guard let byte = try peek() else { return nil }
-        index += 1
-        return byte
-    }
-
     private static func decode(_ bytes: [UInt8]) -> String {
         if bytes.allSatisfy({ $0 < 0x80 }) { return String(decoding: bytes, as: UTF8.self) }
         return String(bytes: bytes, encoding: .utf8)
@@ -317,24 +350,35 @@ final class CSVReader {
             ?? String(decoding: bytes, as: UTF8.self)
     }
 
-    /// The next non-blank row, or nil at end of file. Throws on a read failure.
+    /// The next non-blank row, or nil at end of file. Throws on a read failure
+    /// or a row exceeding `maxRowBytes`.
     func nextRow() throws -> [String]? {
-        while true {
-            guard try peek() != nil else { return nil }
+        while try peek() != nil {
+            let rowStart = consumed + Int64(index)
             var row: [String] = []
             var field: [UInt8] = []
             var inQuotes = false
             lastRowUnterminated = false
 
-            rowLoop: while true {
-                guard let byte = try next() else {
-                    lastRowUnterminated = inQuotes
-                    row.append(Self.decode(field))
-                    break rowLoop
+            while let byte = try peek() {
+                let terminator = !inQuotes && (byte == Self.lf || byte == Self.cr)
+                let bytes = consumed + Int64(index) - rowStart
+                // Count syntax and embedded newlines, excluding the row terminator.
+                guard bytes < Self.maxRowBytes || (bytes == Self.maxRowBytes && terminator) else {
+                    throw CSVReaderError.rowTooLarge
                 }
+                index += 1
+                if terminator {
+                    if byte == Self.cr, try peek() == Self.lf { index += 1 }
+                    break
+                }
+
                 if inQuotes {
                     if byte == Self.quote {
                         if try peek() == Self.quote {
+                            guard bytes + 1 < Self.maxRowBytes else {
+                                throw CSVReaderError.rowTooLarge
+                            }
                             field.append(Self.quote)
                             index += 1
                         } else {
@@ -348,17 +392,16 @@ final class CSVReader {
                 } else if byte == Self.comma {
                     row.append(Self.decode(field))
                     field.removeAll(keepingCapacity: true)
-                } else if byte == Self.lf || byte == Self.cr {
-                    if byte == Self.cr, try peek() == Self.lf { index += 1 }
-                    row.append(Self.decode(field))
-                    break rowLoop
                 } else {
                     field.append(byte)
                 }
             }
 
+            lastRowUnterminated = inQuotes
+            row.append(Self.decode(field))
             if !row.allSatisfy({ $0.isEmpty }) { return row }
         }
+        return nil
     }
 }
 

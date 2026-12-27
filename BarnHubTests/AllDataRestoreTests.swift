@@ -873,6 +873,73 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertNil(grain?.photoData)
     }
 
+    func test_legacyRestore_skipsOversizedNonRegularAndSymlinkedAttachments() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        let (manifest, _) = try XCTUnwrap(AllDataManifest.load(in: folder, required: true))
+        let attachments = manifest.files.filter { $0.value.rows == nil }.keys.sorted()
+        XCTAssertGreaterThanOrEqual(attachments.count, 4)
+        try makeLegacy(folder)
+        try wipe()
+
+        let oversized = try FileHandle(forWritingTo: folder.appendingPathComponent(attachments[0]))
+        try oversized.truncate(atOffset: UInt64(DocumentImport.maxFileSize + 1))
+        try oversized.close()
+        let directory = folder.appendingPathComponent(attachments[1])
+        let symlink = folder.appendingPathComponent(attachments[2])
+        let manager = FileManager.default
+        try manager.removeItem(at: directory)
+        try manager.removeItem(at: symlink)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        try manager.createSymbolicLink(at: symlink, withDestinationURL: folder.appendingPathComponent(attachments[3]))
+
+        let result = try await restore(folder)
+        XCTAssertEqual(result.filesMissing, 3)
+        XCTAssertEqual(result.filesRestored, seededFiles - 3)
+        XCTAssertGreaterThan(result.imported, 0)
+    }
+
+    func test_legacyRestore_rejectsSymlinkedExportRootAndInvalidCSVs() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        try makeLegacy(folder)
+        try wipe()
+        let parent = folder.deletingLastPathComponent()
+        let actual = parent.appendingPathComponent("Actual Export")
+        let manager = FileManager.default
+        try manager.moveItem(at: folder, to: actual)
+        try manager.createSymbolicLink(at: folder, withDestinationURL: actual)
+
+        XCTAssertThrowsError(try DataRestoreService.exportRoot(for: parent)) {
+            XCTAssertEqual($0 as? DataRestoreService.RestoreError, .notAnExport)
+        }
+        XCTAssertThrowsError(try DataRestoreService.exportRoot(for: folder))
+
+        try manager.removeItem(at: folder)
+        try manager.moveItem(at: actual, to: folder)
+        let parentAlias = try makeRecoveryDirectory().appendingPathComponent("Parent Alias")
+        try manager.createSymbolicLink(at: parentAlias, withDestinationURL: parent)
+        XCTAssertThrowsError(try DataRestoreService.exportRoot(for: parentAlias)) {
+            XCTAssertEqual($0 as? DataRestoreService.RestoreError, .notAnExport)
+        }
+
+        let csv = folder.appendingPathComponent("clients.csv")
+        let sibling = parent.appendingPathComponent("other.csv")
+        try manager.moveItem(at: csv, to: sibling)
+        try manager.createSymbolicLink(at: csv, withDestinationURL: sibling)
+        for kind in ["symlink", "directory"] {
+            do {
+                _ = try await restore(parent)
+                XCTFail("Expected the CSV \(kind) to be rejected")
+            } catch let error as ReplacementRestore.Error {
+                XCTAssertEqual(error, .invalidBundle)
+            }
+            XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Horse>()), 0)
+            try manager.removeItem(at: csv)
+            if kind == "symlink" { try manager.createDirectory(at: csv, withIntermediateDirectories: false) }
+        }
+    }
+
     func test_folderAroundTheExport_isAccepted() async throws {
         try seed()
         let folder = try await exportAllData()
@@ -1158,6 +1225,39 @@ final class AllDataRestoreTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    func test_replacement_rejectsOversizedAttachmentBeforeStaging() async throws {
+        let root = try makeRecoveryDirectory()
+        try usePersistentStore(in: root)
+        try seed()
+        let before = try snapshot()
+        let folder = try await exportAllData()
+        let (manifest, _) = try XCTUnwrap(AllDataManifest.load(in: folder, required: true))
+        let path = try XCTUnwrap(manifest.files.first { $0.value.rows == nil }?.key)
+        let url = folder.appendingPathComponent(path)
+        let attachment = try FileHandle(forWritingTo: url)
+        try attachment.truncate(atOffset: UInt64(DocumentImport.maxFileSize + 1))
+        try attachment.close()
+        try makeLegacy(folder)
+        XCTAssertThrowsError(try AllDataManifest.write(in: folder, options: options)) {
+            guard let error = $0 as? DocumentImport.ImportError, case .fileTooLarge(let bytes) = error else {
+                return XCTFail("Expected the export to report the attachment size")
+            }
+            XCTAssertEqual(bytes, DocumentImport.maxFileSize + 1)
+        }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        try replaceManifestEntry(in: folder, manifest: manifest, path: path, data: data)
+
+        XCTAssertThrowsError(try AllDataManifest.load(in: folder, required: true)) {
+            XCTAssertEqual($0 as? ReplacementRestore.Error, .invalidBundle)
+        }
+        let recovery = ReplacementRestore(directory: root.appendingPathComponent("recovery"))
+        XCTAssertThrowsError(try recovery.replace(from: folder, in: container, keepDocuments: false, progress: nil, step: nil)) {
+            XCTAssertEqual($0 as? ReplacementRestore.Error, .invalidBundle)
+        }
+        XCTAssertFalse(recovery.hasPending)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     /// Rewrites one CSV of an export and lists its new bytes in the manifest,
     /// so only the checks on its contents can object.
     private func rewrite(_ kind: CSVExportKind, in folder: URL, _ change: (inout [[String]]) -> Void) throws {
@@ -1262,6 +1362,38 @@ final class AllDataRestoreTests: XCTestCase {
         }
     }
 
+    func test_oversizedCSVRowFailsLegacyAndManifestedRestore() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        let (manifest, _) = try XCTUnwrap(AllDataManifest.load(in: folder, required: true))
+        let name = "clients.csv"
+        let url = folder.appendingPathComponent(name)
+        var csv = try Data(contentsOf: url)
+        csv.append(contentsOf: "\"".utf8)
+        csv.append(Data(repeating: 0x78, count: CSVReader.maxRowBytes))
+        try csv.write(to: url)
+        try replaceManifestEntry(in: folder, manifest: manifest, path: name, data: csv)
+        try wipe()
+
+        for format in ["manifested", "legacy"] {
+            do {
+                _ = try await restore(folder)
+                XCTFail("Expected the oversized row in the \(format) restore to be rejected")
+            } catch let error as CSVReaderError {
+                XCTAssertEqual(error, .rowTooLarge)
+            }
+            XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Horse>()), 0)
+            if format == "manifested" { try makeLegacy(folder) }
+        }
+    }
+
+    private func replaceManifestEntry(in folder: URL, manifest: AllDataManifest, path: String, data: Data) throws {
+        var entries = manifest.files
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        entries[path] = AllDataManifest.Entry(bytes: Int64(data.count), sha256: digest, rows: manifest.files[path]?.rows)
+        let updated = AllDataManifest(version: manifest.version, timeZone: manifest.timeZone, locale: manifest.locale, files: entries)
+        try JSONEncoder().encode(updated).write(to: folder.appendingPathComponent(AllDataManifest.fileName))
+    }
     func test_danglingManifestIsRejectedInsteadOfRestoredAsLegacy() async throws {
         let root = try makeRecoveryDirectory()
         try usePersistentStore(in: root)
