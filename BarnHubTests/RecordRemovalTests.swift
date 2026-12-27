@@ -182,7 +182,7 @@ final class RecordRemovalTests: XCTestCase {
         try RecordRemoval.deleteAllData(in: container, retaining: .init(), progress: { progress.append($0) }) {
             // The first deletion save removes the supply, before the owner batch.
             guard !deleted else { return }
-            let other = ModelContext(container)
+            let other = ModelContext(self.container)
             let target: Horse? = other.existingModel(for: deletedID)
             other.delete(try XCTUnwrap(target))
             try other.save()
