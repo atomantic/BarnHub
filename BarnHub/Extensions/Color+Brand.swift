@@ -10,6 +10,7 @@ extension Color {
                                       dark: Color(red: 255/255, green: 168/255, blue: 168/255))
     static let barnWarningAmber = Color(light: Color(red: 154/255, green: 77/255, blue: 0),
                                         dark: Color(red: 255/255, green: 188/255, blue: 113/255))
+    // Filled controls and banners pair this shade with white text.
     static let barnGreenFill = Color(light: Color(red: 59/255, green: 104/255, blue: 50/255),
                                      dark: Color(red: 46/255, green: 90/255, blue: 39/255))
     static let barnErrorFill = Color(red: 185/255, green: 28/255, blue: 28/255)
@@ -56,6 +57,7 @@ extension Color {
 
 extension ShapeStyle where Self == Color {
     static var barnGreen: Color { .barnGreen }
+    static var barnGreenFill: Color { .barnGreenFill }
     static var barnBrown: Color { .barnBrown }
     static var barnTan: Color { .barnTan }
     static var barnOffWhite: Color { .barnOffWhite }

@@ -7,6 +7,8 @@ struct BarnNoteListView: View {
 
     @State private var selectedCategory: BarnNoteCategory?
     @State private var toast = ToastState()
+    @State private var pendingDeletion: [PersistentIdentifier] = []
+    @State private var showDeleteConfirmation = false
 
     private func noteList(_ notes: [BarnNote]) -> some View {
         let days = BarnNoteDay.group(notes)  // once per render
@@ -32,9 +34,21 @@ struct BarnNoteListView: View {
                                 noteRow(note)
                             }
                             .foregroundStyle(.primary)  // not .tint(.primary): a hierarchical tint can loop endlessly on Mac Catalyst
+                            .contextMenu {
+                                Button {
+                                    router.navigate(to: BarnRoute.barnNoteEdit(note.persistentModelID))
+                                } label: {
+                                    Label("Edit", systemImage: "pencil")
+                                }
+                                Button(role: .destructive) {
+                                    confirmDeletion([note.persistentModelID])
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
                         }
                         .onDelete { offsets in
-                            deleteNotes(from: day.notes, at: offsets)
+                            confirmDeletion(offsets.map { day.notes[$0].persistentModelID })
                         }
                     }
                 }
@@ -54,6 +68,18 @@ struct BarnNoteListView: View {
             } label: {
                 Label("New Note", systemImage: "plus")
             }
+        }
+        .overlay {
+            ConfirmationDialog(
+                isPresented: $showDeleteConfirmation,
+                title: pendingDeletion.count > 1 ? "Delete" : "Delete Note",
+                message: pendingDeletion.count > 1
+                    ? "Are you sure you want to delete these notes?"
+                    : "Are you sure you want to delete this note?",
+                confirmTitle: "Delete",
+                confirmRole: .destructive,
+                onConfirm: deleteRecords
+            )
         }
         .toast(toast)
     }
@@ -131,11 +157,21 @@ struct BarnNoteListView: View {
         }
     }
 
-    private func deleteNotes(from groupNotes: [BarnNote], at offsets: IndexSet) {
-        guard modelContext.deleteWithLogging(offsets.map { groupNotes[$0] }) else {
+    private func confirmDeletion(_ ids: [PersistentIdentifier]) {
+        pendingDeletion = ids
+        showDeleteConfirmation = true
+    }
+
+    private func deleteRecords() {
+        let records: [BarnNote] = pendingDeletion.compactMap { modelContext.existingModel(for: $0) }
+        pendingDeletion = []
+        guard !records.isEmpty else { return }
+        guard modelContext.deleteWithLogging(records) else {
             toast.show(appLocalized("Failed to delete data"), isError: true)
             return
         }
-        toast.show(appLocalized("Note deleted"))
+        toast.show(records.count > 1
+            ? appLocalized("Notes deleted", comment: "Confirmation after deleting multiple notes")
+            : appLocalized("Note deleted", comment: "Confirmation after deleting a note"))
     }
 }

@@ -2,31 +2,19 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 
-private func purgeTemporaryData() {
-    ShareTempFiles.purgeAll()
-    PhotoDecodeCache.shared.removeAll()
-    RecentLogBuffer.shared.removeAll()
-}
-
 struct DataManagementView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(ReplacementRestoreJob.self) private var replacement
+    @Environment(DataOperationCoordinator.self) private var jobs
     @Environment(NotificationService.self) private var notificationService
     @State private var toast = ToastState()
     @State private var showImportPicker = false
-    @State private var exportFile: SharedFile?
     @State private var importType: ImportDataType?
     @State private var showImportConfirmation = false
     @State private var pendingImportURL: URL?
-    @State private var importResult: DataImportService.ImportResult?
-    @State private var showImportResult = false
     /// The Delete All Data / Restore All Data dialog on screen, if any (#76).
     @State private var resetStep: DataResetStep?
     /// The picker is choosing an All Data folder to restore, not a CSV file.
     @State private var pickingFolder = false
-    @State private var restoreResult: DataRestoreService.Result?
-    @State private var showRestoreResult = false
-    @State private var csvJob = CSVJob()
 
     #if os(macOS)
     /// The Settings window's Data tab: a native grouped form with compact
@@ -157,16 +145,17 @@ struct DataManagementView: View {
 
     var body: some View {
         dataContent
-        .disabled(csvJob.title != nil)
-        .overlay { csvProgressOverlay }
+        .disabled(!jobs.canStart)
+        .overlay { if jobs.active != nil { DataOperationProgress() } }
         #if os(macOS)
         .navigationTitle("Data")  // matches its Settings tab
         #else
         .navigationTitle("Import / Export")
+        .navigationBarBackButtonHidden(jobs.active != nil)
         #endif
         .inlineNavTitle()
         .toast(toast)
-        .shareSheet($exportFile)
+        .shareSheet(Binding(get: { jobs.exportFile }, set: { if $0 == nil { jobs.dismissExport() } }))
         .fileImporter(
             isPresented: $showImportPicker,
             allowedContentTypes: pickingFolder ? [.folder] : [.commaSeparatedText, .plainText],
@@ -188,18 +177,20 @@ struct DataManagementView: View {
             )
         }
         .overlay { resetDialog }
-        .alert(importResult?.cancelled == true ? Text("Import Cancelled") : Text("Import Complete"), isPresented: $showImportResult) {
+        .alert(jobs.importResult?.cancelled == true ? Text("Import Cancelled") : Text("Import Complete"),
+               isPresented: Binding(get: { jobs.importResult != nil }, set: { if !$0 { jobs.dismissImport() } })) {
             Button("OK") {}
         } message: {
-            if let r = importResult {
-                Text(importSummary(r))
-            }
+            if let result = jobs.importResult { Text(importSummary(result)) }
         }
-        .alert("Restore Complete", isPresented: $showRestoreResult) {
-            Button("OK") {}
-        } message: {
-            if let r = restoreResult {
-                Text(Self.restoreSummary(r))
+        .overlay(alignment: .top) {
+            if let notice = jobs.notice {
+                ToastView(message: notice.message, isError: notice.isError)
+                    .padding(.top, 8)
+                    .task(id: notice.id) {
+                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                        jobs.dismissNotice(notice.id)
+                    }
             }
         }
 
@@ -240,35 +231,8 @@ struct DataManagementView: View {
             deleteAllData(keepDocuments: keepDocuments)
         case .deleteThenRestore(let url, let keepDocuments):
             resetStep = nil
-            replacement.start(from: url, keepDocuments: keepDocuments, context: modelContext,
-                              notifications: notificationService)
-        }
-    }
-
-    // MARK: - CSV Progress
-
-    @ViewBuilder
-    private var csvProgressOverlay: some View {
-        if let title = csvJob.title {
-            VStack(spacing: 12) {
-                Text(csvJob.isCancelling ? appLocalized("Cancelling…", comment: "Progress title after tapping Cancel while an export, import or restore stops and undoes its work") : title)
-                    .font(.headline)
-                ProgressView(value: csvJob.progress)
-                    .frame(width: 220)
-                if let detail = csvJob.detail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                if csvJob.isCancellable {
-                    Button("Cancel", role: .cancel) { csvJob.cancel() }
-                        .disabled(csvJob.isCancelling)
-                }
-            }
-            .padding(20)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-            .shadow(radius: 8)
+            jobs.startReplacement(from: url, keepDocuments: keepDocuments, context: modelContext,
+                                  notifications: notificationService)
         }
     }
 
@@ -276,57 +240,8 @@ struct DataManagementView: View {
 
     private func exportData(_ type: ExportDataType) {
         // The export reads the store from a background context, so flush pending edits first.
-        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
-        let container = modelContext.container
-        let options = CSVOptions()
-        let title = appLocalized("Exporting…", comment: "CSV export progress title")
-        if type == .all {
-            // Writes into its own tmp/BarnHubShare/<UUID>/BarnHub Export/ folder,
-            // which it deletes itself on failure or cancel.
-            csvJob.run(title: title) { progress, step in
-                let actor = CSVDataActor(modelContainer: container)
-                return Optional(try await actor.exportAllData(options: options, progress: progress, step: step))
-            } onSuccess: { showExport($0, type) } onFailure: { exportFailed($0, shareFolder: nil) }
-            return
-        }
-
-        // Each single-file export gets its own tmp/BarnHubShare/<UUID>/ folder,
-        // deleted when the share sheet closes (or at the next launch).
-        let shareFolder: URL
-        do {
-            shareFolder = try ShareTempFiles.makeShareFolder()
-        } catch {
-            BarnHubLogger.error("Failed to create export directory \(BarnHubLogger.errorSummary(error))")
-            toast.show(appLocalized("Export failed"), isError: true)
-            return
-        }
-        csvJob.run(title: title) { progress, _ in
-            let actor = CSVDataActor(modelContainer: container)
-            let urls = try await actor.export(type.kinds, to: shareFolder, filePrefix: "barnhub_", options: options, progress: progress)
-            return urls.first
-        } onSuccess: { url in
-            if url == nil { ShareTempFiles.discardShareFolder(shareFolder) }
-            showExport(url, type)
-        } onFailure: { exportFailed($0, shareFolder: shareFolder) }
-    }
-
-    private func showExport(_ url: URL?, _ type: ExportDataType) {
-        guard let url else {
-            toast.show(appLocalized("Export failed"), isError: true)
-            return
-        }
-        exportFile = SharedFile(url: url)
-        BarnHubLogger.success("Exported \(type.label) files=\(type.kinds.count)")
-    }
-
-    private func exportFailed(_ error: Error, shareFolder: URL?) {
-        if let shareFolder { ShareTempFiles.discardShareFolder(shareFolder) }
-        if error is CancellationError {
-            toast.show(appLocalized("Export cancelled", comment: "Toast after the user cancels a CSV export"))
-        } else {
-            BarnHubLogger.error("Export failed \(BarnHubLogger.errorSummary(error))")
-            toast.show(appLocalized("Export failed"), isError: true)
-        }
+        guard jobs.canStart, modelContext.prepareForEdit(reportingTo: toast) else { return }
+        jobs.export(type, container: modelContext.container)
     }
 
     // MARK: - Import
@@ -352,28 +267,8 @@ struct DataManagementView: View {
         guard let url = pendingImportURL, let type = importType else { return }
         pendingImportURL = nil
 
-        guard url.startAccessingSecurityScopedResource() else {
-            toast.show(appLocalized("Cannot access file"), isError: true)
-            return
-        }
-
-        let container = modelContext.container
-        let options = CSVOptions()
-        csvJob.run(title: appLocalized("Importing…", comment: "CSV import progress title"),
-                   suspending: notificationService) { progress, _ in
-            defer { url.stopAccessingSecurityScopedResource() }
-            let actor = CSVDataActor(modelContainer: container)
-            return try await actor.importCSV(type, from: url, options: options, progress: progress)
-        } onSuccess: { result in
-            importResult = result
-            showImportResult = true
-        } onFailure: { error in
-            if error is CocoaError {
-                toast.show(appLocalized("Could not read file"), isError: true)
-            } else {
-                toast.show(appLocalized("Import failed: \(error.localizedDescription)", comment: "Import error"), isError: true)
-            }
-        }
+        guard jobs.canStart, modelContext.prepareForEdit(reportingTo: toast) else { return }
+        jobs.importCSV(type, from: url, container: modelContext.container, notifications: notificationService)
     }
 
     private func importSummary(_ r: DataImportService.ImportResult) -> String {
@@ -416,26 +311,8 @@ struct DataManagementView: View {
 
     private func performRestore(_ url: URL) {
         // The restore reads through background contexts, so flush pending edits first.
-        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
-        let container = modelContext.container
-        let options = CSVOptions()
-        csvJob.run(title: appLocalized("Restoring…", comment: "Restore All Data progress title"),
-                   suspending: notificationService) { progress, step in
-            // A picked folder is security scoped on iOS and in the Mac sandbox;
-            // otherwise reading still works or reports a real error.
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let actor = CSVDataActor(modelContainer: container)
-            return try await actor.restoreAllData(from: url, options: options, progress: progress, step: step)
-        } onSuccess: { result in
-            restoreResult = result
-            showRestoreResult = true
-            // Same hook as a save on the main context, so reminders get scheduled.
-            NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)
-        } onFailure: { error in
-            let failure = DataResetStep.restoreFailure(error)
-            toast.show(failure.message, isError: failure.isError)
-        }
+        guard jobs.canStart, modelContext.prepareForEdit(reportingTo: toast) else { return }
+        jobs.restore(from: url, context: modelContext, notifications: notificationService)
     }
 
     fileprivate static func restoreSummary(_ r: DataRestoreService.Result) -> String {
@@ -465,22 +342,8 @@ struct DataManagementView: View {
     /// The deletes already saved cannot be cancelled.
     private func deleteAllData(keepDocuments: Bool) {
         // Pending edits are saved first so they're deleted too, not saved again afterwards.
-        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
-        let container = modelContext.container
-        csvJob.run(title: appLocalized("Deleting…", comment: "Delete All Data progress title"), isCancellable: false,
-                   suspending: notificationService) { progress, _ in
-            let actor = CSVDataActor(modelContainer: container)
-            try await actor.deleteAllData(keepDocuments: keepDocuments, progress: progress)
-        } onSuccess: {
-            purgeTemporaryData()
-            notificationService.cancelAllNotifications()
-            // Same hook as a save on the main context, so derived state re-syncs.
-            NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)
-            toast.show(appLocalized("All data deleted"))
-        } onFailure: { error in
-            BarnHubLogger.error("Failed to delete all data \(BarnHubLogger.errorSummary(error))")
-            toast.show(appLocalized("Failed to delete data"), isError: true)
-        }
+        guard jobs.canStart, modelContext.prepareForEdit(reportingTo: toast) else { return }
+        jobs.deleteAllData(keepDocuments: keepDocuments, context: modelContext, notifications: notificationService)
     }
 
     // MARK: - Row Views
@@ -508,26 +371,6 @@ struct DataManagementView: View {
 
 // MARK: - Types
 
-private enum ExportDataType {
-    case horses, clients, transactions, all
-    var kinds: [CSVExportKind] {
-        switch self {
-        case .horses: return [.horses]
-        case .clients: return [.clients]
-        case .transactions: return [.transactions]
-        case .all: return CSVExportKind.allCases
-        }
-    }
-    var label: String {
-        switch self {
-        case .horses: return "horses"
-        case .clients: return "clients"
-        case .transactions: return "transactions"
-        case .all: return "all data"
-        }
-    }
-}
-
 enum ImportDataType {
     case horses, clients, transactions
     var label: String {
@@ -546,82 +389,6 @@ enum ImportDataType {
     }
 }
 
-
-/// A CSV import, export or restore, or Delete All Data, running off the main
-/// actor with progress and (except for Delete All Data) cancel.
-@MainActor
-@Observable
-private final class CSVJob {
-    /// Non-nil while a job runs; shown above the progress bar.
-    private(set) var title: String?
-    /// Which file an export is writing, shown below the bar.
-    private(set) var detail: String?
-    private(set) var progress: Double = 0
-    /// Cancel was tapped; the job is stopping (a restore undoes what it added).
-    private(set) var isCancelling = false
-    /// The overlay offers Cancel. Delete All Data doesn't: its saved deletes can't be undone.
-    private(set) var isCancellable = true
-    private var task: Task<Void, Never>?
-
-    /// `suspending` is paused for as long as the job runs, until after its
-    /// callback. A refused start never pauses it.
-    func run<T: Sendable>(
-        title: String,
-        isCancellable: Bool = true,
-        suspending notifications: NotificationService? = nil,
-        work: @escaping @Sendable (@escaping CSVProgressHandler, @escaping CSVStepHandler) async throws -> T,
-        onSuccess: @escaping (T) -> Void,
-        onFailure: @escaping (Error) -> Void
-    ) {
-        guard task == nil else { return }
-        self.title = title
-        detail = nil
-        progress = 0
-        isCancelling = false
-        self.isCancellable = isCancellable
-        notifications?.beginBulkStoreOperation()
-        let report: CSVProgressHandler = { [weak self] value in
-            Task { @MainActor in self?.progress = value }
-        }
-        let step: CSVStepHandler = { [weak self] index, count, kind in
-            Task { @MainActor in
-                guard self?.title != nil else { return }
-                // The file name is one value, so the key matches the catalog's "Step %lld of %lld: %@".
-                self?.detail = appLocalized("Step \(index) of \(count): \(kind.rawValue + ".csv")",
-                                            comment: "Export or restore progress: which file is being written or read, e.g. Step 3 of 17: transactions.csv")
-            }
-        }
-        task = Task {
-            // Detached so the @ModelActor is created, and runs, off the main thread.
-            let worker = Task.detached(priority: .userInitiated) { try await work(report, step) }
-            let outcome: Swift.Result<T, Error>
-            do {
-                outcome = .success(try await withTaskCancellationHandler {
-                    try await worker.value
-                } onCancel: {
-                    worker.cancel()
-                })
-            } catch {
-                outcome = .failure(error)
-            }
-            self.title = nil
-            self.detail = nil
-            self.isCancelling = false
-            self.task = nil
-            switch outcome {
-            case .success(let value): onSuccess(value)
-            case .failure(let error): onFailure(error)
-            }
-            notifications?.endBulkStoreOperation()
-        }
-    }
-
-    func cancel() {
-        guard let task, isCancellable, !isCancelling else { return }
-        isCancelling = true
-        task.cancel()
-    }
-}
 
 // MARK: - Delete / Restore Steps
 
@@ -730,114 +497,65 @@ enum DataResetAction: Equatable {
     case deleteThenRestore(URL, keepDocuments: Bool)
 }
 
+private struct DataOperationProgress: View {
+    @Environment(DataOperationCoordinator.self) private var jobs
 
-/// Shared by the main window and macOS Settings so recovery blocks editing
-/// from either entry point while the journal is pending.
-@MainActor @Observable
-final class ReplacementRestoreJob {
-    private let recovery: ReplacementRestore
-    fileprivate let job = CSVJob()
-    private(set) var pending: Bool
-    private(set) var failure: String?
-    private(set) var result: DataRestoreService.Result?
-    /// The service paused for this replacement. It stays paused while the
-    /// journal is pending, since the store may be only partly replaced.
-    private var suspended: NotificationService?
-
-    init(recovery: ReplacementRestore) {
-        self.recovery = recovery
-        pending = recovery.hasPending
-    }
-
-    var isVisible: Bool { pending || job.title != nil || failure != nil || result != nil }
-
-    func start(from folder: URL? = nil, keepDocuments: Bool = false, context: ModelContext,
-               notifications: NotificationService) {
-        guard job.title == nil else { return }
-        failure = nil
-        let container = context.container
-        do {
-            guard container.configurations.first?.isStoredInMemoryOnly == false else {
-                throw ReplacementRestore.Error.noPersistentStore
+    var body: some View {
+        if let title = jobs.title {
+            VStack(spacing: 12) {
+                Text(jobs.isCancelling ? appLocalized("Cancelling…", comment: "Progress title after tapping Cancel while an export, import or restore stops and undoes its work") : title)
+                    .font(.headline)
+                ProgressView(value: jobs.progress)
+                    .frame(width: 220)
+                if let detail = jobs.detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                if jobs.isCancellable {
+                    Button("Cancel", role: .cancel) { jobs.cancel() }
+                        .disabled(jobs.isCancelling)
+                }
             }
-            if folder != nil, context.hasChanges { try context.save() }
-        } catch {
-            failure = error.localizedDescription
-            return
+            .padding(20)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .shadow(radius: 8)
         }
-
-        let recovery = self.recovery
-        // A resume after a failure is still paused from the first attempt.
-        if suspended == nil {
-            notifications.beginBulkStoreOperation()
-            suspended = notifications
-        }
-        job.run(title: appLocalized("Restoring…", comment: "Restore All Data progress title"), isCancellable: false) { progress, step in
-            let actor = CSVDataActor(modelContainer: container)
-            return try await actor.replaceAllData(from: folder, recovery: recovery, keepDocuments: keepDocuments,
-                                                  progress: progress, step: step)
-        } onSuccess: { result in
-            self.pending = false
-            self.result = result
-            purgeTemporaryData()
-            notifications.cancelAllNotifications()
-            NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: context)
-            self.resumeNotifications()
-        } onFailure: { error in
-            self.pending = recovery.hasPending
-            BarnHubLogger.error("Replacement restore failed \(BarnHubLogger.errorSummary(error))")
-            if (error as? CocoaError)?.code == .fileWriteOutOfSpace {
-                self.failure = appLocalized("Free some storage, then try again.", comment: "Replacement restore ran out of disk space")
-            } else {
-                self.failure = error.localizedDescription
-            }
-            if !self.pending { self.resumeNotifications() }
-        }
-    }
-
-    private func resumeNotifications() {
-        suspended?.endBulkStoreOperation()
-        suspended = nil
-    }
-
-    func dismiss() {
-        failure = nil
-        result = nil
     }
 }
 
-struct ReplacementRecoveryView: View {
+struct DataOperationStatusView: View {
     @Environment(\.modelContext) private var context
-    @Environment(ReplacementRestoreJob.self) private var replacement
+    @Environment(DataOperationCoordinator.self) private var jobs
     @Environment(NotificationService.self) private var notificationService
 
     var body: some View {
         VStack(spacing: 16) {
-            if let title = replacement.job.title {
-                Text(title).font(.headline)
-                if let detail = replacement.job.detail {
-                    ProgressView(value: replacement.job.progress) { Text(detail) }
-                        .frame(maxWidth: 320)
-                } else {
-                    ProgressView()
-                }
-            } else if replacement.pending {
+            if jobs.active != nil {
+                DataOperationProgress()
+            } else if jobs.hasPendingReplacement {
                 Text("Replacement Interrupted").font(.headline)
                 Text("Resume the replacement using the backup saved on this device.")
-                if let failure = replacement.failure { Text(failure).foregroundStyle(.secondary) }
+                if case .replacementFailure(let failure) = jobs.bulkResult {
+                    Text(failure).foregroundStyle(.secondary)
+                }
                 Button("Resume Replacement") {
-                    replacement.start(context: context, notifications: notificationService)
+                    jobs.startReplacement(context: context, notifications: notificationService)
                 }
                     .buttonStyle(.borderedProminent)
-            } else {
-                if let result = replacement.result {
+            } else if let result = jobs.bulkResult {
+                switch result {
+                case .restored(let result):
                     Text("Restore Complete").font(.headline)
                     Text(DataManagementView.restoreSummary(result))
-                } else if let failure = replacement.failure {
+                case .message(let message):
+                    Text(message)
+                case .replacementFailure(let failure):
                     Text("Restore Didn't Finish").font(.headline)
                     Text(failure)
                 }
-                Button("OK") { replacement.dismiss() }.buttonStyle(.borderedProminent)
+                Button("OK") { jobs.dismissBulkResult() }.buttonStyle(.borderedProminent)
             }
         }
         .multilineTextAlignment(.center)

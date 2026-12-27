@@ -1,4 +1,5 @@
 import XCTest
+import SwiftData
 @testable import BarnHub
 
 /// The Delete All Data and Restore All Data dialog steps (#76).
@@ -63,5 +64,61 @@ final class DataResetStepTests: XCTestCase {
                        "Restore failed. Nothing was added.")
         XCTAssertEqual(DataResetStep.restoreFailure(DataRestoreService.RestoreError.notAnExport).message,
                        DataRestoreService.RestoreError.notAnExport.localizedDescription)
+    }
+}
+
+/// The app and every Data screen share the coordinator; no view needs to be
+/// mounted while the worker finishes.
+@MainActor
+final class DataOperationCoordinatorTests: XCTestCase {
+    func testActiveExportRejectsAllOtherJobsAndKeepsFileUntilDismissed() async throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let jobs = DataOperationCoordinator(recovery: ReplacementRestore(directory: folder))
+
+        let export = try XCTUnwrap(jobs.export(.horses, container: container))
+        // These calls run in the same MainActor turn, before the worker can finish.
+        XCTAssertEqual(jobs.active, .export)
+        XCTAssertFalse(jobs.blocksEditing)
+        XCTAssertNil(jobs.export(.clients, container: container))
+        jobs.importCSV(.clients, from: folder, container: container)
+        XCTAssertNil(jobs.restore(from: folder, context: container.mainContext))
+        jobs.deleteAllData(keepDocuments: false, context: container.mainContext)
+        jobs.startReplacement(from: folder, context: container.mainContext)
+        XCTAssertEqual(jobs.active, .export)
+        XCTAssertNil(jobs.bulkResult)
+        XCTAssertNil(jobs.notice)
+
+        await export.value
+        let file = try XCTUnwrap(jobs.exportFile?.url)
+        defer { ShareTempFiles.discardShareFolder(file.deletingLastPathComponent()) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertNil(jobs.active)
+        XCTAssertNil(jobs.export(.clients, container: container))
+        jobs.dismissExport()
+        XCTAssertNil(jobs.exportFile)
+        XCTAssertTrue(jobs.canStart)
+        #if os(iOS)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        #endif
+    }
+
+    func testRestoreBlocksEditingAndKeepsFailureUntilAcknowledged() async throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let jobs = DataOperationCoordinator(recovery: ReplacementRestore(directory: missing))
+        let restore = try XCTUnwrap(jobs.restore(from: missing, context: container.mainContext))
+
+        XCTAssertTrue(jobs.blocksEditing)
+        XCTAssertNil(jobs.export(.horses, container: container))
+        await restore.value
+        XCTAssertNil(jobs.active)
+        guard case .message = jobs.bulkResult else { return XCTFail("Expected retained restore failure") }
+        XCTAssertFalse(jobs.canStart)
+        jobs.dismissBulkResult()
+        XCTAssertFalse(jobs.blocksEditing)
+        XCTAssertTrue(jobs.canStart)
     }
 }

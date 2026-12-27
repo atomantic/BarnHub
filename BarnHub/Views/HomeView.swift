@@ -216,7 +216,7 @@ private struct HomeDashboard: View {
 
     private var headerSection: some View {
         ZStack(alignment: .bottom) {
-            Color.barnGreen
+            Color.barnGreenFill
                 #if os(macOS)
                 .frame(height: 200)
                 #else

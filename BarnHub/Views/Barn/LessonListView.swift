@@ -7,6 +7,8 @@ struct LessonListView: View {
 
     @State private var showUpcomingOnly = false
     @State private var toast = ToastState()
+    @State private var pendingDeletion: [PersistentIdentifier] = []
+    @State private var showDeleteConfirmation = false
 
     /// A row's lesson, with its next date when Upcoming already worked it out to sort by.
     private typealias Entry = (lesson: Lesson, displayDate: Date?)
@@ -41,11 +43,21 @@ struct LessonListView: View {
                             lessonRow(lesson, displayDate: displayDate ?? (lesson.isRecurring ? lesson.scheduledDate() ?? lesson.date : lesson.recurrenceAnchor))
                         }
                         .foregroundStyle(.primary)  // not .tint(.primary): a hierarchical tint can loop endlessly on Mac Catalyst
+                        .contextMenu {
+                            Button {
+                                router.navigate(to: BarnRoute.lessonEdit(lesson.persistentModelID))
+                            } label: {
+                                Label("Edit", systemImage: "pencil")
+                            }
+                            Button(role: .destructive) {
+                                confirmDeletion([lesson.persistentModelID])
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
                     }
                     .onDelete { offsets in
-                        if !modelContext.deleteWithLogging(offsets.map { entries[$0].lesson }) {
-                            toast.show(appLocalized("Failed to delete data"), isError: true)
-                        }
+                        confirmDeletion(offsets.map { entries[$0].lesson.persistentModelID })
                     }
                 }
             }
@@ -58,7 +70,6 @@ struct LessonListView: View {
         }
         .navigationTitle("Lessons")
         .inlineNavTitle()
-        .toast(toast)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -82,6 +93,19 @@ struct LessonListView: View {
                 }
             }
         }
+        .overlay {
+            ConfirmationDialog(
+                isPresented: $showDeleteConfirmation,
+                title: pendingDeletion.count > 1 ? "Delete" : "Delete Lesson",
+                message: pendingDeletion.count > 1
+                    ? "Are you sure you want to delete these lessons?"
+                    : "Are you sure you want to delete this lesson?",
+                confirmTitle: "Delete",
+                confirmRole: .destructive,
+                onConfirm: deleteRecords
+            )
+        }
+        .toast(toast)
     }
 
     private func lessonRow(_ lesson: Lesson, displayDate: Date) -> some View {
@@ -127,5 +151,23 @@ struct LessonListView: View {
             }
         }
         .padding(.vertical, 2)
+    }
+
+    private func confirmDeletion(_ ids: [PersistentIdentifier]) {
+        pendingDeletion = ids
+        showDeleteConfirmation = true
+    }
+
+    private func deleteRecords() {
+        let records: [Lesson] = pendingDeletion.compactMap { modelContext.existingModel(for: $0) }
+        pendingDeletion = []
+        guard !records.isEmpty else { return }
+        guard modelContext.deleteWithLogging(records) else {
+            toast.show(appLocalized("Failed to delete data"), isError: true)
+            return
+        }
+        toast.show(records.count > 1
+            ? appLocalized("Lessons deleted", comment: "Confirmation after deleting multiple lessons")
+            : appLocalized("Lesson deleted", comment: "Confirmation after deleting a lesson"))
     }
 }

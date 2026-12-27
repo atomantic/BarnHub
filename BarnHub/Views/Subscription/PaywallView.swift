@@ -328,7 +328,7 @@ struct PaywallView: View {
             .padding(.vertical, 16)
             .background(
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(canPurchase ? Color.barnGreen : Color.barnGreen.opacity(0.4))
+                    .fill(Color.barnGreenFill.opacity(canPurchase ? 1 : 0.4))
             )
         }
         .disabled(!canPurchase)

@@ -45,7 +45,7 @@ struct BarnHubApp: App {
     @State private var notificationService = NotificationService()
     @State private var syncMonitor = SyncMonitor()
     @State private var careRecords: NewestCareRecordsStore
-    @State private var replacement = ReplacementRestoreJob(recovery: Self.replacementRecovery)
+    @State private var dataOperations = DataOperationCoordinator(recovery: Self.replacementRecovery)
     @AppStorage("net.shadowpuppet.BarnBook.appLocale") private var appLocaleID: String = ""
 
     private var appLocale: Locale {
@@ -146,16 +146,16 @@ struct BarnHubApp: App {
     /// Go and File ▸ New… would act behind, or collide with, a screen that has
     /// to be dealt with first.
     private var blocksMenuCommands: Bool {
-        replacement.isVisible || router.blocksForms || StorageMode.current == .inMemoryFallback
+        dataOperations.blocksEditing || router.blocksForms || StorageMode.current == .inMemoryFallback
     }
 
     private var mainContent: some View {
         Group {
             if StorageMode.current == .inMemoryFallback { StorageFailureView() }
-            else if replacement.isVisible { ReplacementRecoveryView() }
+            else if dataOperations.blocksEditing { DataOperationStatusView() }
             else { ContentView() }
         }
-        .environment(replacement)
+        .environment(dataOperations)
         .preferredColorScheme(appearanceManager.colorScheme)
         .environment(\.locale, appLocale)
         .environment(router)
@@ -257,10 +257,10 @@ struct BarnHubApp: App {
         Settings {
             Group {
                 if StorageMode.current == .inMemoryFallback { StorageFailureView() }
-                else if replacement.isVisible { ReplacementRecoveryView() }
+                else if dataOperations.blocksEditing { DataOperationStatusView() }
                 else { SettingsView() }
             }
-                .environment(replacement)
+                .environment(dataOperations)
                 .preferredColorScheme(appearanceManager.colorScheme)
                 .environment(\.locale, appLocale)
                 .environment(storeService)

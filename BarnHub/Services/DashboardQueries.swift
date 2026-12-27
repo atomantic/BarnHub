@@ -594,6 +594,7 @@ struct HomeSummary {
     let lowStock: [SupplyItem]
     let upcomingVet: [VetRecord]
     let upcomingFarrier: [FarrierVisit]
+    let upcomingDentist: [DentistVisit]
 
     init(_ inputs: Inputs, now: Date = .now, calendar: Calendar = .current) {
         month = TransactionTotals(inputs.monthTransactions)
@@ -618,6 +619,7 @@ struct HomeSummary {
         let weekOut = calendar.date(byAdding: .day, value: 7, to: now) ?? now
         upcomingVet = vet.filter { $0.nextDueDate.map { $0 >= now && $0 <= weekOut } ?? false }
         upcomingFarrier = farrier.filter { $0.nextDueDate.map { $0 >= now && $0 <= weekOut } ?? false }
+        upcomingDentist = dentist.filter { $0.nextDueDate.map { $0 >= now && $0 <= weekOut } ?? false }
 
         // Schedule tile: the next thing still to come today, e.g. "3:30 PM Lesson",
         // with the time in the app language's style (not cached; see CLAUDE.md).

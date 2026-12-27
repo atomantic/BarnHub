@@ -15,6 +15,7 @@ struct SupplyEditView: View {
     @State private var lastOrderedDate: Date?
     @State private var showLastOrderedDate = false
 
+    @State private var showDeleteConfirmation = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { supplyItemID == nil }
@@ -65,6 +66,15 @@ struct SupplyEditView: View {
                     )
                 }
             }
+
+            if !isNew && !wasDeletedElsewhere {
+                Section {
+                    Button("Delete Supply", role: .destructive) {
+                        showDeleteConfirmation = true
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
         }
         .navigationTitle(navigationTitleKey)
         .inlineNavTitle()
@@ -82,6 +92,18 @@ struct SupplyEditView: View {
             }
         }
         .task { loadExisting() }
+        .overlay {
+            if let item = existingItem {
+                ConfirmationDialog(
+                    isPresented: $showDeleteConfirmation,
+                    title: "Delete Supply",
+                    message: "Are you sure you want to delete \(item.name)?",
+                    confirmTitle: "Delete",
+                    confirmRole: .destructive,
+                    onConfirm: deleteRecord
+                )
+            }
+        }
         .deletedRecordNotice(wasDeletedElsewhere)
         .toast(toast)
     }
@@ -95,6 +117,14 @@ struct SupplyEditView: View {
         reorderThreshold = item.reorderThreshold
         lastOrderedDate = item.lastOrderedDate
         showLastOrderedDate = item.lastOrderedDate != nil
+    }
+
+    private func deleteRecord() {
+        guard let item = existingItem,
+              modelContext.prepareForEdit(reportingTo: toast) else { return }
+        modelContext.delete(item)
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        toast.showAndDismiss(appLocalized("Supply deleted", comment: "Confirmation after deleting the record"), dismiss: dismiss)
     }
 
     private func save() {

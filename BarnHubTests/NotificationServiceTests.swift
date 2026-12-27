@@ -951,17 +951,19 @@ final class NotificationServiceTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let service = makeService(FakeNotificationCenter())
-        let replacement = ReplacementRestoreJob(recovery: ReplacementRestore(directory: directory.appending(path: "recovery")))
+        let coordinator = DataOperationCoordinator(recovery: ReplacementRestore(directory: directory.appending(path: "recovery")))
 
-        replacement.start(from: directory.appending(path: "missing"), context: ModelContext(container),
-                          notifications: service)
+        coordinator.startReplacement(from: directory.appending(path: "missing"), context: ModelContext(container),
+                                     notifications: service)
         XCTAssertTrue(service.isSuspended)
 
         for _ in 0..<500 where service.isSuspended {
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTAssertNotNil(replacement.failure)
-        XCTAssertFalse(replacement.pending)
+        guard case .replacementFailure = coordinator.bulkResult else {
+            return XCTFail("Expected replacement failure result, got \(String(describing: coordinator.bulkResult))")
+        }
+        XCTAssertFalse(coordinator.hasPendingReplacement)
         XCTAssertFalse(service.isSuspended)
     }
 

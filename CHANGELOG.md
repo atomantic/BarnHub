@@ -8,6 +8,7 @@
 
 ### Improvements
 
+- Horse and client documents share the same import, preview, sharing, and deletion code (#153).
 - Schedule responds faster when you pick another day in the same month or switch between Day, Week and Month: events are no longer reloaded and rebuilt each time (#185).
 - Replacing your data from a backup needs less free storage and starts sooner: the backup is checked without writing a second temporary copy of its photos and documents. BarnHub still stops before deleting anything if there isn't room for the restored data (#188).
 - `./scripts/test.sh` also runs the unit tests natively on macOS (the new `BarnHubMacTests` target), so the Mac PDF and file-sharing code is tested before release (#180).
@@ -25,6 +26,11 @@
 
 ### Bug Fixes
 
+- Data transfers now share progress and results across windows. BarnHub prevents overlapping jobs and pauses editing while restoring or deleting barn data (#147).
+- The Week calendar shows all-day and midnight events above the hourly grid, and you can open them directly (#142).
+- Home Alerts now shows upcoming dentist visits and opens the Dentist Schedule when you select one (#140).
+- Delete lessons, barn notes, feed products, and supplies from their edit forms. On Mac, right-click lessons, notes, or feed products to edit or delete them (#138).
+- White text on green buttons and the Home banner is easier to read in Dark Mode (#133).
 - Delete reminders from the list or edit form on iPhone, iPad, and Mac. Deleting a reminder also clears its scheduled notification (#134).
 - Schedule announces the calendar view and what each navigation button does in VoiceOver, and the Mac legend uses matching event icons (#131).
 - Home tiles and dashboard rows can grow at accessibility text sizes. VoiceOver can navigate dashboard headings, identify where each See all button leads, and read each finance amount with its label (#129).

@@ -117,7 +117,7 @@ struct HomeActionItemsWidget: View {
     }
 }
 
-/// Low stock and vet or farrier visits coming due.
+/// Low stock and care visits coming due.
 struct HomeAlertsWidget: View {
     let summary: HomeSummary
     @Environment(Router.self) private var router
@@ -126,7 +126,8 @@ struct HomeAlertsWidget: View {
         let lowStock = summary.lowStock
         let vet = summary.upcomingVet
         let farrier = summary.upcomingFarrier
-        let hasAlerts = !lowStock.isEmpty || !vet.isEmpty || !farrier.isEmpty
+        let dentist = summary.upcomingDentist
+        let hasAlerts = !lowStock.isEmpty || !vet.isEmpty || !farrier.isEmpty || !dentist.isEmpty
         return DashboardWidget(
             title: "Alerts",
             icon: "exclamationmark.triangle.fill",
@@ -170,6 +171,17 @@ struct HomeAlertsWidget: View {
                             subtitle: visit.nextDueDate?.shortFormatted ?? ""
                         ) {
                             router.navigate(to: HorseRoute.editFarrierVisit(visit.persistentModelID), tab: .schedule)
+                        }
+                    }
+                    ForEach(dentist.prefix(2), id: \.persistentModelID) { visit in
+                        let name = visit.horse?.name ?? appLocalized("Horse", comment: "Horse fallback")
+                        DashboardActionRow(
+                            icon: "mouth.fill",
+                            iconColor: .orange,
+                            title: appLocalized("Dentist due: \(name)", comment: "Dentist due alert"),
+                            subtitle: visit.nextDueDate?.shortFormatted ?? ""
+                        ) {
+                            router.navigate(to: BarnRoute.dentistSchedule, tab: .schedule)
                         }
                     }
                 }
