@@ -28,7 +28,7 @@ struct SettingsView: View {
     @AppStorage("net.shadowpuppet.BarnBook.appLocale") private var appLocaleID: String = ""
     @AppStorage("net.shadowpuppet.BarnBook.currencyCode") private var currencyCode: String = ""
 
-    static let supportedCurrencies: [(code: String, symbol: String)] = [
+    private static let supportedCurrencies: [(code: String, symbol: String)] = [
         ("USD", "$"),
         ("EUR", "€"),
         ("GBP", "£"),
