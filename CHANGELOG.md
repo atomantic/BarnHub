@@ -14,6 +14,7 @@
 - Settings shows every currency name, and the Mac paywall's Close button, in your language. Lifetime PRO owners no longer see Manage Subscription unless a subscription is still active, and feedback sent from an iPad says iPadOS (#206).
 - Delete All Data's Keep Documents choice now says that horses without saved documents, including their profile photos, and feed photos are still deleted (#203).
 - On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
+- Deleting records or marking a horse or client inactive now shows an error if saving fails and restores any records affected by the failed action (#149).
 
 ## 1.7.2
 

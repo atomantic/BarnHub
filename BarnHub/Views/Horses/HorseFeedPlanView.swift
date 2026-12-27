@@ -11,8 +11,7 @@ struct HorseFeedPlanView: View {
     @State private var sheetState: SheetState?
     @State private var showDeleteConfirmation = false
     @State private var entryToDelete: PendingDeletion?
-    @State private var showToast = false
-    @State private var toastMessage = ""
+    @State private var toast = ToastState()
 
     private enum SheetState: Identifiable {
         case edit(PersistentIdentifier)
@@ -99,13 +98,15 @@ struct HorseFeedPlanView: View {
                     entryToDelete = nil
                     return
                 }
-                modelContext.deleteWithLogging(entry)
-                toastMessage = appLocalized("Feed item removed")
-                showToast = true
+                if modelContext.deleteWithLogging(entry) {
+                    toast.show(appLocalized("Feed item removed"))
+                } else {
+                    toast.show(appLocalized("Failed to delete data"), isError: true)
+                }
                 entryToDelete = nil
             }
         }
-        .toast(isPresented: $showToast, message: toastMessage)
+        .toast(toast)
     }
 
     // MARK: - Compact (iPhone) Layout
