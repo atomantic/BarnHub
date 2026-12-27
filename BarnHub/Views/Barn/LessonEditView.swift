@@ -4,6 +4,7 @@ import SwiftData
 struct LessonEditView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(StoreService.self) private var storeService
 
     let lessonID: PersistentIdentifier?
 
@@ -71,7 +72,9 @@ struct LessonEditView: View {
             }
 
             HorsePickerSection(selectedHorseID: $selectedHorseID)
-            ClientPickerSection(selectedClientID: $selectedClientID)
+            if FeatureGate.canAccessClients(storeService.isPro) {
+                ClientPickerSection(selectedClientID: $selectedClientID)
+            }
         }
         .navigationTitle(navigationTitleKey)
         .inlineNavTitle()
@@ -137,10 +140,12 @@ struct LessonEditView: View {
             lesson.horse = nil
         }
 
-        if let clientID = selectedClientID {
-            lesson.client = modelContext.existingModel(for: clientID)
-        } else {
-            lesson.client = nil
+        if FeatureGate.canAccessClients(storeService.isPro) {
+            if let clientID = selectedClientID {
+                lesson.client = modelContext.existingModel(for: clientID)
+            } else {
+                lesson.client = nil
+            }
         }
 
         guard modelContext.saveEdit(reportingTo: toast) else { return }
