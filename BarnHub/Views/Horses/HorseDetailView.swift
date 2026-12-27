@@ -110,7 +110,13 @@ struct HorseDetailView: View {
             LabeledContent("Gender", value: horse.gender.displayName)
             LabeledContent("Date of Birth", value: horse.dateOfBirth.shortFormatted)
             LabeledContent("Color/Markings", value: horse.colorMarkings.isEmpty ? "--" : horse.colorMarkings)
-            LabeledContent("Weight", value: horse.weight > 0 ? "\(Int(horse.weight)) lbs" : "--")
+            LabeledContent("Weight") {
+                if horse.weight > 0 {
+                    Text("\(Int(horse.weight)) lbs")
+                } else {
+                    Text(verbatim: "--")
+                }
+            }
             if horse.purchasePrice > 0 {
                 LabeledContent("Purchase Price", value: horse.purchasePrice.asCurrency)
             }
