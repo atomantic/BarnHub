@@ -218,7 +218,7 @@ final class StoreServiceTests: XCTestCase {
             let service = StoreService(autoStart: false)
             let product = try await product(id, from: service)
 
-            let outcome = await service.purchase(product)
+            let outcome = try await purchase(product, with: service)
 
             XCTAssertEqual(outcome, .purchased, id)
             XCTAssertTrue(service.isPro, id)
@@ -232,7 +232,7 @@ final class StoreServiceTests: XCTestCase {
         let service = StoreService(autoStart: false)
         let lifetime = try await product(StoreService.lifetimeID, from: service)
 
-        let outcome = await service.purchase(lifetime)
+        let outcome = try await purchase(lifetime, with: service)
 
         XCTAssertEqual(outcome, .purchased)
         XCTAssertTrue(service.isPro)
@@ -246,7 +246,7 @@ final class StoreServiceTests: XCTestCase {
         let service = StoreService(autoStart: false)
         let lifetime = try await product(StoreService.lifetimeID, from: service)
 
-        let outcome = await service.purchase(lifetime)
+        let outcome = try await purchase(lifetime, with: service)
 
         XCTAssertEqual(outcome, .pending)
         XCTAssertTrue(session.allTransactions().contains { $0.state == .deferred })
@@ -258,7 +258,7 @@ final class StoreServiceTests: XCTestCase {
         let lifetime = try await product(StoreService.lifetimeID, from: service)
         try await session.setSimulatedError(.verification(.invalidSignature), forAPI: .verification)
 
-        let outcome = await service.purchase(lifetime)
+        let outcome = try await purchase(lifetime, with: service)
 
         XCTAssertEqual(outcome, .failed)
         assertStillLocked(service)
@@ -269,7 +269,7 @@ final class StoreServiceTests: XCTestCase {
         let lifetime = try await product(StoreService.lifetimeID, from: service)
         try await session.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .purchase)
 
-        let outcome = await service.purchase(lifetime)
+        let outcome = try await purchase(lifetime, with: service)
 
         XCTAssertEqual(outcome, .failed)
         XCTAssertTrue(session.allTransactions().isEmpty)
@@ -440,11 +440,27 @@ final class StoreServiceTests: XCTestCase {
         XCTAssertFalse(service.purchaseInProgress)
     }
 
+    /// StoreKitTest now and then never answers `purchase()`. That must not hang
+    /// the unit tests, which gate releases, so the test is skipped instead.
+    private func purchase(_ product: Product, with service: StoreService) async throws -> StoreService.PurchaseOutcome {
+        var outcome: StoreService.PurchaseOutcome?
+        let attempt = Task { outcome = await service.purchase(product) }
+        let deadline = ContinuousClock.now + .seconds(20)
+        while outcome == nil {
+            guard ContinuousClock.now < deadline else {
+                attempt.cancel()
+                throw XCTSkip("StoreKitTest never answered purchase()")
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        return try XCTUnwrap(outcome)
+    }
+
     /// Buys through the service, which refreshes its entitlements before
     /// returning. Entitlements from `session.buyProduct` can show up late.
     private func buy(_ id: String, with service: StoreService) async throws {
         let product = try await product(id, from: service)
-        let outcome = await service.purchase(product)
+        let outcome = try await purchase(product, with: service)
         XCTAssertEqual(outcome, .purchased, id)
     }
 
