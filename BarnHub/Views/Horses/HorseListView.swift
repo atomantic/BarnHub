@@ -8,16 +8,10 @@ struct HorseListView: View {
 
     @State private var searchText = ""
     @State private var showInactive = false
-    /// Whether the window is wide enough for the split. A Bool, not the width,
-    /// so resizing doesn't redraw the list on every point (#32).
-    @State private var fitsSplit = false
     /// Held by ID, not model: the horse may be deleted on another device before
     /// the user answers, and reading a deleted model traps.
     @State private var horsePendingRemoval: PersistentIdentifier?
     @State private var toast = ToastState()
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
 
     private var filteredHorses: [Horse] {
         horses.filter { horse in
@@ -27,14 +21,6 @@ struct HorseListView: View {
             let matchesActive = showInactive || horse.isActive
             return matchesSearch && matchesActive
         }
-    }
-
-    /// List beside detail when there's room; a pushed detail otherwise.
-    private var showsSplit: Bool {
-        #if os(iOS)
-        guard sizeClass == .regular else { return false }
-        #endif
-        return fitsSplit
     }
 
     var body: some View {
@@ -62,7 +48,7 @@ struct HorseListView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(.barnGreen)
                 }
-            } else if showsSplit {
+            } else if router.showsSplit {
                 ListDetailSplit {
                     List(filteredHorses, id: \.persistentModelID, selection: $router.selectedHorseID) { horse in
                         HorseRowView(horse: horse)
@@ -88,14 +74,8 @@ struct HorseListView: View {
                 }
             }
         }
-        .onGeometryChange(for: Bool.self) {
-            $0.size.width >= ListDetailSplit<EmptyView, EmptyView>.minimumWidth
-        } action: { fitsSplit = $0 }
         .onChange(of: filteredHorses.map(\.persistentModelID), initial: true) { _, ids in
             keepSelection(in: ids)
-        }
-        .onChange(of: showsSplit, initial: true) { _, split in
-            router.horsesShowSplit = split
         }
         .onChange(of: hasInactiveHorses) { _, hasInactive in
             // The toggle hides with the last inactive horse; don't leave it on unseen.
