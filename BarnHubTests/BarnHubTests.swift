@@ -256,4 +256,11 @@ final class BarnHubTests: XCTestCase {
         // BarnHubApp.init installs the notification delegate; it never ran.
         XCTAssertNil(UNUserNotificationCenter.current().delegate)
     }
+
+    /// #192: the StoreKit test configuration is a test fixture and stays out of the app.
+    func testStoreKitConfigurationShipsOnlyInTheTestBundle() {
+        let name = "BarnHubProducts"
+        XCTAssertNotNil(Bundle(for: Self.self).url(forResource: name, withExtension: "storekit"))
+        XCTAssertNil(Bundle.main.url(forResource: name, withExtension: "storekit"))
+    }
 }

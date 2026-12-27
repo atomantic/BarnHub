@@ -22,6 +22,7 @@ extension View {
 
 /// The lock icon, pitch and View Plans button shown in place of a Pro feature.
 struct ProLockedMessage: View {
+    var subtitle: LocalizedStringKey = "Unlock full reports, client management, and more."
     @Environment(Router.self) private var router
 
     var body: some View {
@@ -34,7 +35,7 @@ struct ProLockedMessage: View {
             Text("Upgrade to Pro")
                 .font(.headline)
 
-            Text("Unlock full reports, client management, and more.")
+            Text(subtitle)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -67,12 +68,38 @@ struct ProGated<Content: View>: View {
             switch feature {
             case .clients:
                 ClientsUpgradeView()
-            case .invoices, .documents:
-                ProLockedMessage()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .invoices:
+                lockedScreen(title: "Invoices", subtitle: "Create and manage client invoices with BarnHub Pro.")
+            case .documents:
+                lockedScreen(title: "Documents", subtitle: "Keep contracts, documents, and photos on file with BarnHub Pro.")
             }
         } else {
             content
+        }
+    }
+
+    private func lockedScreen(title: LocalizedStringKey, subtitle: LocalizedStringKey) -> some View {
+        CenteredScrollView {
+            ProLockedMessage(subtitle: subtitle)
+        }
+        .background(Color.barnOffWhite)
+        .navigationTitle(title)
+        .inlineNavTitle()
+    }
+}
+
+/// Centers `content` when it fits and scrolls it when it doesn't (compact
+/// heights, large text), capped to a readable width on wide screens.
+struct CenteredScrollView<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                content
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
         }
     }
 }

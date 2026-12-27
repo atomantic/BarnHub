@@ -149,10 +149,11 @@ struct InvoiceHistoryView: View {
     private func deleteInvoice() {
         defer { invoiceToDelete = nil }
         // It may have been deleted on another device while the dialog was up.
-        guard let invoice: Invoice = modelContext.existingModel(for: invoiceToDelete),
-              modelContext.prepareForEdit(reportingTo: toast) else { return }
-        modelContext.delete(invoice)
-        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        guard let invoice: Invoice = modelContext.existingModel(for: invoiceToDelete) else { return }
+        guard modelContext.deleteWithLogging(invoice) else {
+            toast.show(appLocalized("Failed to delete data"), isError: true)
+            return
+        }
         toast.show(appLocalized("Invoice deleted", comment: "Toast after deleting a stored invoice"))
         BarnHubLogger.info("Invoice deleted")
     }

@@ -186,8 +186,11 @@ struct HorseDocumentsView: View {
                     documentToDelete = nil
                     return
                 }
-                modelContext.deleteWithLogging(doc)
-                toast.show(appLocalized("Document deleted"))
+                if modelContext.deleteWithLogging(doc) {
+                    toast.show(appLocalized("Document deleted"))
+                } else {
+                    toast.show(appLocalized("Failed to delete data"), isError: true)
+                }
                 documentToDelete = nil
             }
         }

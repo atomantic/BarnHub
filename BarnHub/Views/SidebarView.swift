@@ -256,9 +256,7 @@ extension SidebarSelection {
     func apply(to router: Router) {
         router.selectedTab = tab
         switch self {
-        case .home, .accounting:
-            break
-        case .horses, .clients, .schedule:
+        case .home, .horses, .clients, .schedule, .accounting:
             router.popToRoot(tab: tab)
         case .horse(let id):
             if !router.horsesShowSplit { router.popToRoot(tab: .horses) }
