@@ -13,6 +13,9 @@ struct ClientDocumentsView: View {
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var photoLoadTask: Task<Void, Never>?
     @State private var fileImportTask: Task<Void, Never>?
+    /// A count, not a flag: a photo and a PDF import can overlap, and a replaced
+    /// task finishes after its successor starts.
+    @State private var importsInFlight = 0
     @State private var showDeleteConfirmation = false
     @State private var documentToDelete: PendingDeletion?
     @State private var toast = ToastState()
@@ -29,7 +32,13 @@ struct ClientDocumentsView: View {
 
     var body: some View {
         Group {
-            if documents.isEmpty {
+            if client == nil {
+                EmptyStateView(
+                    icon: "exclamationmark.triangle",
+                    title: "Client Not Found",
+                    subtitle: "This client may have been deleted."
+                )
+            } else if documents.isEmpty {
                 EmptyStateView(
                     icon: "doc.text",
                     title: "No Documents",
@@ -49,6 +58,24 @@ struct ClientDocumentsView: View {
                                 }
                                 .tint(.blue)
                             }
+                            .contextMenu {
+                                Button {
+                                    previewDocument(doc)
+                                } label: {
+                                    Label("Preview", systemImage: "eye")
+                                }
+                                Button {
+                                    shareDocument(doc)
+                                } label: {
+                                    Label("Share", systemImage: "square.and.arrow.up")
+                                }
+                                Button(role: .destructive) {
+                                    documentToDelete = PendingDeletion(id: doc.persistentModelID, name: doc.title)
+                                    showDeleteConfirmation = true
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
                     }
                 }
             }
@@ -56,27 +83,36 @@ struct ClientDocumentsView: View {
         .navigationTitle("Documents")
         .inlineNavTitle()
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button {
-                        showPDFPicker = true
-                    } label: {
-                        Label("Import PDF", systemImage: "doc.fill")
-                    }
-                    Button {
-                        showPhotoPicker = true
-                    } label: {
-                        Label("Choose Photo", systemImage: "photo.fill")
-                    }
+            if importsInFlight > 0 {
+                ToolbarItem(placement: .primaryAction) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("Importing…")
+                }
+            }
+            if client != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button {
+                            showPDFPicker = true
+                        } label: {
+                            Label("Import PDF", systemImage: "doc.fill")
+                        }
+                        Button {
+                            showPhotoPicker = true
+                        } label: {
+                            Label("Choose Photo", systemImage: "photo.fill")
+                        }
                     #if os(iOS)
-                    Button {
-                        showCamera = true
-                    } label: {
-                        Label("Take Photo", systemImage: "camera.fill")
-                    }
+                        Button {
+                            showCamera = true
+                        } label: {
+                            Label("Take Photo", systemImage: "camera.fill")
+                        }
                     #endif
-                } label: {
-                    Label("Add Document", systemImage: "plus")
+                    } label: {
+                        Label("Add Document", systemImage: "plus")
+                    }
                 }
             }
         }
@@ -91,7 +127,9 @@ struct ClientDocumentsView: View {
         .onChange(of: selectedPhoto) { _, newItem in
             guard let newItem else { return }
             photoLoadTask?.cancel()
+            importsInFlight += 1
             photoLoadTask = Task {
+                defer { importsInFlight -= 1 }
                 do {
                     if let data = try await newItem.loadTransferable(type: Data.self) {
                         let jpeg = await ImageProcessing.downsampledJPEGInBackground(
@@ -117,7 +155,9 @@ struct ClientDocumentsView: View {
         .fullScreenCover(isPresented: $showCamera) {
             CameraView { capture in
                 photoLoadTask?.cancel()
+                importsInFlight += 1
                 photoLoadTask = Task {
+                    defer { importsInFlight -= 1 }
                     let jpeg = await ImageProcessing.downsampledJPEGInBackground(
                         from: capture.image,
                         orientation: capture.orientation,
@@ -204,7 +244,9 @@ struct ClientDocumentsView: View {
             return
         }
         fileImportTask?.cancel()
+        importsInFlight += 1
         fileImportTask = Task {
+            defer { importsInFlight -= 1 }
             do {
                 let data = try await DocumentImport.readFile(at: url)
                 guard !Task.isCancelled else { return }
