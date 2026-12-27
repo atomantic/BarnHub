@@ -341,11 +341,10 @@ enum DataRestoreService {
         /// appending each batch, so thousands of rows for one horse got slower
         /// with every row (#77). One append per owner and file doesn't.
         private func link<Owner: PersistentModel, Child: PersistentModel>(
-            _ child: Child, to owner: Owner?, _ list: ReferenceWritableKeyPath<Owner, [Child]?>
+            _ child: Child, to exportID: String?, _ list: ReferenceWritableKeyPath<Owner, [Child]?>
         ) {
-            guard let owner else { return }
-            // Owners come from earlier files, so their IDs are permanent.
-            let ownerID = owner.persistentModelID
+            // Resolve the live owner once per group, when its children are attached.
+            guard let exportID, let ownerID = owners[exportID] else { return }
             let key = LinkKey(owner: ownerID, list: list)
             if unlinked[key] == nil {
                 unlinked[key] = LinkGroup(
@@ -927,7 +926,7 @@ enum DataRestoreService {
                 if claim(key, in: &existing) != nil { return .duplicate }
                 let txn = fields.makeTransaction()
                 insert(txn)
-                try link(txn, to: owner(clientID, as: Client.self), \.transactions)
+                link(txn, to: clientID, \.transactions)
                 return .inserted
             }
         }
@@ -945,7 +944,7 @@ enum DataRestoreService {
                                            cost: try double(row, "cost") ?? 0, nextDueDate: try parseDate(row, "next due"))
                     if let repeats = row.text("repeats") { record.reminderFrequencyRaw = repeats }
                     insert(record)
-                    try link(record, to: owner(horseID, as: Horse.self), \.vetRecords)
+                    link(record, to: horseID, \.vetRecords)
                     return .inserted
                 }
             }
@@ -963,7 +962,7 @@ enum DataRestoreService {
                     let visit = FarrierVisit(date: date, farrierName: farrier, serviceDescription: service,
                                              cost: try double(row, "cost") ?? 0, nextDueDate: try parseDate(row, "next due"))
                     insert(visit)
-                    try link(visit, to: owner(horseID, as: Horse.self), \.farrierVisits)
+                    link(visit, to: horseID, \.farrierVisits)
                     return .inserted
                 }
             }
@@ -981,7 +980,7 @@ enum DataRestoreService {
                     let visit = DentistVisit(date: date, dentistName: dentist, serviceDescription: service,
                                              cost: try double(row, "cost") ?? 0, nextDueDate: try parseDate(row, "next due"))
                     insert(visit)
-                    try link(visit, to: owner(horseID, as: Horse.self), \.dentistVisits)
+                    link(visit, to: horseID, \.dentistVisits)
                     return .inserted
                 }
             }
@@ -997,7 +996,7 @@ enum DataRestoreService {
                     if claim(key(day(date), ownerKey(horseID), number(weight)), in: &existing) != nil { return .duplicate }
                     let entry = WeightEntry(date: date, weight: weight)
                     insert(entry)
-                    try link(entry, to: owner(horseID, as: Horse.self), \.weightEntries)
+                    link(entry, to: horseID, \.weightEntries)
                     return .inserted
                 }
             }
@@ -1019,8 +1018,8 @@ enum DataRestoreService {
                     entry.feedTimeRaw = feedTime
                     if let unit = row.text("unit") { entry.unitRaw = unit }
                     insert(entry)
-                    try link(entry, to: owner(horseID, as: Horse.self), \.feedPlanEntries)
-                    try link(entry, to: owner(productID, as: FeedProduct.self), \.planEntries)
+                    link(entry, to: horseID, \.feedPlanEntries)
+                    link(entry, to: productID, \.planEntries)
                     return .inserted
                 }
             }
@@ -1058,7 +1057,7 @@ enum DataRestoreService {
                     if let notificationKey { reminder.notificationKey = notificationKey }
                     reminder.restoreRecurrence(metadata)
                     insert(reminder)
-                    try link(reminder, to: owner(horseID, as: Horse.self), \.reminders)
+                    link(reminder, to: horseID, \.reminders)
                     return .inserted
                 }
             }
@@ -1082,8 +1081,8 @@ enum DataRestoreService {
                     lesson.lessonTypeRaw = type
                     if let repeats = row.text("repeats") { lesson.frequencyRaw = repeats }
                     insert(lesson)
-                    try link(lesson, to: owner(clientID, as: Client.self), \.lessons)
-                    try link(lesson, to: owner(horseID, as: Horse.self), \.lessons)
+                    link(lesson, to: clientID, \.lessons)
+                    link(lesson, to: horseID, \.lessons)
                     return .inserted
                 }
             }
@@ -1108,7 +1107,7 @@ enum DataRestoreService {
                     let note = BarnNote(content: content, date: date)
                     note.categoryRaw = category
                     insert(note)
-                    try link(note, to: owner(horseID, as: Horse.self), \.barnNotes)
+                    link(note, to: horseID, \.barnNotes)
                     return .inserted
                 }
             }
@@ -1151,7 +1150,7 @@ enum DataRestoreService {
                     let invoice = Invoice(startDate: start, endDate: end, totalAmount: total,
                                           createdAt: created, pdfData: pdf)
                     insert(invoice, bytes: pdf?.count ?? 0)
-                    try link(invoice, to: owner(clientID, as: Client.self), \.invoices)
+                    link(invoice, to: clientID, \.invoices)
                     return .inserted
                 }
             }
@@ -1172,7 +1171,7 @@ enum DataRestoreService {
                     document.typeRaw = type
                     document.createdAt = created
                     insert(document, bytes: data?.count ?? 0)
-                    try link(document, to: owner(horseID, as: Horse.self), \.documents)
+                    link(document, to: horseID, \.documents)
                     return .inserted
                 }
             }
@@ -1193,7 +1192,7 @@ enum DataRestoreService {
                     document.typeRaw = type
                     document.createdAt = created
                     insert(document, bytes: data?.count ?? 0)
-                    try link(document, to: owner(clientID, as: Client.self), \.documents)
+                    link(document, to: clientID, \.documents)
                     return .inserted
                 }
             }
