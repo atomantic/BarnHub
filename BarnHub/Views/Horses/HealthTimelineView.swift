@@ -45,6 +45,7 @@ struct TimelineEvent: Identifiable {
 struct HealthTimelineView: View {
     let horseID: PersistentIdentifier
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.locale) private var locale
     @Environment(Router.self) private var router
 
     @State private var activeFilters: Set<TimelineEventType> = Set(TimelineEventType.allCases)
@@ -260,22 +261,20 @@ struct HealthTimelineView: View {
     }
 
     private func saveWeight() {
-        guard let horse, let weightValue = Double(newWeight), weightValue > 0,
+        guard let weightValue = CurrencyField.parse(newWeight, locale: locale), weightValue > 0,
               let pounds = Int(exactly: weightValue.rounded(.towardZero)) else {
             newWeight = ""
+            toast.show(appLocalized("Enter a valid weight greater than zero.", comment: "Validation error when logging a horse weight"), isError: true)
             return
         }
+        guard let horse else { return }
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
+
         let entry = WeightEntry(date: .now, weight: weightValue)
         entry.horse = horse
         modelContext.insert(entry)
-        let previous = horse.weight
         horse.weight = weightValue
-        guard modelContext.saveWithLogging() else {
-            horse.weight = previous
-            modelContext.delete(entry)
-            toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
-            return
-        }
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
         BarnHubLogger.success("Weight logged weight=\(weightValue)")
         toast.show(appLocalized("Weight logged: \(pounds) lbs", comment: "Weight logging confirmation"))
         newWeight = ""
