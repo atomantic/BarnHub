@@ -14,7 +14,9 @@ struct SettingsView: View {
     #if os(iOS)
     @State private var showRedeemCodeSheet = false
     #endif
+    #if os(iOS)
     @State private var showManageSubscription = false
+    #endif
     @State private var showWelcomeSheet = false
     @State private var showBugReport = false
     #if os(macOS)
@@ -28,24 +30,31 @@ struct SettingsView: View {
     @AppStorage("net.shadowpuppet.BarnBook.appLocale") private var appLocaleID: String = ""
     @AppStorage("net.shadowpuppet.BarnBook.currencyCode") private var currencyCode: String = ""
 
-    private var supportedCurrencies: [(code: String, name: String)] {[
-        ("USD", "US Dollar ($)"),
-        ("EUR", "Euro (€)"),
-        ("GBP", "British Pound (£)"),
-        ("CAD", "Canadian Dollar (C$)"),
-        ("AUD", "Australian Dollar (A$)"),
-        ("CHF", "Swiss Franc (CHF)"),
-        ("SEK", "Swedish Krona (kr)"),
-        ("NOK", "Norwegian Krone (kr)"),
-        ("DKK", "Danish Krone (kr)"),
-        ("BRL", "Brazilian Real (R$)"),
-        ("MXN", "Mexican Peso (MX$)"),
-        ("JPY", "Japanese Yen (¥)"),
-        ("NZD", "New Zealand Dollar (NZ$)"),
-        ("ZAR", "South African Rand (R)"),
-        ("ILS", "Israeli Shekel (₪)"),
-        ("AED", "UAE Dirham (د.إ)"),
-    ]}
+    private static let supportedCurrencies: [(code: String, symbol: String)] = [
+        ("USD", "$"),
+        ("EUR", "€"),
+        ("GBP", "£"),
+        ("CAD", "C$"),
+        ("AUD", "A$"),
+        ("CHF", "CHF"),
+        ("SEK", "kr"),
+        ("NOK", "kr"),
+        ("DKK", "kr"),
+        ("BRL", "R$"),
+        ("MXN", "MX$"),
+        ("JPY", "¥"),
+        ("NZD", "NZ$"),
+        ("ZAR", "R"),
+        ("ILS", "₪"),
+        ("AED", "د.إ"),
+    ]
+
+    /// A picker label such as "Swedish Krona (kr)", named in `locale`. Some
+    /// languages write currency names in lowercase, so the first letter is raised.
+    static func currencyLabel(code: String, symbol: String, locale: Locale = .app) -> String {
+        let name = locale.localizedString(forCurrencyCode: code) ?? code
+        return "\(name.prefix(1).uppercased(with: locale))\(name.dropFirst()) (\(symbol))"
+    }
 
     private var supportedLocales: [(id: String, name: String)] {[
         ("",       appLocalized("System Default", comment: "Language picker option")),
@@ -73,7 +82,8 @@ struct SettingsView: View {
     private var feedbackBody: String {
         #if os(iOS)
         let device = UIDevice.current
-        let deviceInfo = "\(device.model), iOS \(device.systemVersion)"
+        let osName = device.userInterfaceIdiom == .pad ? "iPadOS" : "iOS"
+        let deviceInfo = "\(device.model), \(osName) \(device.systemVersion)"
         #else
         let deviceInfo = "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
         #endif
@@ -89,8 +99,8 @@ struct SettingsView: View {
         settingsContent
             .navigationTitle("Settings")
             .inlineNavTitle()
-            .barnManageSubscriptionsSheet(isPresented: $showManageSubscription)
             #if os(iOS)
+            .manageSubscriptionsSheet(isPresented: $showManageSubscription)
             .offerCodeRedemption(isPresented: $showRedeemCodeSheet) { result in
                 switch result {
                 case .success:
@@ -113,7 +123,12 @@ struct SettingsView: View {
             }
             #endif
             .sheet(isPresented: $showWelcomeSheet) {
-                FirstLaunchSheet()
+                FirstLaunchSheet(isReplay: true)
+                    #if os(iOS)
+                    // Keeps a keyboard's New shortcuts from opening a form under it.
+                    .onAppear { router.isReplayingWelcome = true }
+                    .onDisappear { router.isReplayingWelcome = false }
+                    #endif
             }
             .sheet(isPresented: $showBugReport) {
                 BugReportView()
@@ -162,10 +177,12 @@ struct SettingsView: View {
                             ProBadgeView()
                         }
                     }
-                    Button {
-                        showManageSubscription = true
-                    } label: {
-                        settingsRow("Manage Subscription", icon: "creditcard")
+                    if storeService.needsSubscriptionManagement {
+                        Button {
+                            showManageSubscription = true
+                        } label: {
+                            settingsRow("Manage Subscription", icon: "creditcard")
+                        }
                     }
                 } else {
                     Button {
@@ -289,10 +306,14 @@ struct SettingsView: View {
                         ProBadgeView()
                     }
                 }
-                Button {
-                    showManageSubscription = true
-                } label: {
-                    settingsRow("Manage Subscription", icon: "creditcard")
+                if storeService.needsSubscriptionManagement {
+                    if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
+                        Button {
+                            openURL(url)
+                        } label: {
+                            settingsRow("Manage Subscription", icon: "creditcard")
+                        }
+                    }
                 }
             } else {
                 Button {
@@ -362,9 +383,10 @@ struct SettingsView: View {
                 }
             }
             Picker("Currency", selection: $currencyCode) {
-                Text("US Dollar ($)").tag("")
-                ForEach(supportedCurrencies.filter { $0.code != "USD" }, id: \.code) { currency in
-                    Text(currency.name).tag(currency.code)
+                // USD is the default, stored as an empty string.
+                ForEach(Self.supportedCurrencies, id: \.code) { currency in
+                    Text(Self.currencyLabel(code: currency.code, symbol: currency.symbol))
+                        .tag(currency.code == "USD" ? "" : currency.code)
                 }
             }
         }

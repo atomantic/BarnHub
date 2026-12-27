@@ -67,3 +67,12 @@ asc-*.png
 # Screenshot automation
 .screenshot_config.json
 screenshots/*/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Generated localization intermediates (see scripts/LOCALIZATION.md)
+scripts/GEMINI_PROMPT.txt
+scripts/strings_for_translation.json
+scripts/gemini_translations.json

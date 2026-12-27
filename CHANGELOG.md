@@ -6,14 +6,69 @@
 
 - README now describes manual CI, local TestFlight deployment, supported Xcode targets, and the distinct test and screenshot simulator profiles (#145).
 
+### Improvements
+
+- Schedule responds faster when you pick another day in the same month or switch between Day, Week and Month: events are no longer reloaded and rebuilt each time (#185).
+- Replacing your data from a backup needs less free storage and starts sooner: the backup is checked without writing a second temporary copy of its photos and documents. BarnHub still stops before deleting anything if there isn't room for the restored data (#188).
+- `./scripts/test.sh` also runs the unit tests natively on macOS (the new `BarnHubMacTests` target), so the Mac PDF and file-sharing code is tested before release (#180).
+- Home, Schedule and the vet, farrier and dentist lists no longer reread every care record after each save. Only the kind of record that changed is read again, in the background, so large imports, restores and everyday edits stutter less (#183).
+- Reminders, Lessons and Barn Notes load only the records they are showing, so they stay quick as barn history grows (#186).
+- Unit tests now cover loading, buying, restoring and revoking BarnHub Pro against the local StoreKit configuration, which gains the Lifetime product (#179).
+- Home does less work as you use the app: horse and client counts and the All Time balance are recalculated only when those records change, the balance is computed in the background (so imports and restores stay responsive), and returning to Home on the same day no longer reloads its lists (#184).
+- On Mac, Horse Detail shows medical notes and feeding in the right column, as on iPad, so the two columns are more even (#154).
+- The Mac app download is about half the size: sample-data photos and the StoreKit test configuration no longer ship in release builds (#192).
+- Tap a client's phone number, emergency number or email to call or write. Tap a transaction on a client to edit it or mark it paid. Payment History now shows the balance first, and an empty Horses section has a Manage Horses button (#196).
+- The feed item form has a single Add or Save button in the toolbar, and the Feed Plan's removal confirmation uses the same toast as the rest of the app. Weight cards and history use the shared card style (#155).
+- Reports loads only the transaction fields it shows, totals income, expenses and categories in one pass, and keeps monthly trend points stable while the chart redraws (#187).
+- The Privacy Policy and Terms of Use now cover Delete All Data and iCloud deletion, optional feedback and bug report emails, BarnHub Pro subscriptions and Lifetime purchases, and the MIT-licensed source code (#204).
+- Invoices and client and horse documents have a right-click (or long-press) menu to Preview, Share or Delete them, so Mac users can do all three. Invoice History gets a + button to generate an invoice, and imports show a progress indicator (#199).
+
 ### Bug Fixes
 
 - One-off lessons appear on Home, the Schedule calendar, and the Lessons Upcoming list using their scheduled date, even when Next Date is unset (#135).
 - Supply categories appear in the sortable Supplies table and iPhone list, and supply search now matches category text (#139).
 - Delete incorrect weight entries from a horse's Weight Trend history. The chart and current weight update immediately (#144).
-- On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
 - Reports hides locked placeholder charts from VoiceOver and keyboard navigation, describes each category slice, and gives income and expense trends distinct markers (#132).
 - Delete an individual transaction from its edit form or the Transactions list, with a confirmation before removal (#143).
+- TestFlight builds for iPhone and iPad are now signed from the app's entitlements file, so a newly added capability can't be left out of a release, and the signature is checked before upload (#190).
+- The welcome screens have Back and a step indicator, and when reopened from Settings can be closed at any step. The Pro offer there now has Restore Purchases, Terms of Use and Privacy Policy, describes the plan you select, and offers the free trial only when you can still use it. Reminder wording no longer mentions iOS on Mac and iPad, and icons grow with larger text (#200).
+- Restoring an All Data backup keeps the time of each barn note instead of moving it to noon. Backups made with earlier versions don't contain that time (#175).
+- `deploy.sh` rejects unknown options instead of starting a deploy, has `--help`, refuses a dirty git tree, runs tests before raising the build number, and keeps the new number when one platform already uploaded it (#189).
+- Invoice and contract generators are properly sized on Mac, the invoice "To" date can't precede "From", and sharing an invoice again no longer saves a duplicate. Liability waivers no longer require a horse, and other contracts offer Assign Horses when the client has none (#197).
+- On Mac and iPad, clicking a horse or client in the sidebar now opens it correctly right after launch and after resizing the window on another tab, and the sidebar keeps that record highlighted (#160).
+- Closing a form right after saving no longer closes the next form you open, and a message that follows another now stays up for its full time (#163).
+- Buying and restoring BarnHub Pro can no longer start twice from repeated taps. Cancelling the payment sheet during onboarding no longer shows an error, failed and awaiting-approval purchases now say so, Try Again selects a plan on the welcome screens, and closing right after a purchase no longer dismisses twice (#165).
+- If saving fails while BarnHub merges synced reminders, the unsaved changes are now undone instead of blocking later reminder updates. While reminders are waiting to be processed, the morning summary is left as it was and scheduled alerts stay within the system limit (#170).
+- Restoring an All Data backup keeps the time of a lesson's next date instead of moving it to noon. Backups made with earlier versions don't contain that time (#151).
+- If BarnHub can't open its data store, a full-screen warning now replaces the app. Before, tapping Retry on iPhone or iPad could dismiss the warning and let you enter records that would be lost (#166).
+- Reminders and notifications are no longer updated while an import, restore or Delete All Data is still running, and Delete All Data can't be left with old notification history (#169).
+- Restoring a backup no longer mistakes different photos or scans saved on the same day, or an invoice generated again, for one you already have, which could leave one out and copy another (#174).
+- Tests: `scripts/test.sh` UI runs now include the Delete All Data and amount entry regression tests, which run on sample data and no longer touch the simulator's saved data (#182).
+- Clients: the search bar no longer appears on the free upgrade screen, search matches phone numbers, and empty results and all-inactive lists say so. Show Inactive appears only when there are inactive clients. Manage Horses explains an empty list, hides inactive horses unless already assigned, and labels them (#198).
+- Adding a feed item for a horse that was deleted meanwhile, such as on another device, no longer saves a hidden orphaned entry, and a deleted feed product can no longer be saved to a feed plan. Edit forms now also notice a record deleted elsewhere after they had already loaded it (#157).
+- Deleting a client or horse on one device no longer deletes transactions or lessons that another device added to it before syncing; they are kept without the client or horse (#172).
+- Deleting a horse or feed product while BarnHub is making its list thumbnail no longer risks a crash, and a failed thumbnail save no longer holds up reminders or saves other edits early (#176).
+- If saving fails while assigning a horse to a client, generating an invoice, or adding your first horse, BarnHub now undoes the change and shows an error instead of reporting success or saving it later (#177).
+- Health Timeline accepts decimal weights using comma or period separators and shows a translated error for invalid or nonpositive entries (#156).
+- Manage Subscription in Mac Settings now opens Apple's subscription management page (#158).
+- Tapping Home or Accounting in the sidebar now returns to that tab's root page (#159).
+- All Data backups stay restorable when later versions add CSV files or columns: the integrity check no longer requires a backup to match the current layout exactly (#150).
+- On iPad and Mac, tapping a reminder notification or opening a BarnHub link now closes an open form so you see the destination. Menu shortcuts are turned off during the welcome screens, so they can no longer leave navigation stuck (#162).
+- Onboarding's notification step stays put while the permission prompt is open: Turn on reminders can't be tapped twice, and answering the macOS prompt after moving on no longer sends you back to the first-horse step (#164).
+- The iCloud sync status no longer gets stuck on "Syncing…", and repeated account notifications for the same Apple Account no longer clear the last sync time, hide a failed sync or skip refreshing downloaded changes (#168).
+- Payment History can be opened for clients with five or fewer transactions, and a client's Active/Inactive status is translated (#196).
+- Deleting a stored invoice now asks for confirmation, and invoice and document screens say when the client or horse was deleted (#199).
+- The Horses list no longer says you have no horses when a search finds nothing or every horse is inactive; it shows "no results", or a Show Inactive button. Horse Detail's Active/Inactive status is now translated (#202).
+- The Upgrade to Pro screens scroll on small screens and with large text, and no longer stretch across wide windows. The plan comparison fits longer translations, the free trial is offered only when you can still use it, Pro owners see that they already have Pro, and locked Invoices and Documents screens have titles (#201).
+- Settings shows every currency name, and the Mac paywall's Close button, in your language. Lifetime PRO owners no longer see Manage Subscription unless a subscription is still active, and feedback sent from an iPad says iPadOS (#206).
+- The Mac step of `scripts/test.sh` reliably refuses to start while BarnHub is open, instead of sometimes skipping that check under `pipefail` (#191).
+- Delete All Data's Keep Documents choice now says that horses without saved documents, including their profile photos, and feed photos are still deleted (#203).
+- On Mac, Generate Invoice and Generate Contract produce real PDFs instead of empty files. An empty PDF now shows an error rather than being saved or shared, including when you open an empty invoice saved by an earlier version (#108).
+- CSV imports and All Data restores report file read errors, including iCloud Drive failures. An additive restore rolls back the records it added if a file cannot be read (#148).
+- Deleting records or marking a horse or client inactive now shows an error if saving fails and restores any records affected by the failed action (#149).
+- On Mac, reopen the main window from the Dock, Window menu, Go menu or File menu, even while Settings is open (#161).
+- Reminder alerts and the morning summary now follow a time-zone change or a new day while BarnHub stays open, instead of waiting for you to edit something or return to the app (#171).
+- On Mac, the Settings window uses the appearance you chose (Light, Dark or System), as the main window does (#167).
 
 ## 1.7.2
 

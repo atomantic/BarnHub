@@ -18,6 +18,10 @@ extension Double {
         value.formatted(.currency(code: code).locale(locale))
     }
 
+    /// The amount as money records store it: never negative. A transaction's
+    /// direction comes from its type, so a typed or pasted minus sign is dropped.
+    var storedMagnitude: Double { abs(self) }
+
     /// Compact currency for chart axes: "$950", "$1.5K", "-$12K", "1,2 Mio. €".
     /// Keeps up to three significant digits so neighbouring axis values stay
     /// distinct, and follows the in-app language for symbol placement and signs.

@@ -140,4 +140,29 @@ final class LocaleFormattingTests: XCTestCase {
         XCTAssertEqual(1250.0.asCurrency, Double.currency(1250, code: Double.appCurrencyCode, locale: Locale(identifier: "de")))
         XCTAssertTrue(1250.0.asCurrency.hasPrefix("1.250,00"), 1250.0.asCurrency)
     }
+
+    // MARK: - Legal links follow the app language (#205)
+
+    func testLegalLinksFollowTheAppLanguageWithoutRestart() {
+        let key = "net.shadowpuppet.BarnBook.appLocale"
+        let saved = UserDefaults.standard.string(forKey: key)
+        defer {
+            if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        func assertLinks(_ language: String, privacy: String, terms: String, line: UInt = #line) {
+            UserDefaults.standard.set(language, forKey: key)
+            XCTAssertEqual(URL.privacyPolicy.absoluteString, privacy, line: line)
+            XCTAssertEqual(URL.termsOfUse.absoluteString, terms, line: line)
+        }
+        let englishPrivacy = "https://barnhub.online/privacy"
+        let englishTerms = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+
+        assertLinks("de", privacy: "https://barnhub.online/de/privacy.html", terms: "https://barnhub.online/de/terms.html")
+        assertLinks("es-MX", privacy: "https://barnhub.online/es-MX/privacy.html", terms: "https://barnhub.online/es-MX/terms.html")
+        assertLinks("de_AT", privacy: "https://barnhub.online/de/privacy.html", terms: "https://barnhub.online/de/terms.html")
+        assertLinks("en", privacy: englishPrivacy, terms: englishTerms)
+        // System Default follows the bundle's language, English under test.
+        assertLinks("de", privacy: "https://barnhub.online/de/privacy.html", terms: "https://barnhub.online/de/terms.html")
+        assertLinks("", privacy: englishPrivacy, terms: englishTerms)
+    }
 }

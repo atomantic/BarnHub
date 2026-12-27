@@ -64,20 +64,22 @@ To launch the app with sample data for development or screenshots:
 2. Under Run > Arguments, add `-SeedSampleData` to launch arguments
 3. Run the app — it will use an in-memory store populated with demo horses, clients, and transactions
 
-## Screenshots
+## Testing & Screenshots
 
-Run the unit tests on the newest available iPhone 17 simulator (or override it
-with `IPHONE_SIM` and `SIM_OS`):
+Run the unit tests on the newest available iPhone 17 simulator and natively on macOS (override the simulator with `IPHONE_SIM` and `SIM_OS`):
 
 ```bash
 ./scripts/test.sh
 ```
 
-To regenerate the App Store screenshots, use `./take_screenshots.sh`. It
-captures the configured screenshot profiles: iPhone 16 Pro Max and iPad Pro
-13-inch (M4), both on iOS 18.6. For one locale or device, see
-`./take_screenshots.sh --help`. These screenshot profiles are separate from
-the iPhone 17 simulator used by the unit-test script.
+To regenerate the App Store screenshots, use the screenshot scripts:
+
+```bash
+./take_screenshots.sh         # iPhone and iPad, all languages; --help for options
+./take_screenshots_macos.sh   # native Mac app, all languages
+```
+
+`./take_screenshots.sh` captures the configured screenshot profiles: iPhone 16 Pro Max and iPad Pro 13-inch (M4), both on iOS 18.6. These screenshot profiles are separate from the iPhone 17 simulator used by the unit-test script.
 
 ## License
 
@@ -89,7 +91,7 @@ The license covers the code only. The BarnHub name, logo and app icon are tradem
 
 Keep the entire **BarnHub Export** folder, including `manifest.json` and its attachment subfolders. New exports use manifest version 1, which records each file's byte length and SHA-256 digest and each CSV's number of data rows. Moving or editing individual files breaks verification. For an older export without a manifest, use **Restore and Keep My Data**. To use an older export for replacement, restore it in BarnHub on a separate test iCloud account, check its records and attachments, and export a new All Data folder.
 
-Before replacing anything, BarnHub verifies a private copy of the selected backup. Replacement needs up to 2 GiB of local recovery storage, including metadata. Free space for SwiftData is needed separately. If BarnHub closes or a write fails, reopen BarnHub on the same device and select **Resume Replacement**. BarnHub replays the same backup and preserves the original Keep Documents selection. Recovery completes the planned replacement. To retain a separate copy of your current records, export them before replacing anything.
+Before replacing anything, BarnHub verifies a private copy of the selected backup. Replacement needs up to 2 GiB of local recovery storage, including metadata. Free space for SwiftData is needed separately, and BarnHub checks for it before deleting anything. If BarnHub closes or a write fails, reopen BarnHub on the same device and select **Resume Replacement**. BarnHub replays the same backup and preserves the original Keep Documents selection. Recovery completes the planned replacement. To retain a separate copy of your current records, export them before replacing anything.
 
 BarnHub keeps one pending copy in local Application Support, excluded from iCloud Backup and outside the synced barn database. Failed attempts retain the copy for retry. Successful attempts remove it, and the next launch removes any staging files left by an interruption before replacement started or during cleanup.
 

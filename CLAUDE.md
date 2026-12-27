@@ -1,10 +1,10 @@
 # BarnHub
 
-Equine barn management iOS app for tracking horses, clients, schedules, supplies, and accounting.
+Equine barn management iOS and native macOS app for tracking horses, clients, schedules, supplies, and accounting.
 
 ## Tech Stack
 
-- **SwiftUI** + **SwiftData** (iOS 17.0+)
+- **SwiftUI** + **SwiftData** (iOS 17.0+, macOS 14.0+)
 - Direct `.xcodeproj` (no XcodeGen)
 - Bundle ID: `net.shadowpuppet.BarnBook`, Team: `TYQ32QCF6K`
 
@@ -15,12 +15,16 @@ Equine barn management iOS app for tracking horses, clients, schedules, supplies
 xcodebuild build -project BarnHub.xcodeproj -scheme BarnHub \
   -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
 
+# Build the native macOS app (separate target and scheme)
+xcodebuild build -project BarnHub.xcodeproj -scheme 'BarnHub macOS' \
+  -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+
 # Run tests
 xcodebuild test -project BarnHub.xcodeproj -scheme BarnHub \
   -only-testing:BarnHubTests \
   -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
 
-# Unit tests (~1 min), what deploy.sh and CI run
+# Unit tests on iOS and macOS (a few min), what deploy.sh and CI run
 ./scripts/test.sh
 # UI screen walk: a rare audit (30+ min), not a per-release step
 ./scripts/test.sh --ui       # iPhone + iPad; --all adds unit + Mac; or --iphone / --ipad / --mac
@@ -34,7 +38,7 @@ on both the oldest iOS you have (26.x) and the newest. SwiftData behaves
 differently across them; for example, batched fetches lose relationships before
 iOS 27 (#69).
 
-`scripts/test.sh` runs `BarnHubTests`; with `--ui`/`--all` it runs `ScreenWalkTests` (in `BarnHubUITests` for iPhone and iPad, and `BarnHubMacUITests` for the native Mac app). The screen walk opens every screen with `-SeedSampleData` and fails when a screen crashes or doesn't show its sample content, including the document viewers and the invoice share sheet. It picks the newest runtime's iPhone 17 and iPad Pro 13-inch (M5); set `SIM_OS=26.5` to run on an older runtime, or `IPHONE_SIM` / `IPAD_SIM` for other devices. Results and failure screenshots land in `.build/test-results/<step>.xcresult`. The Mac step (`--mac`, or `--all`) is opt-in: it drives real windows, and the test app shares BarnHub's bundle ID, so XCUITest would quit a BarnHub that's open. It refuses to start while BarnHub is running; never start it while someone is using the Mac without asking first.
+`scripts/test.sh` runs `BarnHubTests` on the iOS Simulator and `BarnHubMacTests` natively on macOS (the same test files, so list a new one in both targets); with `--ui`/`--all` it runs `ScreenWalkTests` (in `BarnHubUITests` for iPhone and iPad, and `BarnHubMacUITests` for the native Mac app). iPhone and iPad also run `DataResetUITests`, and iPhone runs the `BarnHubUITests` class; `--only` takes a `ScreenWalkTests` method or `Class/method`. The screen walk opens every screen with `-SeedSampleData` and fails when a screen crashes or doesn't show its sample content, including the document viewers and the invoice share sheet. It picks the newest runtime's iPhone 17 and iPad Pro 13-inch (M5); set `SIM_OS=26.5` to run on an older runtime, or `IPHONE_SIM` / `IPAD_SIM` for other devices. Results and failure screenshots land in `.build/test-results/<step>.xcresult`. The Mac step (`--mac`, or `--all`) is opt-in: it drives real windows, and the test app shares BarnHub's bundle ID, so XCUITest would quit a BarnHub that's open. It refuses to start while BarnHub is running; never start it while someone is using the Mac without asking first.
 
 ## Git Workflow
 
@@ -53,9 +57,14 @@ Before release, use the opt-in [CloudKit convergence checklist](docs/cloudkit-re
 Local deploy via `./deploy.sh` (used when CI build credits are exhausted):
 
 ```bash
-./deploy.sh              # full: unit tests + archive + upload
-./deploy.sh --skip-tests # skip tests for faster iteration
+./deploy.sh              # unit tests, then archive + upload BOTH iOS (.ipa) and macOS (.pkg)
+./deploy.sh --ios        # iOS only
+./deploy.sh --macos      # macOS only
+./deploy.sh --all        # every platform with a scheme (same as the default)
+./deploy.sh --skip-tests # skip tests for faster iteration; combines with the platform flags
 ```
+
+A default run uploads to TestFlight twice, one platform after the other, with a 60-second wait between uploads.
 
 Requires `.env` file with App Store Connect API credentials (see `.env.example`).
 
@@ -74,7 +83,7 @@ CI via GitHub Actions (`.github/workflows/ci.yml`) runs `./scripts/test.sh` on t
 - **Logging**: Use `BarnHubLogger.info/success/warning/error`. Never log names, emails, or other personal data; log counts, types, or flags instead
 - **Preview data**: Use `PreviewSampleData.previewContainer` and `-SeedSampleData` launch argument (Debug builds only, like `-screenshotRoute` and `barnhub://screenshot/…`; Release ignores them)
 - **New screens need a UI check entry**: when adding a route or screen, add a page for it in `ScreenshotRouter` (Debug) and a `Screen` with the sample text it must show in `ScreenWalkTests`, so `scripts/test.sh` covers it. If the screen shows data, make sure `PreviewSampleData` has some
-- **Deep links**: The `barnhub` URL scheme is registered in `BarnHub/Info.plist` (iOS/Catalyst) and `BarnHub/Info-macOS.plist` (native macOS); `DeepLinkHandler` handles `barnhub://home|horses|clients|accounting|schedule[/reminders|vet|farrier|…]|supplies|reports|subscription` in all builds. Drive a simulator with `xcrun simctl openurl <udid> barnhub://horses`; iOS asks "Open in BarnHub?" the first time, so tap Open once
+- **Deep links**: The `barnhub` URL scheme is registered in `BarnHub/Info.plist` (iOS/Catalyst) and `BarnHub/Info-macOS.plist` (native macOS); `DeepLinkHandler` handles `barnhub://home|horses|clients|accounting|barn|schedule[/reminders|vet|farrier|…]|supplies|reports|subscription` in all builds (`barn` is an alias for `schedule`). Drive a simulator with `xcrun simctl openurl <udid> barnhub://horses`; iOS asks "Open in BarnHub?" the first time, so tap Open once
 
 ## Localization
 

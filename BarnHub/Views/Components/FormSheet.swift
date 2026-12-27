@@ -9,6 +9,7 @@ struct FormSheet: View {
 
     var body: some View {
         @Bindable var router = router
+        let formID = form.id
         // Its own path, so screens opened from inside the form (the paywall from a
         // Pro lock) push here, in front of the user, instead of onto the tab
         // stack hidden behind the sheet (#46).
@@ -16,7 +17,7 @@ struct FormSheet: View {
             content
                 // Only the form at the root closes the whole sheet; screens pushed
                 // inside it (declared below) still just pop.
-                .environment(\.closeFormSheet, { router.presentedForm = nil })
+                .environment(\.closeFormSheet, { router.closeForm(id: formID) })
                 .withRouteDestinations()
                 .tint(.barnGreen)  // sheets don't inherit the root's tint
                 .toolbar {
@@ -44,6 +45,20 @@ struct FormSheet: View {
     }
 }
 
+extension View {
+    /// Grouped form style and a roomy size for a sheet with its own form and
+    /// toolbar. Only the Mac needs it: its sheets are otherwise cramped.
+    func macFormSheetStyle() -> some View {
+        #if os(macOS)
+        self
+            .formStyle(.grouped)
+            .frame(minWidth: 480, idealWidth: 540, minHeight: 460, idealHeight: 560)
+        #else
+        self
+        #endif
+    }
+}
+
 // MARK: - Closing a form sheet
 
 private struct CloseFormSheetKey: EnvironmentKey {
@@ -67,6 +82,7 @@ struct AppEnvironmentObjects {
     let appearanceManager: AppearanceManager
     let notificationService: NotificationService
     let syncMonitor: SyncMonitor
+    let careRecords: NewestCareRecordsStore
 }
 
 extension View {
@@ -80,5 +96,6 @@ extension View {
             .environment(objects.appearanceManager)
             .environment(objects.notificationService)
             .environment(objects.syncMonitor)
+            .environment(objects.careRecords)
     }
 }

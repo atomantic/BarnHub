@@ -8,16 +8,10 @@ struct HorseListView: View {
 
     @State private var searchText = ""
     @State private var showInactive = false
-    /// Whether the window is wide enough for the split. A Bool, not the width,
-    /// so resizing doesn't redraw the list on every point (#32).
-    @State private var fitsSplit = false
     /// Held by ID, not model: the horse may be deleted on another device before
     /// the user answers, and reading a deleted model traps.
     @State private var horsePendingRemoval: PersistentIdentifier?
     @State private var toast = ToastState()
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
 
     private var filteredHorses: [Horse] {
         horses.filter { horse in
@@ -29,27 +23,32 @@ struct HorseListView: View {
         }
     }
 
-    /// List beside detail when there's room; a pushed detail otherwise.
-    private var showsSplit: Bool {
-        #if os(iOS)
-        guard sizeClass == .regular else { return false }
-        #endif
-        return fitsSplit
-    }
-
     var body: some View {
         @Bindable var router = router
         // Filtered once per render.
         let filteredHorses = self.filteredHorses
         let hasInactiveHorses = horses.contains { !$0.isActive }
         return Group {
-            if filteredHorses.isEmpty {
+            if horses.isEmpty {
                 EmptyStateView(
                     icon: "horse",
                     title: "No Horses",
                     subtitle: "Tap + to add your first horse."
                 )
-            } else if showsSplit {
+            } else if filteredHorses.isEmpty, !searchText.isEmpty {
+                ContentUnavailableView.search(text: searchText)
+            } else if filteredHorses.isEmpty {
+                // Horses exist but every one is inactive and hidden.
+                ContentUnavailableView {
+                    Label("No Active Horses", systemImage: "eye.slash")
+                } description: {
+                    Text("All of your horses are marked inactive.")
+                } actions: {
+                    Button("Show Inactive") { showInactiveBinding.wrappedValue = true }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.barnGreen)
+                }
+            } else if router.showsSplit {
                 ListDetailSplit {
                     List(filteredHorses, id: \.persistentModelID, selection: $router.selectedHorseID) { horse in
                         HorseRowView(horse: horse)
@@ -75,14 +74,8 @@ struct HorseListView: View {
                 }
             }
         }
-        .onGeometryChange(for: Bool.self) {
-            $0.size.width >= ListDetailSplit<EmptyView, EmptyView>.minimumWidth
-        } action: { fitsSplit = $0 }
         .onChange(of: filteredHorses.map(\.persistentModelID), initial: true) { _, ids in
             keepSelection(in: ids)
-        }
-        .onChange(of: showsSplit, initial: true) { _, split in
-            router.horsesShowSplit = split
         }
         .onChange(of: hasInactiveHorses) { _, hasInactive in
             // The toggle hides with the last inactive horse; don't leave it on unseen.
@@ -159,11 +152,17 @@ struct HorseListView: View {
         guard let horse: Horse = modelContext.existingModel(for: id) else { return }
         if delete {
             BarnHubLogger.info("Deleting horse")
-            RecordRemoval.delete(horse, in: modelContext)
+            guard RecordRemoval.delete(horse, in: modelContext) else {
+                toast.show(appLocalized("Failed to delete data"), isError: true)
+                return
+            }
             toast.show(appLocalized("Horse deleted", comment: "Toast after deleting a horse"))
         } else {
             BarnHubLogger.info("Marking horse inactive")
-            RecordRemoval.markInactive(horse, in: modelContext)
+            guard RecordRemoval.markInactive(horse, in: modelContext) else {
+                toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
+                return
+            }
             toast.show(appLocalized("Horse marked inactive", comment: "Toast after marking a horse inactive"))
         }
     }

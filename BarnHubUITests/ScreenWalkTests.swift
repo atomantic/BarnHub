@@ -41,7 +41,7 @@ final class ScreenWalkTests: XCTestCase {
         Screen(page: "supplies", expect: ["Fly Spray", "Pine Shavings"]),
         Screen(page: "homeBarnNotes", expect: ["stiff in his left front"]),
         Screen(page: "dataManagement", expect: ["Export", "Delete All Data"]),
-        Screen(page: "paywall", expect: ["Restore Purchases"]),
+        Screen(page: "paywall", expect: ["You have BarnHub Pro"]),
         Screen(page: "settings", expect: ["Subscription", "Feedback"]),
     ]
 
@@ -118,7 +118,7 @@ final class ScreenWalkTests: XCTestCase {
         super.tearDown()
     }
 
-    private func launch(page: String? = nil) {
+    private func launch(page: String? = nil, extraArguments: [String] = []) {
         app.terminate()
         app.launchArguments = [
             "-SeedSampleData", "-ForceProMode",
@@ -127,7 +127,7 @@ final class ScreenWalkTests: XCTestCase {
             "-net.shadowpuppet.BarnBook.currencyCode", "USD",
             "-AppleLanguages", "(en)",
             "-AppleLocale", "en_US",
-        ] + (page.map { ["-screenshotRoute", $0] } ?? [])
+        ] + (page.map { ["-screenshotRoute", $0] } ?? []) + extraArguments
         app.launch()
     }
 
@@ -139,6 +139,23 @@ final class ScreenWalkTests: XCTestCase {
     func testClientScreens() { walk(Self.clientScreens) }
     func testAccountingScreens() { walk(Self.accountingScreens) }
     func testScheduleScreens() { walk(Self.scheduleScreens) }
+
+    /// The store-failure screen replaces the whole app, so it has no screenshot route.
+    func testStorageFailureScreen() {
+        launch(extraArguments: ["-SimulateStorageFailure"])
+        assertShows(["Your Data Can't Be Saved", "nothing you add or change now"], on: "storageFailure")
+
+        tapText("Report a Bug")
+        assertShows(["What happened?"], on: "storageFailureBugReport")
+        tapText("Cancel")
+        assertShows(["Your Data Can't Be Saved"], on: "storageFailureAfterBugReport")
+
+        // On the Mac, Retry quits the app.
+        #if !os(macOS)
+        tapText("Retry")
+        assertShows(["quit BarnHub completely"], on: "storageFailureRetry")
+        #endif
+    }
 
     private func walk(_ screens: [Screen]) {
         for screen in screens {
@@ -315,6 +332,7 @@ final class ScreenWalkTests: XCTestCase {
         let queries: [XCUIElementQuery] = [
             app.staticTexts.matching(byLabel),
             app.buttons.matching(byLabel),
+            app.links.matching(byLabel),
             app.cells.matching(byLabel),
             app.otherElements.matching(byLabel),
             app.navigationBars.matching(byLabel),

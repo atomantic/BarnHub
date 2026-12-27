@@ -5,69 +5,27 @@ struct BarnNoteListView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(Router.self) private var router
 
-    @Query(sort: \BarnNote.date, order: .reverse) private var notes: [BarnNote]
-
     @State private var selectedCategory: BarnNoteCategory?
     @State private var toast = ToastState()
 
-    private var filteredNotes: [BarnNote] {
-        guard let category = selectedCategory else { return notes }
-        return notes.filter { $0.category == category }
-    }
-
-    private enum DateGroup: Hashable, Comparable {
-        case today, yesterday, date(Date)
-
-        static func < (lhs: DateGroup, rhs: DateGroup) -> Bool {
-            switch (lhs, rhs) {
-            case (.today, .today): return false
-            case (.today, _): return true
-            case (_, .today): return false
-            case (.yesterday, .yesterday): return false
-            case (.yesterday, _): return true
-            case (_, .yesterday): return false
-            case (.date(let a), .date(let b)): return a > b
-            }
-        }
-
-        var title: String {
-            switch self {
-            case .today: return appLocalized("Today")
-            case .yesterday: return appLocalized("Yesterday")
-            case .date(let d): return d.formatted(.dateTime.month(.wide).day().year().locale(.app))
-            }
-        }
-    }
-
-    private var groupedNotes: [(key: DateGroup, notes: [BarnNote])] {
+    private func noteList(_ notes: [BarnNote]) -> some View {
+        let days = BarnNoteDay.group(notes)  // once per render
         let calendar = Calendar.current
-        let grouped = Dictionary(grouping: filteredNotes) { note -> DateGroup in
-            if calendar.isDateInToday(note.date) {
-                return .today
-            } else if calendar.isDateInYesterday(note.date) {
-                return .yesterday
-            } else {
-                return .date(calendar.startOfDay(for: note.date))
-            }
-        }
-        return grouped.sorted { $0.key < $1.key }.map { (key: $0.key, notes: $0.value) }
-    }
-
-    var body: some View {
-        let groupedNotes = self.groupedNotes  // filtered and grouped once per render
+        let today = calendar.startOfDay(for: .now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today).map(calendar.startOfDay(for:)) ?? today
         return List {
             categoryFilter
 
-            if groupedNotes.isEmpty {
+            if days.isEmpty {
                 EmptyStateView(
                     icon: "note.text",
                     title: "No Barn Notes",
                     subtitle: "Tap + to log a barn note."
                 )
             } else {
-                ForEach(groupedNotes, id: \.key) { group in
-                    Section(group.key.title) {
-                        ForEach(group.notes, id: \.persistentModelID) { note in
+                ForEach(days) { day in
+                    Section(day.title(today: today, yesterday: yesterday)) {
+                        ForEach(day.notes, id: \.persistentModelID) { note in
                             Button {
                                 router.navigate(to: BarnRoute.barnNoteEdit(note.persistentModelID))
                             } label: {
@@ -76,11 +34,17 @@ struct BarnNoteListView: View {
                             .foregroundStyle(.primary)  // not .tint(.primary): a hierarchical tint can loop endlessly on Mac Catalyst
                         }
                         .onDelete { offsets in
-                            deleteNotes(from: group.notes, at: offsets)
+                            deleteNotes(from: day.notes, at: offsets)
                         }
                     }
                 }
             }
+        }
+    }
+
+    var body: some View {
+        QueryContent(DashboardQueries.barnNotes(category: selectedCategory)) { notes in
+            noteList(notes)
         }
         .navigationTitle("Barn Notes")
         .inlineNavTitle()
@@ -168,10 +132,7 @@ struct BarnNoteListView: View {
     }
 
     private func deleteNotes(from groupNotes: [BarnNote], at offsets: IndexSet) {
-        for index in offsets {
-            modelContext.delete(groupNotes[index])
-        }
-        guard modelContext.saveWithLogging() else {
+        guard modelContext.deleteWithLogging(offsets.map { groupNotes[$0] }) else {
             toast.show(appLocalized("Failed to delete data"), isError: true)
             return
         }

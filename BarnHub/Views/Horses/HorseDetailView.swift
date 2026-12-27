@@ -22,18 +22,6 @@ struct HorseDetailView: View {
         modelContext.existingModel(for: horseID)
     }
 
-    private var sortedVetRecords: [VetRecord] {
-        (horse?.vetRecords ?? []).sorted { $0.date > $1.date }
-    }
-
-    private var sortedFarrierVisits: [FarrierVisit] {
-        (horse?.farrierVisits ?? []).sorted { $0.date > $1.date }
-    }
-
-    private var sortedDentistVisits: [DentistVisit] {
-        (horse?.dentistVisits ?? []).sorted { $0.date > $1.date }
-    }
-
     private var sortedHorseClients: [Client] {
         (horse?.clients ?? []).sorted { $0.fullName < $1.fullName }
     }
@@ -62,24 +50,26 @@ struct HorseDetailView: View {
 
     // MARK: - Shared section builders
 
+    /// A circular photo, or a larger rounded one for the two-column Mac window.
     @ViewBuilder
-    private func photoSection(_ horse: Horse) -> some View {
+    private func photoSection(_ horse: Horse, large: Bool) -> some View {
         if let photoData = horse.photoData {
+            let size: CGFloat = large ? 200 : 160
             Section {
                 HStack {
                     Spacer()
-                    CachedPhotoView(data: photoData, maxPixelSize: 480) { image in
+                    CachedPhotoView(data: photoData, maxPixelSize: large ? 600 : 480) { image in
                         image
                             .resizable()
                             .scaledToFill()
                     } placeholder: {
                         Color.secondary.opacity(0.15)
                     }
-                    .frame(width: 160, height: 160)
-                    .clipShape(Circle())
+                    .frame(width: size, height: size)
+                    .clipShape(large ? AnyShape(RoundedRectangle(cornerRadius: 16)) : AnyShape(Circle()))
                     Spacer()
                 }
-                .listRowBackground(Color.clear)
+                .listRowBackground(large ? nil : Color.clear)
             }
         }
     }
@@ -125,7 +115,9 @@ struct HorseDetailView: View {
                 LabeledContent("Purchase Price", value: horse.purchasePrice.asCurrency)
             }
             LabeledContent("Stall", value: horse.stallNumber.isEmpty ? "--" : horse.stallNumber)
-            LabeledContent("Status", value: horse.isActive ? "Active" : "Inactive")
+            LabeledContent("Status") {
+                Text(horse.isActive ? "Active" : "Inactive")
+            }
         }
     }
 
@@ -162,166 +154,84 @@ struct HorseDetailView: View {
         }
     }
 
-    private func vetSection() -> some View {
-        let sortedVetRecords = self.sortedVetRecords  // sorted once per render
+    private func careRecordSection<Record: HorseCareRecord>(
+        records: [Record],
+        title: LocalizedStringKey,
+        emptyText: LocalizedStringKey,
+        addLabel: LocalizedStringKey,
+        addRoute: HorseRoute,
+        editRoute: @escaping (PersistentIdentifier) -> HorseRoute,
+        providerName: KeyPath<Record, String>,
+        description: KeyPath<Record, String>,
+        cost: KeyPath<Record, Double>
+    ) -> some View {
+        let sortedRecords = records.sorted { $0.date > $1.date }  // sorted once per render
         return Section {
-            if sortedVetRecords.isEmpty {
-                Text("No vet records")
+            if sortedRecords.isEmpty {
+                Text(emptyText)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(sortedVetRecords, id: \.persistentModelID) { record in
+                ForEach(sortedRecords, id: \.persistentModelID) { record in
                     Button {
-                        router.navigate(to: HorseRoute.editVetRecord(record.persistentModelID))
+                        router.navigate(to: editRoute(record.persistentModelID))
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(record.date.shortFormatted)
-                                    .font(.subheadline)
-                                    .fontWeight(.medium)
-                                Spacer()
-                                Text(record.cost.asCurrency)
-                                    .font(.subheadline)
-                            }
-                            Text(record.vetName)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if !record.descriptionText.isEmpty {
-                                Text(record.descriptionText)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if let nextDue = record.nextDueDate {
-                                Text("Next due: \(nextDue.shortFormatted)")
-                                    .font(.caption2)
-                                    .foregroundStyle(nextDue.isOverdue ? .red : .secondary)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                        careRecordRow(
+                            date: record.date,
+                            cost: record[keyPath: cost],
+                            providerName: record[keyPath: providerName],
+                            description: record[keyPath: description],
+                            nextDueDate: record.nextDueDate
+                        )
                     }
                     .buttonStyle(.plain)
                 }
             }
         } header: {
             HStack {
-                Text("Vet Records")
+                Text(title)
                 Spacer()
                 Button {
-                    router.navigate(to: HorseRoute.addVetRecord(horseID))
+                    router.navigate(to: addRoute)
                 } label: {
                     Image(systemName: "plus.circle")
                 }
-                .accessibilityLabel("Add Vet Record")
+                .accessibilityLabel(addLabel)
             }
         }
     }
 
-    private func farrierSection() -> some View {
-        let sortedFarrierVisits = self.sortedFarrierVisits  // sorted once per render
-        return Section {
-            if sortedFarrierVisits.isEmpty {
-                Text("No farrier visits")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(sortedFarrierVisits, id: \.persistentModelID) { visit in
-                    Button {
-                        router.navigate(to: HorseRoute.editFarrierVisit(visit.persistentModelID))
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(visit.date.shortFormatted)
-                                    .font(.subheadline)
-                                    .fontWeight(.medium)
-                                Spacer()
-                                Text(visit.cost.asCurrency)
-                                    .font(.subheadline)
-                            }
-                            Text(visit.farrierName)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if !visit.serviceDescription.isEmpty {
-                                Text(visit.serviceDescription)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if let nextDue = visit.nextDueDate {
-                                Text("Next due: \(nextDue.shortFormatted)")
-                                    .font(.caption2)
-                                    .foregroundStyle(nextDue.isOverdue ? .red : .secondary)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        } header: {
+    private func careRecordRow(
+        date: Date,
+        cost: Double,
+        providerName: String,
+        description: String,
+        nextDueDate: Date?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Farrier Visits")
+                Text(date.shortFormatted)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
                 Spacer()
-                Button {
-                    router.navigate(to: HorseRoute.addFarrierVisit(horseID))
-                } label: {
-                    Image(systemName: "plus.circle")
-                }
-                .accessibilityLabel("Add Farrier Visit")
+                Text(cost.asCurrency)
+                    .font(.subheadline)
+            }
+            Text(providerName)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if !description.isEmpty {
+                Text(description)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let nextDueDate {
+                Text("Next due: \(nextDueDate.shortFormatted)")
+                    .font(.caption2)
+                    .foregroundStyle(nextDueDate.isOverdue ? .red : .secondary)
             }
         }
-    }
-
-    private func dentistSection() -> some View {
-        let sortedDentistVisits = self.sortedDentistVisits  // sorted once per render
-        return Section {
-            if sortedDentistVisits.isEmpty {
-                Text("No dentist visits")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(sortedDentistVisits, id: \.persistentModelID) { visit in
-                    Button {
-                        router.navigate(to: HorseRoute.editDentistVisit(visit.persistentModelID))
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(visit.date.shortFormatted)
-                                    .font(.subheadline)
-                                    .fontWeight(.medium)
-                                Spacer()
-                                Text(visit.cost.asCurrency)
-                                    .font(.subheadline)
-                            }
-                            Text(visit.dentistName)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if !visit.serviceDescription.isEmpty {
-                                Text(visit.serviceDescription)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if let nextDue = visit.nextDueDate {
-                                Text("Next due: \(nextDue.shortFormatted)")
-                                    .font(.caption2)
-                                    .foregroundStyle(nextDue.isOverdue ? .red : .secondary)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        } header: {
-            HStack {
-                Text("Dentist Visits")
-                Spacer()
-                Button {
-                    router.navigate(to: HorseRoute.addDentistVisit(horseID))
-                } label: {
-                    Image(systemName: "plus.circle")
-                }
-                .accessibilityLabel("Add Dentist Visit")
-            }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -363,6 +273,56 @@ struct HorseDetailView: View {
 
     // MARK: - Layout
 
+    /// The profile: the left column when there are two.
+    @ViewBuilder
+    private func leadingSections(_ horse: Horse, largePhoto: Bool = false) -> some View {
+        photoSection(horse, large: largePhoto)
+        quickLinksSection()
+        infoSection(horse)
+    }
+
+    /// Records and clients: the right column when there are two.
+    @ViewBuilder
+    private func trailingSections(_ horse: Horse) -> some View {
+        // Notes and feeding go here so the two columns are similar lengths.
+        notesSection(horse)
+        careRecordSection(
+            records: horse.vetRecords ?? [],
+            title: "Vet Records",
+            emptyText: "No vet records",
+            addLabel: "Add Vet Record",
+            addRoute: .addVetRecord(horseID),
+            editRoute: HorseRoute.editVetRecord,
+            providerName: \.vetName,
+            description: \.descriptionText,
+            cost: \.cost
+        )
+        careRecordSection(
+            records: horse.farrierVisits ?? [],
+            title: "Farrier Visits",
+            emptyText: "No farrier visits",
+            addLabel: "Add Farrier Visit",
+            addRoute: .addFarrierVisit(horseID),
+            editRoute: HorseRoute.editFarrierVisit,
+            providerName: \.farrierName,
+            description: \.serviceDescription,
+            cost: \.cost
+        )
+        careRecordSection(
+            records: horse.dentistVisits ?? [],
+            title: "Dentist Visits",
+            emptyText: "No dentist visits",
+            addLabel: "Add Dentist Visit",
+            addRoute: .addDentistVisit(horseID),
+            editRoute: HorseRoute.editDentistVisit,
+            providerName: \.dentistName,
+            description: \.serviceDescription,
+            cost: \.cost
+        )
+        documentsSection()
+        clientsSection()
+    }
+
     @ViewBuilder
     private func horseContent(_ horse: Horse) -> some View {
         #if os(macOS)
@@ -383,30 +343,15 @@ struct HorseDetailView: View {
             if sizeClass == .regular && !isEmbedded {
                 // Same split as macOS: profile on the left, records on the right.
                 WideColumns {
-                    photoSection(horse)
-                    quickLinksSection()
-                    infoSection(horse)
+                    leadingSections(horse)
                 } trailing: {
-                    // Notes and feeding go right so the two columns are similar lengths.
-                    notesSection(horse)
-                    vetSection()
-                    farrierSection()
-                    dentistSection()
-                    documentsSection()
-                    clientsSection()
+                    trailingSections(horse)
                 }
             } else {
                 List {
                     if isEmbedded { paneHeader(horse) }
-                    photoSection(horse)
-                    quickLinksSection()
-                    infoSection(horse)
-                    notesSection(horse)
-                    vetSection()
-                    farrierSection()
-                    dentistSection()
-                    documentsSection()
-                    clientsSection()
+                    leadingSections(horse)
+                    trailingSections(horse)
                 }
             }
         }
@@ -421,15 +366,8 @@ struct HorseDetailView: View {
     private func macOSPaneLayout(_ horse: Horse) -> some View {
         Form {
             paneHeader(horse)
-            photoSection(horse)
-            quickLinksSection()
-            infoSection(horse)
-            notesSection(horse)
-            vetSection()
-            farrierSection()
-            dentistSection()
-            documentsSection()
-            clientsSection()
+            leadingSections(horse)
+            trailingSections(horse)
         }
         .formStyle(.grouped)
     }
@@ -437,46 +375,13 @@ struct HorseDetailView: View {
     private func macOSLayout(_ horse: Horse) -> some View {
         ScrollView {
             HStack(alignment: .top, spacing: 24) {
-                // Left column: photo + info + notes
-                VStack(spacing: 0) {
-                    Form {
-                        if let photoData = horse.photoData {
-                            Section {
-                                HStack {
-                                    Spacer()
-                                    CachedPhotoView(data: photoData, maxPixelSize: 600) { image in
-                                        image
-                                            .resizable()
-                                            .scaledToFill()
-                                    } placeholder: {
-                                        Color.secondary.opacity(0.15)
-                                    }
-                                    .frame(width: 200, height: 200)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                                    Spacer()
-                                }
-                            }
-                        }
-                        quickLinksSection()
-                        infoSection(horse)
-                        notesSection(horse)
-                    }
+                Form { leadingSections(horse, largePhoto: true) }
                     .formStyle(.grouped)
-                }
-                .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity)
 
-                // Right column: records + clients
-                VStack(spacing: 0) {
-                    Form {
-                        vetSection()
-                        farrierSection()
-                        dentistSection()
-                        documentsSection()
-                        clientsSection()
-                    }
+                Form { trailingSections(horse) }
                     .formStyle(.grouped)
-                }
-                .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity)
             }
             .padding()
         }
@@ -517,14 +422,20 @@ struct HorseDetailView: View {
     private func markHorseInactive() {
         guard let horse else { return }
         BarnHubLogger.info("Marking horse inactive")
-        RecordRemoval.markInactive(horse, in: modelContext)
+        guard RecordRemoval.markInactive(horse, in: modelContext) else {
+            toast.show(appLocalized("Could not save changes. Please try again.", comment: "Save failure"), isError: true)
+            return
+        }
         toast.show(appLocalized("Horse marked inactive", comment: "Toast after marking a horse inactive"))
     }
 
     private func deleteHorse() {
         guard let horse else { return }
         BarnHubLogger.info("Deleting horse")
-        RecordRemoval.delete(horse, in: modelContext)
+        guard RecordRemoval.delete(horse, in: modelContext) else {
+            toast.show(appLocalized("Failed to delete data"), isError: true)
+            return
+        }
         if let onDelete {
             onDelete()
         } else {

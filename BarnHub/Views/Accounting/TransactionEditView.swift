@@ -126,7 +126,7 @@ struct TransactionEditView: View {
             modelContext.insert(txn)
         }
 
-        txn.amount = amount
+        txn.amount = amount.storedMagnitude
         txn.date = date
         txn.memo = memo
         txn.category = category

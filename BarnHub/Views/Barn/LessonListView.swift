@@ -5,25 +5,25 @@ struct LessonListView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(Router.self) private var router
 
-    @Query(sort: \Lesson.date, order: .reverse) private var allLessons: [Lesson]
-
     @State private var showUpcomingOnly = false
+    @State private var toast = ToastState()
 
-    private var displayedLessons: [Lesson] {
-        if showUpcomingOnly {
-            // Each lesson's next date is worked out once, not on every comparison.
-            return allLessons
-                .compactMap { lesson in lesson.scheduledDate().map { (lesson, $0) } }
-                .sorted { $0.1 < $1.1 }
-                .map(\.0)
-        }
-        return allLessons
+    /// A row's lesson, with its next date when Upcoming already worked it out to sort by.
+    private typealias Entry = (lesson: Lesson, displayDate: Date?)
+
+    private func displayedLessons(_ lessons: [Lesson]) -> [Entry] {
+        guard showUpcomingOnly else { return lessons.map { ($0, nil) } }
+        // Each lesson's next date is worked out once, not on every comparison.
+        return lessons
+            .compactMap { lesson in lesson.scheduledDate().map { (lesson, $0) } }
+            .sorted { $0.1 < $1.1 }
+            .map { ($0.0, $0.1) }
     }
 
-    var body: some View {
-        let displayedLessons = self.displayedLessons  // once per render
+    private func lessonList(_ lessons: [Lesson]) -> some View {
+        let entries = displayedLessons(lessons)  // once per render
         return Group {
-            if displayedLessons.isEmpty {
+            if entries.isEmpty {
                 EmptyStateView(
                     icon: "book.fill",
                     title: showUpcomingOnly ? "No Upcoming Lessons" : "No Lessons",
@@ -33,23 +33,32 @@ struct LessonListView: View {
                 )
             } else {
                 List {
-                    ForEach(displayedLessons) { lesson in
+                    ForEach(entries, id: \.lesson.persistentModelID) { lesson, displayDate in
                         Button {
                             router.navigate(to: BarnRoute.lessonEdit(lesson.persistentModelID))
                         } label: {
-                            lessonRow(lesson)
+                            // A recurring lesson shows its next occurrence, not its first date.
+                            lessonRow(lesson, displayDate: displayDate ?? (lesson.isRecurring ? lesson.scheduledDate() ?? lesson.date : lesson.recurrenceAnchor))
                         }
                         .foregroundStyle(.primary)  // not .tint(.primary): a hierarchical tint can loop endlessly on Mac Catalyst
                     }
                     .onDelete { offsets in
-                        for index in offsets { modelContext.delete(displayedLessons[index]) }
-                        modelContext.saveWithLogging()
+                        if !modelContext.deleteWithLogging(offsets.map { entries[$0].lesson }) {
+                            toast.show(appLocalized("Failed to delete data"), isError: true)
+                        }
                     }
                 }
             }
         }
+    }
+
+    var body: some View {
+        QueryContent(DashboardQueries.lessonList(upcomingOnly: showUpcomingOnly)) { lessons in
+            lessonList(lessons)
+        }
         .navigationTitle("Lessons")
         .inlineNavTitle()
+        .toast(toast)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -75,7 +84,7 @@ struct LessonListView: View {
         }
     }
 
-    private func lessonRow(_ lesson: Lesson) -> some View {
+    private func lessonRow(_ lesson: Lesson, displayDate: Date) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(lesson.client?.fullName ?? appLocalized("No Client", comment: "Lesson row title when the lesson has no client"))
@@ -102,9 +111,6 @@ struct LessonListView: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
-                let displayDate = lesson.isRecurring
-                    ? lesson.scheduledDate() ?? lesson.date
-                    : lesson.recurrenceAnchor
                 Text(displayDate.shortFormatted)
                     .font(.subheadline)
                     .foregroundStyle(displayDate.isOverdue ? .red : .primary)

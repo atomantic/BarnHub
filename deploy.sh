@@ -3,17 +3,59 @@ set -euo pipefail
 
 # BarnHub - Local TestFlight Deploy
 #
-# Usage: ./deploy.sh [--skip-tests] [--ios] [--macos] [--watch] [--all]
-#
-#   Default (no platform flag): every platform the project has a scheme for.
-#   --ios / --macos / --watch : single platform
-#   --all                     : explicit "all available" (same as default)
+# Options: see usage() below, or ./deploy.sh --help.
 #
 # Uploads are serial with a 60s gap between each to avoid Apple's CDN
 # rejecting concurrent uploads from the same API key.
 
+usage() {
+    cat <<'USAGE'
+Usage: ./deploy.sh [--skip-tests] [--ios] [--macos] [--watch] [--all]
+
+  (no platform flag)  every platform the project has a scheme for
+  --ios / --macos / --watch   that platform only (flags combine)
+  --all               every available platform (same as the default)
+  --skip-tests        don't run ./scripts/test.sh first
+  -h, --help          show this help and exit
+
+Needs .env (see .env.example) and a clean git working tree.
+USAGE
+}
+
+SKIP_TESTS=false
+BUILD_IOS=false
+BUILD_MACOS=false
+BUILD_WATCH=false
+EXPLICIT_IOS=false
+EXPLICIT_MACOS=false
+EXPLICIT_WATCH=false
+FAN_OUT=false
+for arg in "$@"; do
+    case "$arg" in
+        --skip-tests) SKIP_TESTS=true ;;
+        --ios)   EXPLICIT_IOS=true ;;
+        --macos) EXPLICIT_MACOS=true ;;
+        --watch) EXPLICIT_WATCH=true ;;
+        --all)   FAN_OUT=true ;;
+        -h|--help) usage; exit 0 ;;
+        *)
+            echo "❌ Unknown option: $arg" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
+
+# Only committed code ships, and the build-bump commit holds only the bump.
+GIT_CHANGES=$(git status --porcelain --untracked-files=normal)
+if [ -n "$GIT_CHANGES" ]; then
+    echo "❌ The git working tree isn't clean. Commit or stash these changes first:"
+    echo "$GIT_CHANGES"
+    exit 1
+fi
 
 if [ -f .env ]; then
     set -a
@@ -51,29 +93,11 @@ APP_NAME="BarnHub"
 
 # Detect available schemes for platform fan-out.
 AVAILABLE_SCHEMES=$(xcodebuild -project "$PROJECT" -list 2>/dev/null || true)
-has_scheme() { echo "$AVAILABLE_SCHEMES" | grep -qxE "[[:space:]]*$1"; }
+has_scheme() { grep -qxE "[[:space:]]*$1" <<< "$AVAILABLE_SCHEMES"; }
 
 HAS_IOS=false;   has_scheme "$SCHEME_IOS"   && HAS_IOS=true
 HAS_MACOS=false; has_scheme "$SCHEME_MACOS" && HAS_MACOS=true
 HAS_WATCH=false; has_scheme "$SCHEME_WATCH" && HAS_WATCH=true
-
-SKIP_TESTS=false
-BUILD_IOS=false
-BUILD_MACOS=false
-BUILD_WATCH=false
-EXPLICIT_IOS=false
-EXPLICIT_MACOS=false
-EXPLICIT_WATCH=false
-FAN_OUT=false
-for arg in "$@"; do
-    case "$arg" in
-        --skip-tests) SKIP_TESTS=true ;;
-        --ios)   EXPLICIT_IOS=true ;;
-        --macos) EXPLICIT_MACOS=true ;;
-        --watch) EXPLICIT_WATCH=true ;;
-        --all)   FAN_OUT=true ;;
-    esac
-done
 
 if ! $EXPLICIT_IOS && ! $EXPLICIT_MACOS && ! $EXPLICIT_WATCH && ! $FAN_OUT; then
     FAN_OUT=true
@@ -98,26 +122,6 @@ if $BUILD_MACOS; then MSG="$MSG macOS";   fi
 if $BUILD_WATCH; then MSG="$MSG watchOS"; fi
 echo "$MSG"
 
-# Auto-increment build number. Snapshot the file first so we can roll back
-# on any failure and not permanently consume a build # that never shipped.
-ORIG_PBXPROJ=$(mktemp)
-cp "$PROJECT/project.pbxproj" "$ORIG_PBXPROJ"
-
-CURRENT_BUILD=$(grep -m1 'CURRENT_PROJECT_VERSION = ' "$PROJECT/project.pbxproj" | awk '{print $3}' | tr -d ';')
-NEW_BUILD=$((CURRENT_BUILD + 1))
-echo "📦 Build number: $CURRENT_BUILD → $NEW_BUILD"
-/usr/bin/sed -i '' "s/CURRENT_PROJECT_VERSION = ${CURRENT_BUILD};/CURRENT_PROJECT_VERSION = ${NEW_BUILD};/g" "$PROJECT/project.pbxproj"
-
-DEPLOY_SUCCESS=false
-rollback_build_bump() {
-    if [ "$DEPLOY_SUCCESS" = "false" ]; then
-        echo "↩️  Rolling back build number bump (deploy did not complete)..."
-        cp "$ORIG_PBXPROJ" "$PROJECT/project.pbxproj" 2>/dev/null || true
-    fi
-    rm -f "$ORIG_PBXPROJ"
-}
-trap rollback_build_bump EXIT
-
 if ! $SKIP_TESTS; then
     # Unit tests, as in CI. The UI screen walk is a rare audit (./scripts/test.sh --all).
     echo "🧪 Running tests (./scripts/test.sh)..."
@@ -127,6 +131,35 @@ if ! $SKIP_TESTS; then
     fi
     echo "✅ Tests passed"
 fi
+
+# Auto-increment build number. Snapshot the file first so we can roll back
+# on any failure and not permanently consume a build # that never shipped.
+ORIG_PBXPROJ=$(mktemp)
+cp "$PROJECT/project.pbxproj" "$ORIG_PBXPROJ"
+
+DEPLOY_SUCCESS=false
+UPLOADED_ONE=false
+cleanup() {
+    if [ "$DEPLOY_SUCCESS" = "false" ]; then
+        if [ "$UPLOADED_ONE" = "false" ]; then
+            echo "↩️  Rolling back build number bump (nothing was uploaded)..."
+            cp "$ORIG_PBXPROJ" "$PROJECT/project.pbxproj" 2>/dev/null || true
+        else
+            # App Store Connect won't accept this number again for that platform.
+            echo "⚠️  Deploy did not complete, but build $NEW_BUILD was already uploaded for at least one platform."
+            echo "⚠️  Keeping build $NEW_BUILD in $PROJECT/project.pbxproj (not rolled back). Commit it before deploying again:"
+            echo "    git commit -m \"build: bump to build $NEW_BUILD\" -- $PROJECT/project.pbxproj"
+        fi
+    fi
+    rm -rf "$BUILD_DIR"
+    rm -f "$ORIG_PBXPROJ"
+}
+trap cleanup EXIT
+
+CURRENT_BUILD=$(grep -m1 'CURRENT_PROJECT_VERSION = ' "$PROJECT/project.pbxproj" | awk '{print $3}' | tr -d ';')
+NEW_BUILD=$((CURRENT_BUILD + 1))
+echo "📦 Build number: $CURRENT_BUILD → $NEW_BUILD"
+/usr/bin/sed -i '' "s/CURRENT_PROJECT_VERSION = ${CURRENT_BUILD};/CURRENT_PROJECT_VERSION = ${NEW_BUILD};/g" "$PROJECT/project.pbxproj"
 
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
@@ -151,12 +184,49 @@ EOF
 # connection was lost.") that Apple's uploader recovers from internally.
 FAIL_MARKERS="UPLOAD FAILED|Validation failed \(|ERROR ITMS-|product-errors"
 
-UPLOADED_ONE=false
 inter_upload_delay() {
     if $UPLOADED_ONE; then
         echo "⏳ Waiting 60s before next upload to avoid Apple CDN contention..."
         sleep 60
     fi
+}
+
+# Read-only check of the exported IPA before upload. Containers are read from
+# the project's entitlements file, so it stays the only place they're declared.
+# Every failure returns explicitly: `set -e` is off in a function called with ||.
+verify_ios_ipa() {
+    local ipa="$1" source_entitlements="$2" work="$3"
+    local app="$work/Payload/${APP_NAME}.app" signed="$work/signed.entitlements"
+    local plistbuddy=/usr/libexec/PlistBuddy
+    local containers="com.apple.developer.icloud-container-identifiers"
+    local entitlements aps container actual i j found
+
+    rm -rf "$work" && mkdir -p "$work" || return 1
+    unzip -q "$ipa" -d "$work" || { echo "❌ Could not unpack $ipa"; return 1; }
+    codesign --verify --strict --deep "$app" || { echo "❌ Code signature of the exported app is invalid"; return 1; }
+    # Captured, not piped to grep -q: under pipefail an early exit can SIGPIPE codesign.
+    entitlements=$(codesign -d --entitlements - --xml "$app" 2>/dev/null) \
+        || { echo "❌ Could not read the exported app's entitlements"; return 1; }
+    printf '%s\n' "$entitlements" > "$signed"
+
+    aps=$("$plistbuddy" -c "Print :aps-environment" "$signed" 2>/dev/null) || aps=""
+    if [ "$aps" != "production" ]; then
+        echo "❌ Exported app's aps-environment is '${aps:-missing}', expected 'production'"
+        return 1
+    fi
+
+    i=0
+    while container=$("$plistbuddy" -c "Print :$containers:$i" "$source_entitlements" 2>/dev/null); do
+        found=false
+        j=0
+        while actual=$("$plistbuddy" -c "Print :$containers:$j" "$signed" 2>/dev/null); do
+            [ "$actual" = "$container" ] && found=true
+            j=$((j + 1))
+        done
+        $found || { echo "❌ Exported app is missing the CloudKit container $container"; return 1; }
+        i=$((i + 1))
+    done
+    [ "$i" -gt 0 ] || { echo "❌ No CloudKit containers declared in $source_entitlements"; return 1; }
 }
 
 # --- iOS ---
@@ -171,9 +241,10 @@ if $BUILD_IOS; then
         -configuration Release \
         -destination 'generic/platform=iOS' \
         -archivePath "$ARCHIVE_IOS" \
-        CODE_SIGNING_ALLOWED=NO \
-        CODE_SIGN_IDENTITY="" \
-        CODE_SIGNING_REQUIRED=NO \
+        -allowProvisioningUpdates \
+        -authenticationKeyPath "$KEY_PATH" \
+        -authenticationKeyID "$APPSTORE_API_KEY_ID" \
+        -authenticationKeyIssuerID "$APPSTORE_ISSUER_ID" \
         -quiet
     echo "✅ iOS archive complete"
 
@@ -195,75 +266,9 @@ if $BUILD_IOS; then
         exit 1
     fi
 
-    # Re-sign iOS app with explicit entitlements.
-    # The unsigned-archive + signed-export pattern above produces an IPA whose
-    # binary claims only the four default entitlements (application-identifier,
-    # team-identifier, beta-reports-active, get-task-allow). Capability
-    # entitlements from BarnHub.entitlements (CloudKit, APS) get silently
-    # stripped because -exportArchive has no .xcent to read from the unsigned
-    # archive and won't re-read the project's .entitlements file.
-    # See skill: xcodebuild-unsigned-archive-strips-entitlements.
-    RESIGN_DIR="$BUILD_DIR/resign_ios"
-    rm -rf "$RESIGN_DIR" && mkdir -p "$RESIGN_DIR"
-    unzip -q "$IPA_PATH" -d "$RESIGN_DIR"
-    RESIGN_APP="$RESIGN_DIR/Payload/${APP_NAME}.app"
-    IOS_BUNDLE_ID="net.shadowpuppet.BarnBook"
-    ICLOUD_CONTAINER="iCloud.${IOS_BUNDLE_ID}"
-    cat > "$RESIGN_DIR/signing.entitlements" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>application-identifier</key>
-    <string>${TEAM_ID}.${IOS_BUNDLE_ID}</string>
-    <key>aps-environment</key>
-    <string>production</string>
-    <key>beta-reports-active</key>
-    <true/>
-    <key>com.apple.developer.icloud-container-environment</key>
-    <string>Production</string>
-    <key>com.apple.developer.icloud-container-identifiers</key>
-    <array><string>${ICLOUD_CONTAINER}</string></array>
-    <key>com.apple.developer.icloud-services</key>
-    <array><string>CloudKit</string></array>
-    <key>com.apple.developer.team-identifier</key>
-    <string>${TEAM_ID}</string>
-    <key>com.apple.developer.ubiquity-container-identifiers</key>
-    <array><string>${ICLOUD_CONTAINER}</string></array>
-    <key>get-task-allow</key>
-    <false/>
-    <key>keychain-access-groups</key>
-    <array>
-        <string>${TEAM_ID}.*</string>
-        <string>com.apple.token</string>
-    </array>
-</dict>
-</plist>
-EOF
-
-    SIGN_IDENTITY=$(security find-identity -v -p codesigning | grep -E "Apple Distribution|iPhone Distribution" | grep "$TEAM_ID" | head -1 | sed 's/.*"\(.*\)".*/\1/')
-    if [ -z "$SIGN_IDENTITY" ]; then
-        echo "❌ No distribution signing identity for team $TEAM_ID found in keychain."
-        echo "   Run once via Xcode → Product → Archive to prime the cert, or import the distribution cert manually."
-        exit 1
-    fi
-    echo "🔏 Re-signing iOS app: $SIGN_IDENTITY"
-    codesign --force \
-        --sign "$SIGN_IDENTITY" \
-        --entitlements "$RESIGN_DIR/signing.entitlements" \
-        --preserve-metadata=identifier,flags,runtime \
-        "$RESIGN_APP"
-
-    if ! codesign -d --entitlements :- "$RESIGN_APP" 2>/dev/null \
-        | grep -q "com.apple.developer.icloud-container-identifiers"; then
-        echo "❌ Re-sign did not embed CloudKit entitlements — aborting"
-        codesign -d --entitlements :- "$RESIGN_APP" 2>&1 | head
-        exit 1
-    fi
-    echo "✅ Re-signed iOS app; CloudKit + APS entitlements verified"
-
-    rm -f "$IPA_PATH"
-    (cd "$RESIGN_DIR" && zip -qr "$IPA_PATH" Payload)
+    echo "🔎 Verifying the exported IPA..."
+    verify_ios_ipa "$IPA_PATH" "BarnHub/BarnHub.entitlements" "$BUILD_DIR/verify_ios" || exit 1
+    echo "✅ Signature, CloudKit container and production APS entitlements verified"
 
     inter_upload_delay
     echo "🚀 Uploading iOS to TestFlight..."
@@ -402,10 +407,6 @@ echo "🔗 https://appstoreconnect.apple.com/apps/6760518680/testflight"
 
 # Commit the build-number bump only after every upload succeeds, so a failed
 # deploy doesn't leave a consumed build number on main.
-git add "$PROJECT/project.pbxproj"
-git commit -m "build: bump to build $NEW_BUILD"
+git commit -m "build: bump to build $NEW_BUILD" -- "$PROJECT/project.pbxproj"
 DEPLOY_SUCCESS=true
 echo "📝 Committed build number bump"
-
-rm -rf "$BUILD_DIR"
-echo "🧹 Cleaned build artifacts"

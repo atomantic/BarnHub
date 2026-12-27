@@ -11,6 +11,8 @@ struct InvoiceGeneratorView: View {
     @State private var sharedPDF: SharedFile?
     /// A PDF is being drawn in the background; the button stays disabled until it's ready.
     @State private var isGenerating = false
+    /// The invoice last saved from this sheet, so sharing it again doesn't save a duplicate.
+    @State private var saved: (id: PersistentIdentifier, document: InvoicePDFService.Document)?
     @State private var toast = ToastState()
 
     private var client: Client? {
@@ -22,14 +24,32 @@ struct InvoiceGeneratorView: View {
         InvoiceBuilder(transactions: client?.transactions ?? [], from: startDate, through: endDate)
     }
 
+    /// Everything the PDF for the current selection would print.
+    private func document(for built: InvoiceBuilder, client: Client) -> InvoicePDFService.Document {
+        InvoicePDFService.document(
+            clientName: client.fullName,
+            startDate: startDate,
+            endDate: endDate,
+            lineItems: built.lineItems,
+            total: built.totalDue
+        )
+    }
+
+    /// The saved invoice, while it still exists and still matches the selection.
+    private func savedInvoice(matching built: InvoiceBuilder) -> Invoice? {
+        guard let saved, let client, saved.document == document(for: built, client: client) else { return nil }
+        return modelContext.existingModel(for: saved.id)
+    }
+
     var body: some View {
         let built = invoice
         let txns = built.charges
+        let isSaved = savedInvoice(matching: built) != nil
         NavigationStack {
             Form {
                 Section("Date Range") {
                     DatePicker("From", selection: $startDate, displayedComponents: .date)
-                    DatePicker("To", selection: $endDate, displayedComponents: .date)
+                    DatePicker("To", selection: $endDate, in: Calendar.current.startOfDay(for: startDate)..., displayedComponents: .date)
                 }
 
                 Section {
@@ -79,7 +99,8 @@ struct InvoiceGeneratorView: View {
                                 ProgressView()
                                     .padding(.trailing, 4)
                             }
-                            Label("Generate & Share Invoice", systemImage: "doc.text.fill")
+                            Label(isSaved ? LocalizedStringKey("Share Again") : "Generate & Share Invoice",
+                                  systemImage: isSaved ? "square.and.arrow.up" : "doc.text.fill")
                                 .font(.headline)
                             Spacer()
                         }
@@ -91,30 +112,43 @@ struct InvoiceGeneratorView: View {
             .inlineNavTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(isSaved ? LocalizedStringKey("Done") : "Cancel") { dismiss() }
                 }
             }
             .shareSheet($sharedPDF)
             .toast(toast)
+            .onChange(of: startDate) {
+                if endDate < startDate { endDate = startDate }
+            }
+        }
+        .macFormSheetStyle()
+    }
+
+    /// Shares a saved invoice's PDF without saving another record.
+    private func shareAgain(_ invoice: Invoice, fileName: String) {
+        do {
+            let url = try ShareTempFiles.writePDF(invoice.pdfData ?? Data(), fileName: fileName)
+            sharedPDF = SharedFile(url: url)
+        } catch {
+            BarnHubLogger.error("Failed to write invoice PDF error=\(error.localizedDescription)")
+            toast.show(appLocalized("Failed to save invoice"), isError: true)
         }
     }
 
     private func generateAndShare() {
         guard let client, !isGenerating else { return }
         let built = invoice
+        let fileName = Invoice.fileName(clientName: client.fullName, startDate: startDate, endDate: endDate)
+        if let existing = savedInvoice(matching: built) {
+            shareAgain(existing, fileName: fileName)
+            return
+        }
         let txnTotal = built.totalDue
         let lineItemCount = built.lineItems.count
         let excludedCount = built.excludedCount
         let start = startDate
         let end = endDate
-        let document = InvoicePDFService.document(
-            clientName: client.fullName,
-            startDate: start,
-            endDate: end,
-            lineItems: built.lineItems,
-            total: txnTotal
-        )
-        let fileName = Invoice.fileName(clientName: client.fullName, startDate: start, endDate: end)
+        let document = document(for: built, client: client)
 
         isGenerating = true
         Task {
@@ -137,6 +171,10 @@ struct InvoiceGeneratorView: View {
                 toast.show(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true)
                 return
             }
+            guard modelContext.prepareForEdit(reportingTo: toast) else {
+                ShareTempFiles.discardShareFolder(tempURL.deletingLastPathComponent())
+                return
+            }
             let invoice = Invoice(
                 startDate: start,
                 endDate: end,
@@ -147,12 +185,13 @@ struct InvoiceGeneratorView: View {
             modelContext.insert(invoice)
             invoice.client = owner
             guard modelContext.saveWithLogging() else {
-                modelContext.delete(invoice)
+                modelContext.rollback()
                 ShareTempFiles.discardShareFolder(tempURL.deletingLastPathComponent())
                 toast.show(appLocalized("Failed to save invoice"), isError: true)
                 return
             }
 
+            saved = (invoice.persistentModelID, document)
             BarnHubLogger.success("Invoice generated transactions=\(lineItemCount) excluded=\(excludedCount)")
 
             sharedPDF = SharedFile(url: tempURL)

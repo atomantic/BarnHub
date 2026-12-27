@@ -68,7 +68,7 @@ for key, lang_map in translations.items():
 # For the skipped explicit-en strings, copy en value to all target languages
 # (they're format-only so the value is the same across all languages)
 target_langs = [
-    "de", "fr", "nl", "sv", "es-ES", "es-MX", "pt-BR", "it", "en-GB", "en-AU"
+    "de", "fr", "nl", "sv", "es-ES", "es-MX", "pt-BR", "it"
 ]
 for key, en_value in EXPLICIT_EN_STRINGS.items():
     if key not in strings:

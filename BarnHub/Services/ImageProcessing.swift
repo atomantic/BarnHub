@@ -134,10 +134,6 @@ enum ImageProcessing {
             return ProcessedPhoto(photo: photo, thumbnail: thumbnailJPEG(from: photo))
         }.value
     }
-
-    static func thumbnailJPEGInBackground(from data: Data) async -> Data? {
-        await Task.detached(priority: .utility) { thumbnailJPEG(from: data) }.value
-    }
 }
 
 // MARK: - Document import

@@ -77,12 +77,13 @@ final class AllDataExportTests: XCTestCase {
         reminder.horse = daisy
         context.insert(reminder)
 
-        let lesson = Lesson(date: date(2026, 5, 2, hour: 16, minute: 15), duration: 45, cost: 70, isPaid: true)
+        let lesson = Lesson(date: date(2026, 5, 2, hour: 16, minute: 15), duration: 45, cost: 70, isPaid: true,
+                            nextDate: date(2026, 5, 9, hour: 17, minute: 45))
         lesson.client = jane
         lesson.horse = storm
         context.insert(lesson)
 
-        context.insert(BarnNote(content: "Fence fixed", date: date(2026, 5, 3), category: .general, horse: storm))
+        context.insert(BarnNote(content: "Fence fixed", date: date(2026, 5, 3, hour: 18, minute: 5), category: .general, horse: storm))
         context.insert(SupplyItem(name: "Shavings", categoryRaw: "Bedding", quantity: 12, unit: "bags", reorderThreshold: 4))
 
         let invoice = Invoice(startDate: date(2026, 4, 1), endDate: date(2026, 4, 30), totalAmount: 700, createdAt: date(2026, 5, 1))
@@ -106,16 +107,16 @@ final class AllDataExportTests: XCTestCase {
         .barnNotes: 1, .supplies: 1, .invoices: 1, .horseDocuments: 1, .clientDocuments: 1,
     ]
 
-    private func parse(_ csv: String) -> [[String]] {
+    private func parse(_ csv: String) throws -> [[String]] {
         let reader = CSVReader(string: csv)
         var rows: [[String]] = []
-        while let row = reader.nextRow() { rows.append(row) }
+        while let row = try reader.nextRow() { rows.append(row) }
         return rows
     }
 
     private func rows(_ kind: CSVExportKind) throws -> [[String]] {
         let csv = try DataExportService.exportCSV(kind, from: context, options: options)
-        return parse(csv)
+        return try parse(csv)
     }
 
     func test_everyKind_hasExpectedRowCount() {
@@ -138,7 +139,7 @@ final class AllDataExportTests: XCTestCase {
         XCTAssertEqual(files.count, CSVExportKind.allCases.count)
 
         for (kind, url) in zip(CSVExportKind.allCases, urls) {
-            let parsed = parse(try String(contentsOf: url, encoding: .utf8))
+            let parsed = try parse(String(contentsOf: url, encoding: .utf8))
             XCTAssertEqual(parsed.first, DataExportService.header(for: kind), "\(kind) header")
             XCTAssertEqual(parsed.count - 1, expectedRows[kind], "\(kind) rows")
             for row in parsed.dropFirst() {
@@ -172,7 +173,7 @@ final class AllDataExportTests: XCTestCase {
         XCTAssertEqual(try rows(.feedProducts)[1], ["Senior Feed", "Acme", FeedUnit.lbs.rawValue, ""])
         XCTAssertEqual(try rows(.feedPlan)[1], ["Storm", FeedTime.evening.rawValue, "Senior Feed", "Acme", "2.5",
                                                 FeedUnit.lbs.rawValue, "Kim", ""])
-        XCTAssertEqual(try rows(.barnNotes)[1], ["2026-05-03", BarnNoteCategory.general.rawValue, "Storm", "Fence fixed"])
+        XCTAssertEqual(try rows(.barnNotes)[1], ["2026-05-03", "18:05", BarnNoteCategory.general.rawValue, "Storm", "Fence fixed"])
         XCTAssertEqual(try rows(.supplies)[1], ["Shavings", "Bedding", "12.0", "bags", "4.0", ""])
         XCTAssertEqual(try rows(.invoices)[1], ["2026-05-01", "Jane Doe", "2026-04-01", "2026-04-30", "700.0"])
         XCTAssertEqual(try rows(.horseDocuments)[1].dropFirst().map { $0 }, ["Storm", "Coggins", DocumentType.pdf.rawValue])
@@ -183,7 +184,7 @@ final class AllDataExportTests: XCTestCase {
         try seed()
         XCTAssertEqual(try rows(.reminders)[1], ["2026-05-01", "07:30", "Deworm", "Daisy", ReminderFrequency.monthly.rawValue, "false", ""])
         XCTAssertEqual(try rows(.lessons)[1], ["2026-05-02", "16:15", "45", LessonType.privateLesson.rawValue, "Jane Doe", "Storm",
-                                               "70.0", "true", ReminderFrequency.once.rawValue, "", ""])
+                                               "70.0", "true", ReminderFrequency.once.rawValue, "2026-05-09", ""])
     }
 
     // MARK: - All Data bundle (IDs and files)
@@ -198,7 +199,7 @@ final class AllDataExportTests: XCTestCase {
 
     /// Parsed rows of `kind`'s bundle file as header-name dictionaries.
     private func records(_ kind: CSVExportKind, in folder: URL) throws -> [[String: String]] {
-        let parsed = parse(try String(contentsOf: folder.appendingPathComponent("\(kind.rawValue).csv"), encoding: .utf8))
+        let parsed = try parse(String(contentsOf: folder.appendingPathComponent("\(kind.rawValue).csv"), encoding: .utf8))
         guard let header = parsed.first else { return [] }
         return parsed.dropFirst().map { Dictionary(uniqueKeysWithValues: zip(header, $0)) }
     }
@@ -214,7 +215,7 @@ final class AllDataExportTests: XCTestCase {
         XCTAssertEqual(folder.lastPathComponent, "BarnHub Export")
 
         for kind in CSVExportKind.allCases {
-            let parsed = parse(try String(contentsOf: folder.appendingPathComponent("\(kind.rawValue).csv"), encoding: .utf8))
+            let parsed = try parse(String(contentsOf: folder.appendingPathComponent("\(kind.rawValue).csv"), encoding: .utf8))
             XCTAssertEqual(parsed.first, DataExportService.bundleHeader(for: kind), "\(kind) header")
             XCTAssertEqual(parsed.first?.first, "ID", "\(kind) starts with ID")
             XCTAssertEqual(parsed.count - 1, expectedRows[kind], "\(kind) rows")
@@ -225,6 +226,16 @@ final class AllDataExportTests: XCTestCase {
                 XCTAssertEqual(row.count, parsed[0].count, "\(kind) column count")
             }
         }
+    }
+
+    func test_exportAllData_lessonsIncludeNextTime() async throws {
+        try seed()
+        let folder = try await exportAllData()
+        defer { ShareTempFiles.discardShareFolder(folder.deletingLastPathComponent()) }
+
+        let lesson = try XCTUnwrap(records(.lessons, in: folder).first)
+        XCTAssertEqual(lesson["Next Date"], "2026-05-09")
+        XCTAssertEqual(lesson["Next Time"], "17:45")
     }
 
     func test_exportAllData_copiesFilesIntoSubfoldersAndRowsPointAtThem() async throws {

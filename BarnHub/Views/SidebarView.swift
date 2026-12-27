@@ -174,13 +174,13 @@ struct SidebarView: View {
         }
         .onChange(of: router.selectedHorseID) { _, id in
             // Follow the selection in the Horses list column, if the horse has a row.
-            guard router.selectedTab == .horses, router.horsesShowSplit, let id,
+            guard router.showsHorseSelection, let id,
                   activeHorses.contains(where: { $0.persistentModelID == id }),
                   let synced = selectionSync.syncItem(.horse(id), current: selection) else { return }
             selection = synced
         }
         .onChange(of: router.selectedClientID) { _, id in
-            guard router.selectedTab == .clients, router.clientsShowSplit, let id,
+            guard router.showsClientSelection, let id,
                   activeClients.contains(where: { $0.persistentModelID == id }),
                   let synced = selectionSync.syncItem(.client(id), current: selection) else { return }
             selection = synced
@@ -197,7 +197,7 @@ struct SidebarView: View {
 
     private func horseRow(_ horse: Horse) -> some View {
         HStack(spacing: 8) {
-            CachedPhotoView(data: horse.thumbnailData) { image in
+            ThumbnailPhotoView(owner: horse) { image in
                 image
                     .resizable()
                     .scaledToFill()
@@ -210,7 +210,6 @@ struct SidebarView: View {
                     .foregroundStyle(.barnGreen)
                     .background(Circle().fill(Color.barnGreen.opacity(0.15)))
             }
-            .backfillsThumbnail(for: horse)
             Text(horse.name)
                 .lineLimit(1)
         }
@@ -256,15 +255,13 @@ extension SidebarSelection {
     func apply(to router: Router) {
         router.selectedTab = tab
         switch self {
-        case .home, .accounting:
-            break
-        case .horses, .clients, .schedule:
+        case .home, .horses, .clients, .schedule, .accounting:
             router.popToRoot(tab: tab)
         case .horse(let id):
-            if !router.horsesShowSplit { router.popToRoot(tab: .horses) }
+            router.popToRoot(tab: .horses)
             router.showHorse(id)
         case .client(let id):
-            if !router.clientsShowSplit { router.popToRoot(tab: .clients) }
+            router.popToRoot(tab: .clients)
             router.showClient(id)
         case .schedulePage(let sub):
             router.popToRoot(tab: .schedule)

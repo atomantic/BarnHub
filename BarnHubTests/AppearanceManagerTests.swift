@@ -6,14 +6,18 @@ final class AppearanceManagerTests: XCTestCase {
 
     private let defaultsKey = "net.shadowpuppet.BarnBook.appearanceMode"
 
+    /// The Mac test host can share the real app's settings (a run from Xcode), so put them back.
+    private var savedMode: Any?
+
     override func setUp() {
         super.setUp()
+        savedMode = UserDefaults.standard.object(forKey: defaultsKey)
         // Reset the UserDefaults key before each test for isolation
         UserDefaults.standard.removeObject(forKey: defaultsKey)
     }
 
     override func tearDown() {
-        UserDefaults.standard.removeObject(forKey: defaultsKey)
+        UserDefaults.standard.set(savedMode, forKey: defaultsKey)
         super.tearDown()
     }
 
