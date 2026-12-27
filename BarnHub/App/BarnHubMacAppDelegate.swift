@@ -3,7 +3,11 @@ import SwiftUI
 #if os(macOS)
 @MainActor
 final class BarnHubMacAppDelegate: NSObject, NSApplicationDelegate {
-    static var reopenWindow: (() -> Void)?
+    private static var reopenWindow: (() -> Void)?
+
+    static func registerMainWindow(_ openWindow: @escaping () -> Void) {
+        reopenWindow = openWindow
+    }
 
     nonisolated func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

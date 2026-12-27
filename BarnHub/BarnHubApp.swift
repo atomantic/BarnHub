@@ -165,7 +165,7 @@ struct BarnHubApp: App {
     private var mainWindow: some Scene {
         #if os(macOS)
         Window("BarnHub", id: mainWindowID) {
-            mainContent.modifier(RegisterMainWindowReopen())
+            mainContent
         }
         .defaultSize(width: 1200, height: 800)
         #else
@@ -177,6 +177,9 @@ struct BarnHubApp: App {
     }
 
     var body: some Scene {
+        #if os(macOS)
+        let _ = BarnHubMacAppDelegate.registerMainWindow(showMainWindowForCommand)
+        #endif
         mainWindow.modelContainer(modelContainer)
         .commands {
             SidebarCommands()
@@ -259,16 +262,3 @@ struct BarnHubApp: App {
         #endif
     }
 }
-
-#if os(macOS)
-private struct RegisterMainWindowReopen: ViewModifier {
-    @Environment(\.openWindow) private var openWindow
-
-    func body(content: Content) -> some View {
-        content.onAppear { [openWindow] in
-            // Keep the scene action available after the view closes.
-            BarnHubMacAppDelegate.reopenWindow = { openWindow(id: mainWindowID) }
-        }
-    }
-}
-#endif
