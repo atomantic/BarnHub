@@ -539,7 +539,7 @@ final class CSVExportBundle {
             scratchReads = 0
         }
         scratchReads += 1
-        guard let copy = scratch?.model(for: model.persistentModelID) as? T else { return nil }
+        guard let copy: T = scratch?.existingModel(for: model.persistentModelID) else { return nil }
         return copy[keyPath: keyPath]
     }
 

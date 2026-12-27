@@ -81,6 +81,11 @@ extension ModelContext {
         descriptor.fetchLimit = 1
         return try? fetch(descriptor).first
     }
+
+    /// Fetches only surviving rows. Keep each ID batch at 500 or fewer.
+    func fetchExisting<T: PersistentModel>(_: T.Type, ids: [PersistentIdentifier]) throws -> [T] {
+        try fetch(FetchDescriptor<T>(predicate: #Predicate { ids.contains($0.persistentModelID) }))
+    }
 }
 
 /// A record waiting on a delete confirmation, held by ID (plus the name the dialog
@@ -211,14 +216,15 @@ enum RecordRemoval {
         let keep = retention.ids
         let owners: [any PersistentModel.Type] = [Horse.self, Client.self, FeedProduct.self]
         let children = BarnHubSchema.models.filter { type in !owners.contains { $0 == type } }
-        func ids(_ types: [any PersistentModel.Type]) throws -> [[PersistentIdentifier]] {
-            try types.map { type in try identifiers(type, in: scan).filter { !keep.contains($0) } }
+        func deletionGroups(_ types: [any PersistentModel.Type]) throws
+            -> [(type: any PersistentModel.Type, ids: [PersistentIdentifier])] {
+            try types.map { type in (type, try identifiers(type, in: scan).filter { !keep.contains($0) }) }
         }
-        let childIDs = try ids(children)
-        let ownerIDs = try ids(owners)
-        let childCount = childIDs.reduce(0) { $0 + $1.count }
+        let childGroups = try deletionGroups(children)
+        let ownerGroups = try deletionGroups(owners)
+        let childCount = childGroups.reduce(0) { $0 + $1.ids.count }
         // Unlinking a child costs about as much as deleting it.
-        let total = Double(max(1, 2 * childCount + ownerIDs.reduce(0) { $0 + $1.count }))
+        let total = Double(max(1, 2 * childCount + ownerGroups.reduce(0) { $0 + $1.ids.count }))
         var done = 0
         func advance(_ count: Int) {
             done += count
@@ -226,8 +232,8 @@ enum RecordRemoval {
         }
 
         try unlinkChildren(in: container, retaining: retention, progress: advance)
-        for ids in childIDs + ownerIDs {
-            try delete(ids, in: container, progress: advance, afterSave: afterSave)
+        for group in childGroups + ownerGroups {
+            try delete(group.type, ids: group.ids, in: container, progress: advance, afterSave: afterSave)
         }
         progress?(1)
     }
@@ -306,17 +312,15 @@ enum RecordRemoval {
         try saveIfNeeded(force: true)
     }
 
-    /// Deletes the records with `ids` one by one, `deletesPerSave` per save
-    /// and fresh context, so each delete still syncs to iCloud and memory
-    /// stays flat.
-    private static func delete(_ ids: [PersistentIdentifier], in container: ModelContainer, progress: (Int) -> Void,
-                               afterSave: (() throws -> Void)?) throws {
-        for start in stride(from: 0, to: ids.count, by: deletesPerSave) {
-            let batch = ids[start..<min(start + deletesPerSave, ids.count)]
+    /// Deletes surviving records individually in a fresh context per batch
+    /// so each delete syncs to iCloud and memory stays flat.
+    private static func delete<T: PersistentModel>(_ type: T.Type, ids: [PersistentIdentifier], in container: ModelContainer,
+                                                   progress: (Int) -> Void, afterSave: (() throws -> Void)?) throws {
+        let size = min(deletesPerSave, 500)
+        for start in stride(from: 0, to: ids.count, by: size) {
+            let batch = Array(ids[start..<min(start + size, ids.count)])
             let context = makeContext(container)
-            for id in batch {
-                context.delete(context.model(for: id))
-            }
+            for row in try context.fetchExisting(type, ids: batch) { context.delete(row) }
             try context.save()
             try afterSave?()
             progress(batch.count)

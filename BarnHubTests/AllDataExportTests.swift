@@ -238,6 +238,26 @@ final class AllDataExportTests: XCTestCase {
         XCTAssertEqual(lesson["Next Time"], "17:45")
     }
 
+    func test_bundle_skipsAttachmentDeletedAfterItsRowWasLoaded() throws {
+        let document = HorseDocument(title: "Certificate", documentType: .pdf, fileData: Data([1, 2, 3]))
+        context.insert(document)
+        try context.save()
+        let id = document.persistentModelID
+        let other = ModelContext(container)
+        let target: HorseDocument? = other.existingModel(for: id)
+        other.delete(try XCTUnwrap(target))
+        try other.save()
+
+        let root = try ShareTempFiles.makeShareFolder()
+        defer { ShareTempFiles.discardShareFolder(root) }
+        let bundle = CSVExportBundle(root: root, container: container)
+        let path = try bundle.copyFile(of: document, \.fileData, to: CSVExportBundle.horseDocumentsFolder,
+                                       named: "Certificate", fileExtension: { _ in "pdf" })
+        XCTAssertEqual(path, "")
+        XCTAssertEqual(bundle.filesWritten, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(CSVExportBundle.horseDocumentsFolder).path))
+    }
+
     func test_exportAllData_copiesFilesIntoSubfoldersAndRowsPointAtThem() async throws {
         try seed()
         let storm = try context.fetch(FetchDescriptor<Horse>(predicate: #Predicate { $0.name == "Storm" })).first!

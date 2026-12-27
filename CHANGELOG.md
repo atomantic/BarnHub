@@ -27,6 +27,7 @@
 
 ### Bug Fixes
 
+- Bulk deletion, All Data export, and restore skip records removed by another window or iCloud sync while the operation is running (#173).
 - Confirmation dialogs keep keyboard and VoiceOver focus in the dialog, support Escape, and scroll at larger text sizes. Deleted-record notices announce the deletion and hide the underlying form from assistive technology (#125).
 - Discard a pending replacement backup to remove its local copy and return to BarnHub when recovery cannot finish (#121).
 - Delivered alerts are cleared from Notification Center after the related task is deleted or completed, including after deletions sync from iCloud (#120).

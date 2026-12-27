@@ -331,7 +331,7 @@ enum DataRestoreService {
         /// take them out of it in a given context.
         private struct LinkGroup {
             var children: [PersistentIdentifier] = []
-            let attach: (ModelContext, [PersistentIdentifier]) -> Void
+            let attach: (ModelContext, [PersistentIdentifier]) throws -> Void
             let detach: (ModelContext, Set<PersistentIdentifier>) -> Void
         }
 
@@ -351,7 +351,11 @@ enum DataRestoreService {
                 unlinked[key] = LinkGroup(
                     attach: { context, ids in
                         guard let owner: Owner = context.existingModel(for: ownerID) else { return }
-                        owner[keyPath: list] = (owner[keyPath: list] ?? []) + ids.compactMap { context.model(for: $0) as? Child }
+                        let children = try stride(from: 0, to: ids.count, by: 500).flatMap { start in
+                            try context.fetchExisting(Child.self, ids: Array(ids[start..<min(start + 500, ids.count)]))
+                        }
+                        guard !children.isEmpty else { return }
+                        owner[keyPath: list] = (owner[keyPath: list] ?? []) + children
                     },
                     detach: { context, ids in
                         guard let owner: Owner = context.existingModel(for: ownerID) else { return }
@@ -367,7 +371,7 @@ enum DataRestoreService {
         private func linkSaved() throws {
             for (key, group) in unlinked where !group.children.isEmpty {
                 let linking = Self.makeContext(container)
-                group.attach(linking, group.children)
+                try group.attach(linking, group.children)
                 try linking.save()
                 try afterSave?()
                 linked[key, default: LinkGroup(attach: group.attach, detach: group.detach)].children += group.children
@@ -438,13 +442,12 @@ enum DataRestoreService {
 
         /// An owner may already have cascaded a deletion. Fetch only surviving
         /// IDs, then delete models individually so CloudKit sees each deletion.
-        private func deleteInserted<T: PersistentModel>(_: T.Type, ids: [PersistentIdentifier]) throws {
+        private func deleteInserted<T: PersistentModel>(_ type: T.Type, ids: [PersistentIdentifier]) throws {
             let size = min(rowsPerSave, 500)
             for start in stride(from: 0, to: ids.count, by: size) {
                 let batch = Array(ids[start..<min(start + size, ids.count)])
                 let cleanup = Self.makeContext(container)
-                let descriptor = FetchDescriptor<T>(predicate: #Predicate { batch.contains($0.persistentModelID) })
-                for row in try cleanup.fetch(descriptor) { cleanup.delete(row) }
+                for row in try cleanup.fetchExisting(type, ids: batch) { cleanup.delete(row) }
                 try cleanup.save()
             }
         }
@@ -453,7 +456,7 @@ enum DataRestoreService {
 
         private func owner<T: PersistentModel>(_ exportID: String?, as _: T.Type) -> T? {
             guard let exportID, let id = owners[exportID] else { return nil }
-            return context.model(for: id) as? T
+            return context.existingModel(for: id)
         }
 
         private func ownerKey(_ exportID: String?) -> String {

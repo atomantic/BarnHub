@@ -169,6 +169,33 @@ final class RecordRemovalTests: XCTestCase {
         }
     }
 
+    func test_deleteAllData_skipsAnOwnerDeletedAfterTheScan() throws {
+        let horse = Horse(name: "Disappearing")
+        context.insert(horse)
+        context.insert(Horse(name: "Remaining"))
+        context.insert(SupplyItem(name: "Hay", quantity: 1, reorderThreshold: 0))
+        try context.save()
+        let deletedID = horse.persistentModelID
+        var deleted = false
+        var progress: [Double] = []
+
+        try RecordRemoval.deleteAllData(in: container, retaining: .init(), progress: { progress.append($0) }) {
+            // The first deletion save removes the supply, before the owner batch.
+            guard !deleted else { return }
+            let other = ModelContext(container)
+            let target: Horse? = other.existingModel(for: deletedID)
+            other.delete(try XCTUnwrap(target))
+            try other.save()
+            deleted = true
+        }
+
+        XCTAssertTrue(deleted)
+        XCTAssertEqual(try count(Horse.self), 0)
+        XCTAssertEqual(try count(SupplyItem.self), 0)
+        XCTAssertEqual(progress.last, 1)
+        XCTAssertEqual(progress, progress.sorted())
+    }
+
     func test_deleteAllData_keepingDocuments_keepsOnlyDocumentsAndTheirOwners() throws {
         try populateEveryModel()
 
