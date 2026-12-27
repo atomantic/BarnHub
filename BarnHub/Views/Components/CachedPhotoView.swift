@@ -110,42 +110,72 @@ extension FeedProduct: PhotoThumbnailOwner {}
 
 @MainActor
 enum ThumbnailBackfill {
-    private static var inFlight: Set<PersistentIdentifier> = []
+    private static var inFlight: [PersistentIdentifier: Task<Data?, Never>] = [:]
 
     /// Records saved before thumbnails existed (or synced from an older build)
-    /// have a photo but no thumbnail. Make one off the main actor and save it.
-    static func ensureThumbnail(for owner: some PhotoThumbnailOwner, in context: ModelContext) async {
-        guard owner.thumbnailData == nil else { return }
+    /// have a photo but no thumbnail. Make one, save it off the main actor in a
+    /// context of its own, so `context` is never changed or saved, and return it.
+    /// `encode` is replaceable so tests can act while encoding is in flight.
+    @discardableResult
+    static func ensureThumbnail<Owner: PhotoThumbnailOwner>(
+        for owner: Owner,
+        in context: ModelContext,
+        encode: @escaping @Sendable (Data) -> Data? = { ImageProcessing.thumbnailJPEG(from: $0) }
+    ) async -> Data? {
+        guard owner.thumbnailData == nil else { return nil }
         let id = owner.persistentModelID
-        guard !inFlight.contains(id), let photo = owner.photoData else { return }
-        inFlight.insert(id)
-        defer { inFlight.remove(id) }
-        guard let thumbnail = await ImageProcessing.thumbnailJPEGInBackground(from: photo) else {
-            BarnHubLogger.warning("Thumbnail backfill: photo could not be decoded")
-            return
+        // The same record can be on screen twice (sidebar and list).
+        if let running = inFlight[id] { return await running.value }
+        guard let photo = owner.photoData else { return nil }
+        // `owner` may be deleted during the await: don't touch it after this.
+        let container = context.container
+        let task = Task.detached(priority: .utility) { () -> Data? in
+            guard let thumbnail = encode(photo) else {
+                BarnHubLogger.warning("Thumbnail backfill: photo could not be decoded")
+                return nil
+            }
+            let background = ModelContext(container)
+            background.autosaveEnabled = false
+            // The record may have been deleted or given a new photo meanwhile.
+            guard let live: Owner = background.existingModel(for: id), live.photoData == photo else { return nil }
+            if let saved = live.thumbnailData { return saved }
+            live.thumbnailData = thumbnail
+            do {
+                // Not `saveWithLogging`: a thumbnail needs no reminder reconcile.
+                try background.save()
+            } catch {
+                BarnHubLogger.error("Thumbnail backfill: save failed error=\(error.localizedDescription)")
+            }
+            return thumbnail
         }
-        // The record may have been deleted or given a new photo meanwhile.
-        guard !owner.isDeleted, owner.thumbnailData == nil, owner.photoData == photo else { return }
-        owner.thumbnailData = thumbnail
-        context.saveWithLogging()
+        inFlight[id] = task
+        defer { inFlight[id] = nil }
+        let thumbnail = await task.value
+        // Fetching refreshes `context`'s copy, if it has no unsaved edits, so a
+        // later edit of the record doesn't save the old empty thumbnail over this one.
+        _ = try? context.fetch(FetchDescriptor<Owner>(predicate: #Predicate { $0.persistentModelID == id }))
+        return thumbnail
     }
 }
 
-extension View {
-    /// Generates a missing thumbnail for `owner` the first time this view appears.
-    func backfillsThumbnail(for owner: some PhotoThumbnailOwner) -> some View {
-        modifier(ThumbnailBackfillModifier(owner: owner))
-    }
-}
-
-private struct ThumbnailBackfillModifier<Owner: PhotoThumbnailOwner>: ViewModifier {
+/// The thumbnail of a horse or feed product, made the first time it's shown if
+/// the record has none.
+struct ThumbnailPhotoView<Owner: PhotoThumbnailOwner, Content: View, Placeholder: View>: View {
     let owner: Owner
-    @Environment(\.modelContext) private var modelContext
+    @ViewBuilder let content: (Image) -> Content
+    @ViewBuilder let placeholder: () -> Placeholder
 
-    func body(content: Content) -> some View {
-        content.task(id: owner.persistentModelID) {
-            await ThumbnailBackfill.ensureThumbnail(for: owner, in: modelContext)
-        }
+    @Environment(\.modelContext) private var modelContext
+    /// A save in another context doesn't redraw this view, so keep the result.
+    @State private var backfilled: Data?
+
+    var body: some View {
+        CachedPhotoView(data: owner.thumbnailData ?? backfilled, content: content, placeholder: placeholder)
+            .task(id: owner.persistentModelID) {
+                backfilled = await ThumbnailBackfill.ensureThumbnail(for: owner, in: modelContext)
+            }
+            // A removed or replaced photo must not fall back to the old result.
+            .onChange(of: owner.thumbnailData) { backfilled = nil }
     }
 }
 

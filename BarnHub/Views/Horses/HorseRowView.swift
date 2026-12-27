@@ -6,7 +6,7 @@ struct HorseRowView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CachedPhotoView(data: horse.thumbnailData) { image in
+            ThumbnailPhotoView(owner: horse) { image in
                 image
                     .resizable()
                     .scaledToFill()
@@ -21,7 +21,6 @@ struct HorseRowView: View {
                     .background(Circle().fill((horse.isActive ? Color.barnGreen : Color.gray).opacity(0.15)))
             }
             .accessibilityHidden(true)
-            .backfillsThumbnail(for: horse)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(horse.name)

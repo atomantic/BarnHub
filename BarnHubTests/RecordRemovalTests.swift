@@ -57,6 +57,60 @@ final class RecordRemovalTests: XCTestCase {
         try context.fetch(FetchDescriptor<Transaction>()).reduce(0) { $0 + $1.amount }
     }
 
+    // MARK: - Thumbnail backfill
+
+    @MainActor
+    func test_thumbnailBackfill_savesWithoutTouchingTheCallersContext() async throws {
+        let main = container.mainContext
+        let horse = Horse(name: "Blaze")
+        horse.photoData = Data("photo".utf8)
+        let product = FeedProduct(name: "Oats")
+        product.photoData = Data("photo".utf8)
+        main.insert(horse)
+        main.insert(product)
+        try main.save()
+        let thumbnail = Data("thumbnail".utf8)
+
+        let forHorse = await ThumbnailBackfill.ensureThumbnail(for: horse, in: main) { _ in thumbnail }
+        let forProduct = await ThumbnailBackfill.ensureThumbnail(for: product, in: main) { _ in thumbnail }
+
+        XCTAssertEqual(forHorse, thumbnail)
+        XCTAssertEqual(forProduct, thumbnail)
+        XCTAssertFalse(main.hasChanges)
+        // A later edit of the row's model must not erase the thumbnail.
+        horse.name = "Blaze II"
+        product.name = "Rolled Oats"
+        try main.save()
+        let fresh = ModelContext(container)
+        XCTAssertEqual(try fresh.fetch(FetchDescriptor<Horse>()).first?.thumbnailData, thumbnail)
+        XCTAssertEqual(try fresh.fetch(FetchDescriptor<FeedProduct>()).first?.thumbnailData, thumbnail)
+    }
+
+    @MainActor
+    func test_thumbnailBackfill_recordDeletedWhileEncoding_isLeftDeleted() async throws {
+        let main = container.mainContext
+        let horse = Horse(name: "Blaze")
+        horse.photoData = Data("photo".utf8)
+        main.insert(horse)
+        try main.save()
+
+        let container = try XCTUnwrap(container)
+        let result = await ThumbnailBackfill.ensureThumbnail(for: horse, in: main) { _ in
+            let other = ModelContext(container)
+            do {
+                try other.fetch(FetchDescriptor<Horse>()).forEach(other.delete)
+                try other.save()
+            } catch {
+                XCTFail("delete failed: \(error)")
+            }
+            return Data("thumbnail".utf8)
+        }
+
+        XCTAssertNil(result)
+        XCTAssertFalse(main.hasChanges)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<Horse>()), 0)
+    }
+
     // MARK: - Delete All
 
     /// One of every model type, with documents linked to a horse and a client.
