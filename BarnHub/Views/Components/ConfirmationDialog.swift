@@ -189,6 +189,16 @@ private struct DialogPanel: View {
     }
 }
 
+/// True while any `modalOverlay` in the subtree is presented, so a host can
+/// block controls outside it (see `FormSheet`).
+struct ModalOverlayPresentedKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 private struct ModalOverlay<Overlay: View>: ViewModifier {
     #if os(macOS)
     @Environment(\.resetFocus) private var resetFocus
@@ -205,6 +215,8 @@ private struct ModalOverlay<Overlay: View>: ViewModifier {
             .focusScope(backgroundFocus)
             #endif
             .overlay(content: overlay)
+            // Transform, not set: an outer overlay must not hide an inner one.
+            .transformPreference(ModalOverlayPresentedKey.self) { $0 = $0 || isPresented }
             .onChange(of: isPresented) { _, presented in
                 if !presented {
                     #if os(macOS)
@@ -239,26 +251,47 @@ extension View {
 
 private struct DeletedRecordNotice: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeFormSheet) private var closeFormSheet
+    @FocusState private var doneFocused: Bool
+    @AccessibilityFocusState private var titleFocused: Bool
 
     var body: some View {
         ContentUnavailableView {
             Label("This item was deleted", systemImage: "trash.slash")
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($titleFocused)
         } description: {
             Text("It was deleted on this or another device, so your changes can't be saved.")
         } actions: {
-            Button("Done", role: .cancel) { dismiss() }
+            Button("Done", role: .cancel) { close() }
                 .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
+                .focused($doneFocused)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { dismiss() }
+        .defaultFocus($doneFocused, true)
+        .accessibilityAction(.escape) { close() }
         .task {
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            AccessibilityNotification.ScreenChanged().post()
+            titleFocused = true
+            doneFocused = true
             AccessibilityNotification.Announcement(
                 appLocalized("This item was deleted", comment: "Announces that the record being edited was deleted")
             ).post()
+        }
+    }
+
+    /// A form's DismissAction doesn't reliably close a sheet on macOS.
+    private func close() {
+        if let closeFormSheet {
+            closeFormSheet()
+        } else {
+            dismiss()
         }
     }
 }

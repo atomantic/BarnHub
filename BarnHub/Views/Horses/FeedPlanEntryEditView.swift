@@ -103,6 +103,7 @@ struct FeedPlanEntryEditView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
+                    .modalBackground(isBlocked: wasDeletedElsewhere)
             }
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }

@@ -6,6 +6,7 @@ struct FormSheet: View {
     let form: Router.PresentedForm
     @Environment(\.dismiss) private var dismiss
     @Environment(Router.self) private var router
+    @State private var hasModalOverlay = false
 
     var body: some View {
         @Bindable var router = router
@@ -15,6 +16,7 @@ struct FormSheet: View {
         // stack hidden behind the sheet (#46).
         NavigationStack(path: $router.formPath) {
             content
+                .onPreferenceChange(ModalOverlayPresentedKey.self) { hasModalOverlay = $0 }
                 // Only the form at the root closes the whole sheet; screens pushed
                 // inside it (declared below) still just pop.
                 .environment(\.closeFormSheet, { router.closeForm(id: formID) })
@@ -23,6 +25,8 @@ struct FormSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { dismiss() }
+                            // Or it would discard the form from behind a dialog.
+                            .modalBackground(isBlocked: hasModalOverlay)
                     }
                 }
         }
