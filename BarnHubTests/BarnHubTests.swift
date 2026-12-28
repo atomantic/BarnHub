@@ -78,37 +78,14 @@ final class BarnHubTests: XCTestCase {
         let entry = FeedPlanEntry(amount: 2, unit: .lbs)
         entry.product = product
 
-        XCTAssertTrue(FeedPlanEntryUnitSelection.shouldApplyDefault(
-            previousID: product.persistentModelID,
-            newID: otherProduct.persistentModelID,
-            didLoad: true
-        ))
         XCTAssertEqual(FeedPlanEntryUnitSelection.unitAfterSelection(
-            currentUnit: entry.unit,
-            productDefaultUnit: otherProduct.defaultUnit,
-            shouldApplyDefault: true
+            currentUnit: entry.unit, previousID: product.persistentModelID, product: otherProduct
         ), .cups)
-
-        XCTAssertFalse(FeedPlanEntryUnitSelection.shouldApplyDefault(
-            previousID: product.persistentModelID,
-            newID: product.persistentModelID,
-            didLoad: true
-        ))
         XCTAssertEqual(FeedPlanEntryUnitSelection.unitAfterSelection(
-            currentUnit: entry.unit,
-            productDefaultUnit: product.defaultUnit,
-            shouldApplyDefault: false
+            currentUnit: entry.unit, previousID: product.persistentModelID, product: product
         ), .lbs)
-
-        XCTAssertFalse(FeedPlanEntryUnitSelection.shouldApplyDefault(
-            previousID: product.persistentModelID,
-            newID: nil,
-            didLoad: true
-        ))
         XCTAssertEqual(FeedPlanEntryUnitSelection.unitAfterSelection(
-            currentUnit: entry.unit,
-            productDefaultUnit: nil,
-            shouldApplyDefault: false
+            currentUnit: entry.unit, previousID: product.persistentModelID, product: nil
         ), .lbs)
     }
 

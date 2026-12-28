@@ -149,16 +149,9 @@ struct FeedPlanEntryEditView: View {
     private func selectProduct(_ productID: PersistentIdentifier?) {
         let previousID = selectedProductID
         selectedProductID = productID
-        let shouldApplyDefault = FeedPlanEntryUnitSelection.shouldApplyDefault(
-            previousID: previousID,
-            newID: productID,
-            didLoad: didLoad
-        )
-        let product: FeedProduct? = shouldApplyDefault ? modelContext.existingModel(for: productID) : nil
+        guard didLoad else { return }
         unit = FeedPlanEntryUnitSelection.unitAfterSelection(
-            currentUnit: unit,
-            productDefaultUnit: product?.defaultUnit,
-            shouldApplyDefault: shouldApplyDefault
+            currentUnit: unit, previousID: previousID, product: selectedProduct
         )
     }
 
@@ -223,18 +216,10 @@ struct FeedPlanEntryEditView: View {
 enum FeedPlanEntryUnitSelection {
     static func unitAfterSelection(
         currentUnit: FeedUnit,
-        productDefaultUnit: FeedUnit?,
-        shouldApplyDefault: Bool
-    ) -> FeedUnit {
-        guard shouldApplyDefault, let productDefaultUnit else { return currentUnit }
-        return productDefaultUnit
-    }
-
-    static func shouldApplyDefault(
         previousID: PersistentIdentifier?,
-        newID: PersistentIdentifier?,
-        didLoad: Bool
-    ) -> Bool {
-        didLoad && newID != nil && previousID != newID
+        product: FeedProduct?
+    ) -> FeedUnit {
+        guard let product, product.persistentModelID != previousID else { return currentUnit }
+        return product.defaultUnit
     }
 }
