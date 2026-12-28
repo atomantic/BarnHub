@@ -331,6 +331,7 @@ struct PaywallView: View {
                     .fill(Color.barnGreenFill.opacity(canPurchase ? 1 : 0.4))
             )
         }
+        .buttonStyle(.plain)
         .disabled(!canPurchase)
     }
 

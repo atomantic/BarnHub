@@ -52,6 +52,7 @@ struct ProLockedMessage: View {
                     .padding(.vertical, 10)
                     .background(Capsule().fill(.barnGreenFill))
             }
+            .buttonStyle(.plain)
         }
         .padding(24)
     }
