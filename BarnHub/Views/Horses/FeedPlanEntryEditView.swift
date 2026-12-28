@@ -130,7 +130,7 @@ struct FeedPlanEntryEditView: View {
                 ConfirmationDialog(
                     isPresented: $showDeleteConfirmation,
                     title: "Remove Feed Item",
-                    message: "Remove \"\(entry.product?.name ?? "this item")\" from the feed plan?",
+                    message: "Remove \"\(entry.summary)\" from the feed plan?",
                     confirmTitle: "Remove",
                     confirmRole: .destructive,
                     onConfirm: { delete(entry) }
