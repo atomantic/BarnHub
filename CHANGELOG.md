@@ -39,6 +39,7 @@
 
 ### Bug Fixes
 
+- Changing the app language in Settings now immediately resyncs scheduled local notifications so pending reminders and summaries use the newly selected language (#290).
 - Creating or selecting a horse or client in split view now keeps a visible detail selection, clearing a search filter when needed and preserving the current selection when a new inactive record is added (#295).
 - Existing feed plan entries can be removed directly from their edit form, with the standard confirmation and dismissal toast (#276).
 - Go and File ▸ New keyboard commands stay disabled while a form sheet is open, preserving unsaved edits (#289).
