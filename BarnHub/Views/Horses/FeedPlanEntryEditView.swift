@@ -19,6 +19,7 @@ struct FeedPlanEntryEditView: View {
     @State private var notes = ""
     @State private var toast = ToastState()
     @State private var showProductSheet = false
+    @State private var showDeleteConfirmation = false
     @State private var productIDsBeforeCreation: Set<PersistentIdentifier> = []
     @State private var didLoad = false
 
@@ -98,6 +99,15 @@ struct FeedPlanEntryEditView: View {
                 TextEditor(text: $notes)
                     .frame(minHeight: 60)
             }
+
+            if !isNew && !wasDeletedElsewhere {
+                Section {
+                    Button("Remove Feed Item", role: .destructive) {
+                        showDeleteConfirmation = true
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
         }
         #if os(macOS)
         .formStyle(.grouped)
@@ -107,15 +117,27 @@ struct FeedPlanEntryEditView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
-                    .modalBackground(isBlocked: wasDeletedElsewhere)
+                    .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || showDeleteConfirmation)
             }
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
                     .disabled(selectedProduct == nil)
-                    .modalBackground(isBlocked: wasDeletedElsewhere)
+                    .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || showDeleteConfirmation)
             }
         }
-        .deletedRecordNotice(wasDeletedElsewhere)
+        .modalOverlay(isPresented: showDeleteConfirmation && existingEntry != nil) {
+            if let entry = existingEntry {
+                ConfirmationDialog(
+                    isPresented: $showDeleteConfirmation,
+                    title: "Remove Feed Item",
+                    message: "Remove \"\(entry.product?.name ?? "this item")\" from the feed plan?",
+                    confirmTitle: "Remove",
+                    confirmRole: .destructive,
+                    onConfirm: { delete(entry) }
+                )
+            }
+        }
+        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
         .toast(toast)
         .task { loadExisting() }
         .sheet(isPresented: $showProductSheet, onDismiss: autoSelectNewProduct) {
@@ -208,6 +230,17 @@ struct FeedPlanEntryEditView: View {
         guard modelContext.saveEdit(reportingTo: toast) else { return }
         toast.showAndDismiss(
             isNew ? appLocalized("Feed item added") : appLocalized("Feed item updated"),
+            dismiss: dismiss
+        )
+    }
+
+    private func delete(_ entry: FeedPlanEntry) {
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
+        guard existingEntry?.persistentModelID == entry.persistentModelID else { return }
+        modelContext.delete(entry)
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        toast.showAndDismiss(
+            appLocalized("Feed item removed", comment: "Toast shown after removing a feed plan item"),
             dismiss: dismiss
         )
     }
