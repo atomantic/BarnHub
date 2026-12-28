@@ -39,6 +39,7 @@
 
 ### Bug Fixes
 
+- Typing a horse's weight, a feed item's quantity, or a supply's quantity or reorder threshold now saves immediately without needing to dismiss the keyboard first, and feed items require a positive quantity (#292).
 - Creating or selecting a horse or client in split view now keeps a visible detail selection, clearing a search filter when needed and preserving the current selection when a new inactive record is added (#295).
 - Existing feed plan entries can be removed directly from their edit form, with the standard confirmation and dismissal toast (#276).
 - Go and File ▸ New keyboard commands stay disabled while a form sheet is open, preserving unsaved edits (#289).

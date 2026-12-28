@@ -78,8 +78,68 @@ struct CurrencyField: View {
     }
 }
 
+/// A plain-number decimal field. Accepts decimal-pad input ("12.5", "12,5",
+/// "1,250") and commits to `value` on every keystroke so saving immediately
+/// after typing never drops the edit (unlike `TextField(value:format:)`).
+struct DecimalField: View {
+    let label: LocalizedStringKey
+    @Binding var value: Double
+    var prompt: LocalizedStringKey = "0"
+    var allowsNegative = false
+
+    @Environment(\.locale) private var locale
+    @FocusState private var isFocused: Bool
+    @State private var text = ""
+
+    var body: some View {
+        LabeledContent(label) {
+            TextField(label, text: $text, prompt: Text(prompt))
+                .labelsHidden()
+                .decimalKeyboard()
+                .multilineTextAlignment(.trailing)
+                .focused($isFocused)
+                .onChange(of: text) { _, newText in
+                    guard isFocused else { return }
+                    // Unparseable input (no digits) keeps the last good value.
+                    if let parsed = Self.parse(newText, locale: locale, allowsNegative: allowsNegative),
+                       parsed != value {
+                        value = parsed
+                    }
+                }
+                .onChange(of: isFocused) { _, focused in
+                    if !focused {
+                        text = Self.displayText(value, locale: locale, allowsNegative: allowsNegative)
+                    }
+                }
+                .onChange(of: value) { _, newValue in
+                    // Loaded or changed elsewhere (e.g. an edit form filling in).
+                    if !isFocused {
+                        text = Self.displayText(newValue, locale: locale, allowsNegative: allowsNegative)
+                    }
+                }
+                .onAppear {
+                    text = Self.displayText(value, locale: locale, allowsNegative: allowsNegative)
+                }
+        }
+    }
+
+    static func displayText(_ value: Double, locale: Locale, allowsNegative: Bool = false) -> String {
+        let clamped = allowsNegative ? value : max(0, value)
+        return CurrencyField.editingText(clamped, locale: locale)
+    }
+
+    static func parse(_ text: String, locale: Locale, allowsNegative: Bool = false) -> Double? {
+        guard let parsed = CurrencyField.parse(text, locale: locale) else { return nil }
+        if !allowsNegative, parsed <= 0 {
+            return 0
+        }
+        return parsed
+    }
+}
+
 #Preview {
     Form {
         CurrencyField(label: "Amount", value: .constant(125.50))
+        DecimalField(label: "Weight (lbs)", value: .constant(1150.5))
     }
 }
