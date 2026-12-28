@@ -81,3 +81,31 @@ TEST_RUNNER_BENCH_ITERATIONS=5 xcodebuild test -project BarnHub.xcodeproj -schem
 ```
 
 For the baseline, export `a9ff4fd` with `git archive`. Copy `FakeNotificationCenter`, `NotificationImportBenchmarkTests`, `testLargeBarnSyncPerformance` with its helpers, `makeOnDiskContainer` and `PerformanceSeed` into its tests in place of the older versions.
+
+## Supplemental CloudKit receipt (2026-12-27–28 UTC)
+
+This is a partial, signed-device test for [#109](https://github.com/atomantic/BarnHub/issues/109), not a replacement for the native Mac/physical iPhone acceptance in [the convergence checklist](cloudkit-release-checklist.md). The original results above remain unchanged.
+
+- Physical spare iPhone: iOS 26.6.1, source `2838ced97134bd99065c05d2e7bf9359a770df0a` (1.7.2, build 40; includes #254).
+- Paired iPhone simulator: iOS 27.2, source `bac215e59a7c1f0865467a0a25a286e46751d325` (1.7.2, build 40).
+- Both development-signed installs used the same dedicated test Apple Account and the same CloudKit container in the Development environment. An account-status probe returned available on both, and their CloudKit account identity matched in an ephemeral comparison. A read-only, exact-record fetch on the physical phone verified the existing synthetic reminder, including its edited note and five populated V2 recurrence fields, before the real app was installed.
+- The fixture was one synthetic horse and one linked recurring reminder, with no clients or transactions. No personal records were used. Paired device stores had matching counts.
+
+| Direction | Observation | Convergence evidence |
+| --- | --- | --- |
+| Simulator → physical iPhone | Normal launch at 23:24:21 UTC on Dec 27, after installing the signed app into a fresh local store. The reminder was visible in the physical app UI (confirmed by the user). | By 23:25:18 UTC (within 57 seconds of launch), read-only local store comparisons matched all 19 selected reminder fields and the horse relationship exactly. Cold-launch import was demonstrated; background push was not independently observed. |
+| Physical iPhone → simulator | The user edited only the synthetic reminder's note in the normal app UI and confirmed Save at 00:02:34 UTC on Dec 28. The physical store's export event succeeded at 00:02:28.947–00:02:29.409 UTC; the saved note and no pending upload were verified. | The simulator had not yet imported the edit while observed before foreground return. Returning its existing BarnHub app to the foreground at 00:06:19 UTC (without terminating the app or rebooting the simulator) was followed by a successful import at 00:06:20.336–00:06:20.631 UTC. The edit was observed at 00:06:21.468 UTC (3m47s after the user's Save confirmation and within 2.5 seconds of foreground return). Final local store comparisons matched all 19 selected fields and the horse relationship exactly. |
+
+Both directions passed this particular record-convergence test. The reverse edit demonstrably propagated to the paired store; an independent reverse server fetch from a separate probe app was refused (CloudKit error code 10). This does not establish delivery via a background push notification, the entire Development schema, or the full reliability acceptance suite.
+
+Earlier dedicated simulator attempts also encountered CloudKit account-status callback timeouts; this receipt does not attribute those to BarnHub or to any particular iCloud account-setup prompt.
+
+### Remaining for #109
+
+- Repeat the paired convergence checklist using the same exact candidate on a signed physical iPhone and a native Mac in a separate test-only macOS user. A native Mac Development-signed build has been verified, but it has not been launched or tested for convergence.
+- Inspect the full Development schema field inventory; verify private subscription and physical background push receipt, not just foreground or cold-launch import.
+- Exercise the complete linked horse/client/transaction/reminder/PDF fixture, compare exported field values and attachment bytes, Home totals, Schedule and actual notification requests.
+- Exercise unique edits and offline/reconnect in both directions, genuine export failure/retry, deletion/unlink and notification replacement, and test-account switch/return isolation.
+- Complete the recurring-reminder and replacement-restore acceptance cases that require two signed devices and real notifications.
+
+**#109 remains open.** This supplemental receipt is evidence of a real physical-device transfer in both directions with a simulator, not a full acceptance pass.
