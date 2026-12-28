@@ -40,6 +40,41 @@ final class LocaleFormattingTests: XCTestCase {
         }
     }
 
+    // MARK: - DecimalField parsing and formatting (#292)
+
+    func testDecimalFieldParsesAcrossLocalesAndClampsNegatives() {
+        XCTAssertEqual(DecimalField.parse("1150.5", locale: us), 1150.5)
+        XCTAssertEqual(DecimalField.parse("1,150.5", locale: us), 1150.5)
+        XCTAssertEqual(DecimalField.parse("1150,5", locale: german), 1150.5)
+        XCTAssertEqual(DecimalField.parse("1.150,5", locale: german), 1150.5)
+        // Cross-locale decimal separator from keyboard.
+        XCTAssertEqual(DecimalField.parse("12.5", locale: german), 12.5)
+        XCTAssertEqual(DecimalField.parse("12,5", locale: us), 12.5)
+        XCTAssertEqual(DecimalField.parse("", locale: us), 0)
+        XCTAssertNil(DecimalField.parse("abc", locale: us))
+
+        // Non-negative by default: negative values clamp to 0.
+        XCTAssertEqual(DecimalField.parse("-5.25", locale: us), 0)
+        XCTAssertEqual(DecimalField.parse("-5,25", locale: german), 0)
+        XCTAssertEqual(DecimalField.parse("\u{2212}10", locale: us), 0)
+        XCTAssertEqual(DecimalField.parse("-0", locale: us), 0)
+
+        // Opt-in negative values are preserved.
+        XCTAssertEqual(DecimalField.parse("-5.25", locale: us, allowsNegative: true), -5.25)
+        XCTAssertEqual(DecimalField.parse("-5,25", locale: german, allowsNegative: true), -5.25)
+    }
+
+    func testDecimalFieldDisplayTextFormatsForLocaleAndClampsNegatives() {
+        XCTAssertEqual(DecimalField.displayText(0, locale: us), "")
+        XCTAssertEqual(DecimalField.displayText(12.5, locale: us), "12.5")
+        XCTAssertEqual(DecimalField.displayText(12.5, locale: german), "12,5")
+        XCTAssertEqual(DecimalField.displayText(1250, locale: us), "1250")
+        XCTAssertEqual(DecimalField.displayText(1250, locale: german), "1250")
+        XCTAssertEqual(DecimalField.displayText(-5.25, locale: us), "")
+        XCTAssertEqual(DecimalField.displayText(-5.25, locale: us, allowsNegative: true), "-5.25")
+        XCTAssertEqual(DecimalField.displayText(-5.25, locale: german, allowsNegative: true), "-5,25")
+    }
+
     // MARK: - Short currency
 
     func testShortCurrencyKeepsAxisLabelsDistinct() {

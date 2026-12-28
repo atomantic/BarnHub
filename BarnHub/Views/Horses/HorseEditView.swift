@@ -101,12 +101,7 @@ struct HorseEditView: View {
 
     private var detailsSection: some View {
         Section("Details") {
-            LabeledContent("Weight (lbs)") {
-                TextField("0", value: $weight, format: .number)
-                    .labelsHidden()
-                    .decimalKeyboard()
-                    .multilineTextAlignment(.trailing)
-            }
+            DecimalField(label: "Weight (lbs)", value: $weight)
             CurrencyField(label: "Purchase Price", value: $purchasePrice)
             TextField("Stall Number", text: $stallNumber)
             Toggle("Active", isOn: $isActive)
