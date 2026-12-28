@@ -5,6 +5,7 @@
 ### Documentation
 
 - README now describes manual CI, local TestFlight deployment, supported Xcode targets, and the distinct test and screenshot simulator profiles (#145).
+- README's screenshot section matches `take_screenshots.sh`: iPhone 17 Pro Max and iPad Pro 13-inch (M5) on the newest installed iOS runtime, with the `IPHONE_SIM`, `IPAD_SIM`, `SIM_OS` and opt-in iPhone Duo overrides (#271).
 
 ### Improvements
 
@@ -110,6 +111,7 @@
 - VoiceOver announces toasts and identifies currency fields by name. Error messages stay visible for four seconds, and status icons distinguish errors from successes (#126, #127).
 - Schedule events support keyboard activation, calendar dates and appointments have fuller VoiceOver labels, and the calendar scales with larger text and uses higher-contrast event chips (#124).
 - Onboarding now describes the monthly trends and category breakdowns available in BarnHub Pro reports (#210).
+- The filled BarnHub Pro buttons on Clients, the locked-feature "View Plans" prompt and the paywall's purchase button no longer show an extra grey border on Mac (#272).
 
 ### Privacy and security
 

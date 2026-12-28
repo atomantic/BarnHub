@@ -46,6 +46,7 @@ struct ClientsUpgradeView: View {
                             .fill(Color.barnGreenFill)
                     )
                 }
+                .buttonStyle(.plain)
                 .padding(.horizontal, 32)
             }
             .padding(.vertical, 24)

@@ -79,7 +79,7 @@ To regenerate the App Store screenshots, use the screenshot scripts:
 ./take_screenshots_macos.sh   # native Mac app, all languages
 ```
 
-`./take_screenshots.sh` captures the configured screenshot profiles: iPhone 16 Pro Max and iPad Pro 13-inch (M4), both on iOS 18.6. These screenshot profiles are separate from the iPhone 17 simulator used by the unit-test script.
+`./take_screenshots.sh` captures two simulator profiles by default: iPhone 17 Pro Max and iPad Pro 13-inch (M5), both on the newest installed iOS runtime. Override the device names with `IPHONE_SIM` and `IPAD_SIM`, and pin a runtime with `SIM_OS` (for example `SIM_OS=26.5`). The opt-in `--duo-outer` and `--duo-inner` flags capture an iPhone Duo (Xcode 27.1+) closed or open; set its pose in Xcode's Device Hub first, and override its name and runtime with `DUO_SIMULATOR_NAME` and `DUO_SIMULATOR_OS`. These screenshot profiles are separate from the iPhone 17 simulator used by the unit-test script.
 
 ## License
 
