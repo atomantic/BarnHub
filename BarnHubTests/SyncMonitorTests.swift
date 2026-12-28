@@ -166,6 +166,20 @@ final class SyncMonitorEventTests: XCTestCase {
 final class SyncMonitorAccountTests: XCTestCase {
     private typealias Completion = @MainActor @Sendable (CloudAccountState) -> Void
 
+    /// Unsigned builds have no CloudKit entitlement, so creating the container
+    /// traps. Only the CloudKit store may ask for the account status.
+    func test_defaultAccountCheckSkipsCloudKitOutsideCloudKitStorage() {
+        let previousMode = StorageMode.current
+        defer { StorageMode.current = previousMode }
+
+        for mode in [StorageMode.inMemorySeed, .persistentTest, .inMemoryFallback] {
+            StorageMode.current = mode
+            let monitor = SyncMonitor(notificationCenter: NotificationCenter())
+            XCTAssertEqual(monitor.accountState, .unavailable, "\(mode)")
+            XCTAssertEqual(monitor.status, .notAvailable, "\(mode)")
+        }
+    }
+
     func test_signedOutAtLaunch_showsNotAvailable() {
         let monitor = SyncMonitor(notificationCenter: NotificationCenter(), checkAccount: { $0(.unavailable) })
         XCTAssertEqual(monitor.status, .notAvailable)

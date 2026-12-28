@@ -17,7 +17,6 @@ struct CurrencyField: View {
         LabeledContent(label) {
             TextField(label, text: $text, prompt: Text(0.0.asCurrency))
                 .labelsHidden()
-                .accessibilityLabel(label)
                 .decimalKeyboard()
                 .multilineTextAlignment(.trailing)
                 .focused($isFocused)
