@@ -29,7 +29,7 @@ struct DataManagementView: View {
                     Spacer()
                     Button("All Data") { exportData(.all) }
                         .buttonStyle(.borderedProminent)
-                        .tint(.barnGreen)
+                        .tint(.barnGreenFill)
                 }
             } header: {
                 Text("Export")
@@ -45,7 +45,7 @@ struct DataManagementView: View {
                     Spacer()
                     Button("Restore All Data") { startRestore() }
                         .buttonStyle(.borderedProminent)
-                        .tint(.barnGreen)
+                        .tint(.barnGreenFill)
                 }
             } header: {
                 Text("Import")

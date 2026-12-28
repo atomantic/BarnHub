@@ -46,7 +46,7 @@ struct HorseListView: View {
                 } actions: {
                     Button("Show Inactive") { showInactiveBinding.wrappedValue = true }
                         .buttonStyle(.borderedProminent)
-                        .tint(.barnGreen)
+                        .tint(.barnGreenFill)
                 }
             } else if router.showsSplit {
                 ListDetailSplit {

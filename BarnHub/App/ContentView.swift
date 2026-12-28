@@ -358,6 +358,7 @@ struct StorageFailureView: View {
                 }
                 Button("Retry") { retry() }
                     .buttonStyle(.borderedProminent)
+                    .tint(.barnGreenFill)
                 Button("Report a Bug") { showBugReport = true }
             }
             .multilineTextAlignment(.center)

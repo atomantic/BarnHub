@@ -43,7 +43,7 @@ struct ClientsUpgradeView: View {
                     .padding(.vertical, 14)
                     .background(
                         RoundedRectangle(cornerRadius: 12)
-                            .fill(Color.barnGreen)
+                            .fill(Color.barnGreenFill)
                     )
                 }
                 .padding(.horizontal, 32)
