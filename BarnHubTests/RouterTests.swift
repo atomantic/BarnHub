@@ -782,4 +782,9 @@ final class FormSheetCloseTests: XCTestCase {
         await toast.autoHide(after: .zero)
         XCTAssertFalse(toast.isPresented)
     }
+
+    func testAutoHideDuration_keepsErrorsUpLonger() {
+        XCTAssertEqual(ToastState.autoHideDuration(isError: false), .seconds(2))
+        XCTAssertEqual(ToastState.autoHideDuration(isError: true), ToastState.errorDuration)
+    }
 }

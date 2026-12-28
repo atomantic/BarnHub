@@ -27,8 +27,12 @@ final class ToastState {
 
     static let errorDuration: Duration = .seconds(4)
 
+    static func autoHideDuration(isError: Bool) -> Duration {
+        isError ? errorDuration : .seconds(2)
+    }
+
     var autoHideDuration: Duration {
-        isError ? Self.errorDuration : .seconds(2)
+        Self.autoHideDuration(isError: isError)
     }
 
     /// Hides the toast after `duration`, unless cancelled first: a newer toast
@@ -120,6 +124,42 @@ struct ToastStateModifier: ViewModifier {
                 AccessibilityNotification.Announcement(state.message).post()
                 await state.autoHide()
             }
+    }
+}
+
+/// Shows a toast for a message owned by a service (such as `DataOperationCoordinator.notice`)
+/// instead of a `ToastState`. Each `id` is announced to VoiceOver once and cleared through
+/// `onExpire` after the same duration as `ToastState`, so errors stay up for 4 seconds.
+struct ToastNoticeModifier: ViewModifier {
+    let message: String?
+    let isError: Bool
+    let id: UUID?
+    let onExpire: (UUID) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if let message {
+                    ToastView(message: message, isError: isError)
+                        .padding(.top, 8)
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                        .zIndex(1)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: id)
+            .task(id: id) {
+                guard let id, let message else { return }
+                AccessibilityNotification.Announcement(message).post()
+                do { try await Task.sleep(for: ToastState.autoHideDuration(isError: isError)) } catch { return }
+                onExpire(id)
+            }
+    }
+}
+
+extension View {
+    func toastNotice(message: String?, isError: Bool, id: UUID?, onExpire: @escaping (UUID) -> Void) -> some View {
+        modifier(ToastNoticeModifier(message: message, isError: isError, id: id, onExpire: onExpire))
     }
 }
 

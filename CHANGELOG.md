@@ -28,6 +28,7 @@
 ### Bug Fixes
 
 - When a record is deleted while you are editing it, Done and Escape close the form sheet on Mac and iPad, and keyboard and VoiceOver focus move to the notice. A form's Cancel button is disabled while a confirmation or notice is showing, so it can't discard your edits from behind it (#259).
+- Export and import notices in Data settings are announced to VoiceOver, stay up for 4 seconds when they report an error, and respect Reduce Motion like other toasts (#260).
 - iCloud sync status checks CloudKit directly, rather than requiring iCloud Drive. Imports refresh cached dashboard data even while account status is pending.
 
 - Bulk deletion, All Data export, and restore skip records removed by another window or iCloud sync while the operation is running (#173).

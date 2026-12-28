@@ -180,16 +180,8 @@ struct DataManagementView: View {
         } message: {
             if let result = jobs.importResult { Text(importSummary(result)) }
         }
-        .overlay(alignment: .top) {
-            if let notice = jobs.notice {
-                ToastView(message: notice.message, isError: notice.isError)
-                    .padding(.top, 8)
-                    .task(id: notice.id) {
-                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                        jobs.dismissNotice(notice.id)
-                    }
-            }
-        }
+        .toastNotice(message: jobs.notice?.message, isError: jobs.notice?.isError ?? false,
+                     id: jobs.notice?.id, onExpire: jobs.dismissNotice)
 
     }
 
