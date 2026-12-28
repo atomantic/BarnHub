@@ -20,6 +20,7 @@ protocol DocumentOwner: PersistentModel {
     static var missingOwnerSubtitle: LocalizedStringKey { get }
     static var emptyDocumentsSubtitle: LocalizedStringKey { get }
     static var documentOwnerLogName: String { get }
+    static func documentsDescriptor(for ownerID: PersistentIdentifier) -> FetchDescriptor<Document>
     func makeDocument(title: String, type: DocumentType, data: Data) -> Document
 }
 
@@ -48,7 +49,6 @@ struct DocumentListView<Owner: DocumentOwner>: View {
 
     var body: some View {
         let currentOwner = owner
-        let documents = (currentOwner?.storedDocuments ?? []).sorted { $0.createdAt > $1.createdAt }
 
         Group {
             if currentOwner == nil {
@@ -57,44 +57,48 @@ struct DocumentListView<Owner: DocumentOwner>: View {
                     title: Owner.missingOwnerTitle,
                     subtitle: Owner.missingOwnerSubtitle
                 )
-            } else if documents.isEmpty {
-                EmptyStateView(
-                    icon: "doc.text",
-                    title: "No Documents",
-                    subtitle: Owner.emptyDocumentsSubtitle
-                )
             } else {
-                List {
-                    ForEach(documents, id: \.persistentModelID) { doc in
-                        documentRow(doc)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button("Delete", role: .destructive) {
-                                    documentToDelete = PendingDeletion(id: doc.persistentModelID, name: doc.title)
-                                    showDeleteConfirmation = true
-                                }
-                                Button("Share") {
-                                    shareDocument(doc)
-                                }
-                                .tint(.blue)
+                QueryContent(Owner.documentsDescriptor(for: ownerID)) { documents in
+                    if documents.isEmpty {
+                        EmptyStateView(
+                            icon: "doc.text",
+                            title: "No Documents",
+                            subtitle: Owner.emptyDocumentsSubtitle
+                        )
+                    } else {
+                        List {
+                            ForEach(documents, id: \.persistentModelID) { doc in
+                                documentRow(doc)
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                        Button("Delete", role: .destructive) {
+                                            documentToDelete = PendingDeletion(id: doc.persistentModelID, name: doc.title)
+                                            showDeleteConfirmation = true
+                                        }
+                                        Button("Share") {
+                                            shareDocument(doc)
+                                        }
+                                        .tint(.blue)
+                                    }
+                                    .contextMenu {
+                                        Button {
+                                            previewDocument(doc)
+                                        } label: {
+                                            Label("Preview", systemImage: "eye")
+                                        }
+                                        Button {
+                                            shareDocument(doc)
+                                        } label: {
+                                            Label("Share", systemImage: "square.and.arrow.up")
+                                        }
+                                        Button(role: .destructive) {
+                                            documentToDelete = PendingDeletion(id: doc.persistentModelID, name: doc.title)
+                                            showDeleteConfirmation = true
+                                        } label: {
+                                            Label("Delete", systemImage: "trash")
+                                        }
+                                    }
                             }
-                            .contextMenu {
-                                Button {
-                                    previewDocument(doc)
-                                } label: {
-                                    Label("Preview", systemImage: "eye")
-                                }
-                                Button {
-                                    shareDocument(doc)
-                                } label: {
-                                    Label("Share", systemImage: "square.and.arrow.up")
-                                }
-                                Button(role: .destructive) {
-                                    documentToDelete = PendingDeletion(id: doc.persistentModelID, name: doc.title)
-                                    showDeleteConfirmation = true
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                            }
+                        }
                     }
                 }
             }

@@ -16,71 +16,79 @@ struct InvoiceHistoryView: View {
         modelContext.existingModel(for: clientID)
     }
 
-    private var invoices: [Invoice] {
-        (client?.invoices ?? []).sorted { $0.createdAt > $1.createdAt }
+    private var invoicesDescriptor: FetchDescriptor<Invoice> {
+        let clientID = self.clientID
+        return FetchDescriptor<Invoice>(
+            predicate: #Predicate { $0.client?.persistentModelID == clientID },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
     }
 
     var body: some View {
-        let invoices = self.invoices
+        let currentClient = client
         Group {
-            if client == nil {
+            if currentClient == nil {
                 EmptyStateView(
                     icon: "exclamationmark.triangle",
                     title: "Client Not Found",
                     subtitle: "This client may have been deleted."
                 )
-            } else if invoices.isEmpty {
-                EmptyStateView(
-                    icon: "doc.text",
-                    title: "No Invoices",
-                    subtitle: "Tap + to generate an invoice."
-                )
             } else {
-                List {
-                    ForEach(invoices, id: \.persistentModelID) { invoice in
-                        Button {
-                            reshareInvoice(invoice)
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("\(invoice.startDate.shortFormatted) – \(invoice.endDate.shortFormatted)")
-                                        .font(.subheadline.weight(.medium))
-                                    Text("Created \(invoice.createdAt.shortFormatted)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                QueryContent(invoicesDescriptor) { invoices in
+                    if invoices.isEmpty {
+                        EmptyStateView(
+                            icon: "doc.text",
+                            title: "No Invoices",
+                            subtitle: "Tap + to generate an invoice."
+                        )
+                    } else {
+                        List {
+                            ForEach(invoices, id: \.persistentModelID) { invoice in
+                                Button {
+                                    reshareInvoice(invoice)
+                                } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text("\(invoice.startDate.shortFormatted) – \(invoice.endDate.shortFormatted)")
+                                                .font(.subheadline.weight(.medium))
+                                            Text("Created \(invoice.createdAt.shortFormatted)")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        CurrencyText(invoice.totalAmount)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(invoice.totalAmount >= 0 ? .green : .red)
+                                        Image(systemName: "square.and.arrow.up")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
-                                Spacer()
-                                CurrencyText(invoice.totalAmount)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(invoice.totalAmount >= 0 ? .green : .red)
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        // Not .buttonStyle(.plain): in a Mac list a plain button's click
-                        // only selects the row, so the invoice never opened there.
-                        .foregroundStyle(.primary)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button("Delete", role: .destructive) {
-                                confirmDelete(invoice)
-                            }
-                        }
-                        .contextMenu {
-                            Button {
-                                previewInvoice(invoice)
-                            } label: {
-                                Label("Preview", systemImage: "eye")
-                            }
-                            Button {
-                                reshareInvoice(invoice)
-                            } label: {
-                                Label("Share", systemImage: "square.and.arrow.up")
-                            }
-                            Button(role: .destructive) {
-                                confirmDelete(invoice)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
+                                // Not .buttonStyle(.plain): in a Mac list a plain button's click
+                                // only selects the row, so the invoice never opened there.
+                                .foregroundStyle(.primary)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button("Delete", role: .destructive) {
+                                        confirmDelete(invoice)
+                                    }
+                                }
+                                .contextMenu {
+                                    Button {
+                                        previewInvoice(invoice)
+                                    } label: {
+                                        Label("Preview", systemImage: "eye")
+                                    }
+                                    Button {
+                                        reshareInvoice(invoice)
+                                    } label: {
+                                        Label("Share", systemImage: "square.and.arrow.up")
+                                    }
+                                    Button(role: .destructive) {
+                                        confirmDelete(invoice)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                     }
@@ -90,7 +98,7 @@ struct InvoiceHistoryView: View {
         .navigationTitle("Invoice History")
         .inlineNavTitle()
         .toolbar {
-            if client != nil {
+            if currentClient != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         showInvoiceGenerator = true

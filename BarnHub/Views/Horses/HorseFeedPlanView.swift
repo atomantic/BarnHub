@@ -29,9 +29,15 @@ struct HorseFeedPlanView: View {
         modelContext.existingModel(for: horseID)
     }
 
-    /// Sorted once per render; `entriesByTime` groups this without re-sorting.
-    private var entries: [FeedPlanEntry] {
-        (horse?.feedPlanEntries ?? []).sorted {
+    private var entriesDescriptor: FetchDescriptor<FeedPlanEntry> {
+        let horseID = self.horseID
+        return FetchDescriptor<FeedPlanEntry>(
+            predicate: #Predicate { $0.horse?.persistentModelID == horseID }
+        )
+    }
+
+    private func sortedEntries(_ entries: [FeedPlanEntry]) -> [FeedPlanEntry] {
+        entries.sorted {
             if $0.feedTime != $1.feedTime { return $0.feedTime < $1.feedTime }
             return ($0.product?.name ?? "") < ($1.product?.name ?? "")
         }
@@ -51,7 +57,6 @@ struct HorseFeedPlanView: View {
 
     var body: some View {
         let horse = horse
-        let entriesByTime = Dictionary(grouping: entries, by: \.feedTime)
         Group {
             if horse == nil {
                 EmptyStateView(
@@ -59,10 +64,15 @@ struct HorseFeedPlanView: View {
                     title: "Horse Not Found",
                     subtitle: "This horse may have been deleted."
                 )
-            } else if useWideLayout {
-                wideLayout(entriesByTime)
             } else {
-                compactLayout(entriesByTime)
+                QueryContent(entriesDescriptor) { queriedEntries in
+                    let entriesByTime = Dictionary(grouping: sortedEntries(queriedEntries), by: \.feedTime)
+                    if useWideLayout {
+                        wideLayout(entriesByTime)
+                    } else {
+                        compactLayout(entriesByTime)
+                    }
+                }
             }
         }
         .navigationTitle("Feed Plan")
