@@ -106,4 +106,15 @@ final class DateFormattingTests: XCTestCase {
         XCTAssertEqual(date.compactFormatted, "20251231")
     }
 
+    func testCompactFormattedUsesProvidedCalendarTimeZone() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        var losAngeles = utc
+        losAngeles.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let date = ISO8601DateFormatter().date(from: "2026-01-01T01:00:00Z")!
+
+        XCTAssertEqual(date.compactFormatted(calendar: utc), "20260101")
+        XCTAssertEqual(date.compactFormatted(calendar: losAngeles), "20251231")
+    }
+
 }
