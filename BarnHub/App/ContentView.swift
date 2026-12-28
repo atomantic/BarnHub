@@ -9,8 +9,7 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @Environment(NotificationService.self) private var notificationService
-    @Environment(StoreService.self) private var storeService
-    @Environment(AppearanceManager.self) private var appearanceManager
+    @Environment(\.appEnvironmentObjects) private var appEnvironment
     @Environment(\.modelContext) private var modelContext
     #if os(macOS) && DEBUG
     @Environment(\.openSettings) private var openSettings  // screenshot routes only
@@ -85,18 +84,6 @@ struct ContentView: View {
         #if os(iOS)
         .onChange(of: sizeClass) { updateFormPresentation() }
         #endif
-    }
-
-    /// The app's shared objects, passed into each sheet presented from this root view.
-    private var appEnvironment: AppEnvironmentObjects {
-        AppEnvironmentObjects(
-            router: router,
-            storeService: storeService,
-            appearanceManager: appearanceManager,
-            notificationService: notificationService,
-            syncMonitor: syncMonitor,
-            careRecords: careRecords
-        )
     }
 
     /// List beside detail when there's room; a pushed detail otherwise.
@@ -287,6 +274,7 @@ struct ContentView: View {
 /// the app is running on a throwaway in-memory store: nothing entered now would
 /// survive a relaunch, so there's no way past this screen (#30, #166).
 struct StorageFailureView: View {
+    @Environment(\.appEnvironmentObjects) private var appEnvironment
     @State private var retryRequested = false
     @State private var showBugReport = false
 
@@ -318,7 +306,10 @@ struct StorageFailureView: View {
         // Centered when it fits, scrollable with large text.
         .defaultScrollAnchor(.center)
         .tint(.barnGreen)
-        .sheet(isPresented: $showBugReport) { BugReportView() }
+        .sheet(isPresented: $showBugReport) {
+            BugReportView()
+                .withAppEnvironment(appEnvironment)
+        }
     }
 
     /// A new store can only be opened by relaunching: quit on the Mac, and explain
