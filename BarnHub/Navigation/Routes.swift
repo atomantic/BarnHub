@@ -1,20 +1,22 @@
-import Foundation
 import SwiftData
+import SwiftUI
 
-enum HomeRoute: Hashable {
-    case horses
-    case clients
-    case schedule
-    case supplies
-    case accounting
+protocol AppRoute: Hashable {
+    associatedtype Destination: View
+
+    var isForm: Bool { get }
+    var requiredProFeature: ProFeature? { get }
+    @MainActor @ViewBuilder var destination: Destination { get }
+    @MainActor var destinationView: AnyView { get }
+}
+
+enum HomeRoute: AppRoute {
     case reports
-    case barnNotes
     case settings
     case dataManagement
 }
 
-enum HorseRoute: Hashable {
-    case list
+enum HorseRoute: AppRoute {
     case detail(PersistentIdentifier)
     case edit(PersistentIdentifier?)
     case addVetRecord(PersistentIdentifier)
@@ -30,8 +32,7 @@ enum HorseRoute: Hashable {
     case editFeedEntry(PersistentIdentifier, PersistentIdentifier?)
 }
 
-enum ClientRoute: Hashable {
-    case list
+enum ClientRoute: AppRoute {
     case detail(PersistentIdentifier)
     case edit(PersistentIdentifier?)
     case manageHorses(PersistentIdentifier)
@@ -40,16 +41,16 @@ enum ClientRoute: Hashable {
     case documents(PersistentIdentifier)
 }
 
-enum AccountingRoute: Hashable {
+enum AccountingRoute: AppRoute {
     case list
     case edit(PersistentIdentifier?)
 }
 
-enum SubscriptionRoute: Hashable {
+enum SubscriptionRoute: AppRoute {
     case paywall
 }
 
-enum BarnRoute: Hashable {
+enum BarnRoute: AppRoute {
     case supplies
     case supplyEdit(PersistentIdentifier?)
     case reminders
@@ -76,8 +77,7 @@ enum BarnRoute: Hashable {
 extension HomeRoute {
     var isForm: Bool {
         switch self {
-        case .horses, .clients, .schedule, .supplies, .accounting, .reports,
-             .barnNotes, .settings, .dataManagement:
+        case .reports, .settings, .dataManagement:
             false
         }
     }
@@ -89,7 +89,7 @@ extension HorseRoute {
         case .edit, .addVetRecord, .addFarrierVisit, .addDentistVisit,
              .editVetRecord, .editFarrierVisit, .editDentistVisit:
             true
-        case .list, .detail, .healthTimeline, .weightChart, .documents, .feedPlan:
+        case .detail, .healthTimeline, .weightChart, .documents, .feedPlan:
             false
         case .editFeedEntry:
             // Already opens in its own sheet from the feed plan.
@@ -103,7 +103,7 @@ extension ClientRoute {
         switch self {
         case .edit:
             true
-        case .list, .detail, .manageHorses, .invoiceHistory, .paymentHistory, .documents:
+        case .detail, .manageHorses, .invoiceHistory, .paymentHistory, .documents:
             false
         }
     }
@@ -147,12 +147,8 @@ extension BarnRoute {
 extension HomeRoute {
     var requiredProFeature: ProFeature? {
         switch self {
-        case .clients:
-            .clients
-        case .horses, .schedule, .supplies, .accounting, .barnNotes, .settings, .dataManagement:
-            nil
-        case .reports:
-            // Free users get the basic reports; ReportsView locks the rest itself.
+        // Free users get the basic reports; ReportsView locks the rest itself.
+        case .reports, .settings, .dataManagement:
             nil
         }
     }
@@ -163,7 +159,7 @@ extension HorseRoute {
         switch self {
         case .documents:
             .documents
-        case .list, .detail, .edit, .addVetRecord, .addFarrierVisit, .addDentistVisit,
+        case .detail, .edit, .addVetRecord, .addFarrierVisit, .addDentistVisit,
              .editVetRecord, .editFarrierVisit, .editDentistVisit, .healthTimeline,
              .weightChart, .feedPlan, .editFeedEntry:
             nil
@@ -174,7 +170,7 @@ extension HorseRoute {
 extension ClientRoute {
     var requiredProFeature: ProFeature? {
         switch self {
-        case .list, .detail, .edit, .manageHorses, .paymentHistory:
+        case .detail, .edit, .manageHorses, .paymentHistory:
             .clients
         case .invoiceHistory:
             .invoices

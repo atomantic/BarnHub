@@ -15,7 +15,7 @@ enum SidebarSelection: Hashable {
     enum AccountingSubpage: String, Hashable, CaseIterable {
         case transactions, reports
 
-        var route: any Hashable {
+        var route: any AppRoute {
             switch self {
             case .transactions: return AccountingRoute.list
             case .reports: return HomeRoute.reports

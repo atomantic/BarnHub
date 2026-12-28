@@ -9,6 +9,7 @@
 
 ### Improvements
 
+- Navigation uses a shared route type for tab stacks, forms, and Pro checks. Home and Schedule open the same Supplies and Barn Notes destinations (#287).
 - New feed plan entries use the selected product's default unit, including products created from the entry form (#275).
 - Tap vet, farrier, and dentist entries in a horse's Health Timeline to edit them, or tap a weight entry to open the weight chart (#278).
 - Photo imports and camera scans now use localized default document titles (#283).

@@ -148,7 +148,7 @@ struct HomeAlertsWidget: View {
                             title: appLocalized("\(item.name) low", comment: "Low stock alert title"),
                             subtitle: item.lowStockDetail
                         ) {
-                            router.navigate(to: HomeRoute.supplies)
+                            router.navigate(to: BarnRoute.supplies)
                         }
                     }
                     ForEach(vet.prefix(2), id: \.persistentModelID) { record in

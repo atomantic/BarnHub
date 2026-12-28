@@ -35,7 +35,7 @@ final class Router {
 
     struct PresentedForm: Identifiable {
         let id = UUID()
-        let route: AnyHashable
+        let route: any AppRoute
     }
 
     /// Closes the form sheet only if it still shows the form `id`: a late close
@@ -135,7 +135,7 @@ final class Router {
     /// How long a repeat of the paywall route is treated as a doubled tap.
     static let repeatPushInterval: TimeInterval = 0.5
 
-    func navigate(to route: any Hashable, tab: AppTab? = nil, now: Date = .now) {
+    func navigate<R: AppRoute>(to route: R, tab: AppTab? = nil, now: Date = .now) {
         if blocksForms, Self.isForm(route) { return }
         let key = AnyHashable(route)
         if key == AnyHashable(SubscriptionRoute.paywall), let lastPush, lastPush.route == key,
@@ -146,7 +146,7 @@ final class Router {
         if let tab { selectedTab = tab }
         if presentsFormsAsSheets, Self.isForm(route) {
             formPath = NavigationPath()
-            presentedForm = PresentedForm(route: AnyHashable(route))
+            presentedForm = PresentedForm(route: route)
             return
         }
         // A form sheet covers the tab, so a screen opened from inside it (View
@@ -190,16 +190,8 @@ final class Router {
     }
 
     /// Add/edit screens: the routes that open as a sheet when `presentsFormsAsSheets`.
-    static func isForm(_ route: any Hashable) -> Bool {
-        switch route {
-        case let r as HomeRoute: r.isForm
-        case let r as HorseRoute: r.isForm
-        case let r as ClientRoute: r.isForm
-        case let r as AccountingRoute: r.isForm
-        case let r as BarnRoute: r.isForm
-        case let r as SubscriptionRoute: r.isForm
-        default: false
-        }
+    static func isForm(_ route: any AppRoute) -> Bool {
+        route.isForm
     }
 
     func switchTab(_ tab: AppTab) {

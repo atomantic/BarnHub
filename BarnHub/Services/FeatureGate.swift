@@ -17,22 +17,14 @@ enum FeatureGate {
     }
 
     /// The Pro feature a route's screen needs, or nil when anyone can open it.
-    static func requiredFeature(for route: any Hashable) -> ProFeature? {
-        switch route {
-        case let r as HomeRoute: r.requiredProFeature
-        case let r as HorseRoute: r.requiredProFeature
-        case let r as ClientRoute: r.requiredProFeature
-        case let r as AccountingRoute: r.requiredProFeature
-        case let r as BarnRoute: r.requiredProFeature
-        case let r as SubscriptionRoute: r.requiredProFeature
-        default: nil
-        }
+    static func requiredFeature(for route: any AppRoute) -> ProFeature? {
+        route.requiredProFeature
     }
 
     /// Whether `route` shows its screen rather than the upgrade view. Checked at
     /// the destination, so deep links, notifications and the sidebar can't reach
     /// a Pro screen that the entry points hide.
-    static func canOpen(_ route: any Hashable, isPro: Bool) -> Bool {
+    static func canOpen(_ route: any AppRoute, isPro: Bool) -> Bool {
         guard let feature = requiredFeature(for: route) else { return true }
         return isUnlocked(feature, isPro: isPro)
     }

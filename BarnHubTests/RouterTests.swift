@@ -4,11 +4,13 @@ import SwiftUI
 @testable import BarnHub
 
 final class RouterTests: XCTestCase {
+    private let horseDetail = HorseRoute.detail(Horse().persistentModelID)
+    private let clientDetail = ClientRoute.detail(Client(firstName: "Anna").persistentModelID)
 
     func testNavigateAppendsRouteToCorrectTab() {
         let router = Router()
         router.selectedTab = .horses
-        router.navigate(to: HorseRoute.list)
+        router.navigate(to: horseDetail)
 
         XCTAssertFalse(router.horsesPath.isEmpty)
         XCTAssertEqual(router.horsesPath.count, 1)
@@ -22,7 +24,7 @@ final class RouterTests: XCTestCase {
     func testNavigateWithTabSwitchesAndAppends() {
         let router = Router()
         router.selectedTab = .home
-        router.navigate(to: ClientRoute.list, tab: .clients)
+        router.navigate(to: clientDetail, tab: .clients)
 
         XCTAssertEqual(router.selectedTab, .clients)
         XCTAssertEqual(router.clientsPath.count, 1)
@@ -41,7 +43,7 @@ final class RouterTests: XCTestCase {
 
     func testPopToRootResetsCorrectPath() {
         let router = Router()
-        router.navigate(to: HorseRoute.list, tab: .horses)
+        router.navigate(to: horseDetail, tab: .horses)
         router.navigate(to: AccountingRoute.list, tab: .accounting)
 
         XCTAssertEqual(router.horsesPath.count, 1)
@@ -66,8 +68,8 @@ final class RouterTests: XCTestCase {
     func testTabPathIsolation() {
         let router = Router()
 
-        router.navigate(to: HorseRoute.list, tab: .horses)
-        router.navigate(to: ClientRoute.list, tab: .clients)
+        router.navigate(to: horseDetail, tab: .horses)
+        router.navigate(to: clientDetail, tab: .clients)
         router.navigate(to: AccountingRoute.list, tab: .accounting)
         router.navigate(to: BarnRoute.supplies, tab: .schedule)
         router.navigate(to: HomeRoute.reports, tab: .home)
@@ -93,7 +95,7 @@ final class RouterTests: XCTestCase {
     func testNavigate_setsSelectedTabToSpecifiedTab() {
         let router = Router()
         router.selectedTab = .home
-        router.navigate(to: HorseRoute.list, tab: .horses)
+        router.navigate(to: horseDetail, tab: .horses)
         XCTAssertEqual(router.selectedTab, .horses)
     }
 
@@ -110,9 +112,9 @@ final class RouterTests: XCTestCase {
     func testMultipleNavigationsAccumulate() {
         let router = Router()
         router.switchTab(.horses)
-        router.navigate(to: HorseRoute.list)
-        router.navigate(to: HorseRoute.list)
-        router.navigate(to: HorseRoute.list)
+        router.navigate(to: horseDetail)
+        router.navigate(to: horseDetail)
+        router.navigate(to: horseDetail)
         XCTAssertEqual(router.horsesPath.count, 3)
     }
 
@@ -139,7 +141,7 @@ final class RouterTests: XCTestCase {
         var sync = SidebarSelectionSync()
         var selection: SidebarSelection? = .horses
         SidebarSelection.horses.apply(to: router)
-        router.navigate(to: HorseRoute.list, tab: .horses)
+        router.navigate(to: horseDetail, tab: .horses)
         XCTAssertEqual(router.horsesPath.count, 1)
 
         syncSidebar(&sync, selection: &selection, to: .home, router: router)
@@ -162,7 +164,7 @@ final class RouterTests: XCTestCase {
     func testSidebarUserTapOnTopLevelRowPopsToRoot() {
         let router = Router()
         var sync = SidebarSelectionSync()
-        router.navigate(to: HorseRoute.list, tab: .horses)
+        router.navigate(to: horseDetail, tab: .horses)
 
         sync.userSelectionChanged(to: .horses, router: router)
 
@@ -173,7 +175,7 @@ final class RouterTests: XCTestCase {
     func testSidebarUserTapOnAccountingRowPopsToRoot() {
         let router = Router()
         SidebarSelection.accountingPage(.reports).apply(to: router)
-        XCTAssertEqual(router.accountingPath.count, 1)
+        XCTAssertEqual(router.accountingPath, NavigationPath([HomeRoute.reports]))
 
         var sync = SidebarSelectionSync()
         sync.userSelectionChanged(to: .accounting, router: router)
@@ -197,7 +199,7 @@ final class RouterTests: XCTestCase {
     func testSidebarUserTapAfterSyncIsNotSwallowed() {
         let router = Router()
         var sync = SidebarSelectionSync()
-        router.navigate(to: HorseRoute.list, tab: .horses)
+        router.navigate(to: horseDetail, tab: .horses)
         _ = sync.syncFromRouter(tab: .home, current: .horses)
 
         // The binding change for the sync was coalesced away; the next change is a real tap.
@@ -228,7 +230,7 @@ final class RouterTests: XCTestCase {
         defer { _ = container }
         let router = Router()
         router.showsSplit = true
-        router.navigate(to: HorseRoute.list, tab: .horses)
+        router.navigate(to: HorseRoute.detail(id), tab: .horses)
 
         router.showHorse(id)
 
@@ -255,7 +257,7 @@ final class RouterTests: XCTestCase {
         let router = Router()
         router.showsSplit = true
         router.selectedTab = .horses
-        router.navigate(to: HorseRoute.list, tab: .horses)
+        router.navigate(to: HorseRoute.detail(id), tab: .horses)
         var sync = SidebarSelectionSync()
 
         let synced = sync.syncItem(.horse(id), current: .horses)
@@ -329,7 +331,7 @@ final class RouterTests: XCTestCase {
         let router = Router()
         XCTAssertFalse(router.blocksMenuNavigation)
 
-        router.presentedForm = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
+        router.presentedForm = Router.PresentedForm(route: HorseRoute.edit(nil))
 
         XCTAssertTrue(router.blocksMenuNavigation)
         XCTAssertFalse(router.blocksForms, "A presented form must not block programmatic form route transitions")
@@ -347,7 +349,7 @@ final class RouterTests: XCTestCase {
 
         XCTAssertEqual(router.selectedTab, .horses)
         XCTAssertTrue(router.horsesPath.isEmpty, "A form opens as a sheet instead of pushing")
-        XCTAssertEqual(router.presentedForm?.route, AnyHashable(HorseRoute.edit(nil)))
+        XCTAssertEqual(router.presentedForm?.route as? HorseRoute, .edit(nil))
     }
 
     func testNavigate_formRoute_pushesWhenSheetsDisabled() {
@@ -379,7 +381,7 @@ final class RouterTests: XCTestCase {
 
         XCTAssertEqual(router.formPath.count, 1, "The paywall pushes in the sheet, in front of the user")
         XCTAssertTrue(router.clientsPath.isEmpty, "Nothing is pushed onto the tab hidden behind the sheet")
-        XCTAssertEqual(router.presentedForm?.route, AnyHashable(ClientRoute.edit(nil)), "The form stays open to go Back to")
+        XCTAssertEqual(router.presentedForm?.route as? ClientRoute, .edit(nil), "The form stays open to go Back to")
     }
 
     func testNavigate_withTabWhileFormSheetIsOpen_stillPushesOntoThatTab() {
@@ -403,7 +405,7 @@ final class RouterTests: XCTestCase {
         router.navigate(to: HorseRoute.edit(nil), tab: .horses)
 
         XCTAssertTrue(router.formPath.isEmpty)
-        XCTAssertEqual(router.presentedForm?.route, AnyHashable(HorseRoute.edit(nil)))
+        XCTAssertEqual(router.presentedForm?.route as? HorseRoute, .edit(nil))
     }
 
     // #162: onboarding and forms share the root's one sheet.
@@ -435,7 +437,7 @@ final class RouterTests: XCTestCase {
 
     func testRootSheet_showsTheBlockingSheetFirstAndDismissesOnlyIt() {
         let router = Router()
-        router.presentedForm = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
+        router.presentedForm = Router.PresentedForm(route: HorseRoute.edit(nil))
         router.blockingSheet = .firstLaunch
         XCTAssertEqual(router.rootSheet?.id, AnyHashable(Router.BlockingSheet.firstLaunch))
 
@@ -489,8 +491,8 @@ final class RouterTests: XCTestCase {
         XCTAssertTrue(Router.isForm(ClientRoute.edit(nil)))
         XCTAssertTrue(Router.isForm(BarnRoute.supplyEdit(nil)))
         XCTAssertTrue(Router.isForm(BarnRoute.addVetRecord))
-        XCTAssertFalse(Router.isForm(HorseRoute.list))
-        XCTAssertFalse(Router.isForm(ClientRoute.list))
+        XCTAssertFalse(Router.isForm(horseDetail))
+        XCTAssertFalse(Router.isForm(clientDetail))
         XCTAssertFalse(Router.isForm(HomeRoute.settings))
     }
 }
@@ -502,12 +504,10 @@ final class RouterTests: XCTestCase {
 /// fails to compile until it's listed here too.
 enum AllRoutes {
     static func home() -> [HomeRoute] {
-        let all: [HomeRoute] = [.horses, .clients, .schedule, .supplies, .accounting,
-                                .reports, .barnNotes, .settings, .dataManagement]
+        let all: [HomeRoute] = [.reports, .settings, .dataManagement]
         for route in all {
             switch route {
-            case .horses, .clients, .schedule, .supplies, .accounting, .reports,
-                 .barnNotes, .settings, .dataManagement: break
+            case .reports, .settings, .dataManagement: break
             }
         }
         return all
@@ -515,14 +515,14 @@ enum AllRoutes {
 
     static func horse(_ id: PersistentIdentifier) -> [HorseRoute] {
         let all: [HorseRoute] = [
-            .list, .detail(id), .edit(id), .edit(nil), .addVetRecord(id), .addFarrierVisit(id),
+            .detail(id), .edit(id), .edit(nil), .addVetRecord(id), .addFarrierVisit(id),
             .addDentistVisit(id), .editVetRecord(id), .editFarrierVisit(id), .editDentistVisit(id),
             .healthTimeline(id), .weightChart(id), .documents(id), .feedPlan(id),
             .editFeedEntry(id, nil), .editFeedEntry(id, id),
         ]
         for route in all {
             switch route {
-            case .list, .detail, .edit, .addVetRecord, .addFarrierVisit, .addDentistVisit,
+            case .detail, .edit, .addVetRecord, .addFarrierVisit, .addDentistVisit,
                  .editVetRecord, .editFarrierVisit, .editDentistVisit, .healthTimeline,
                  .weightChart, .documents, .feedPlan, .editFeedEntry: break
             }
@@ -531,11 +531,11 @@ enum AllRoutes {
     }
 
     static func client(_ id: PersistentIdentifier) -> [ClientRoute] {
-        let all: [ClientRoute] = [.list, .detail(id), .edit(id), .edit(nil), .manageHorses(id),
+        let all: [ClientRoute] = [.detail(id), .edit(id), .edit(nil), .manageHorses(id),
                                   .invoiceHistory(id), .paymentHistory(id), .documents(id)]
         for route in all {
             switch route {
-            case .list, .detail, .edit, .manageHorses, .invoiceHistory, .paymentHistory, .documents: break
+            case .detail, .edit, .manageHorses, .invoiceHistory, .paymentHistory, .documents: break
             }
         }
         return all
@@ -580,7 +580,7 @@ enum AllRoutes {
         return all
     }
 
-    static func all(_ id: PersistentIdentifier) -> [any Hashable] {
+    static func all(_ id: PersistentIdentifier) -> [any AppRoute] {
         home() + horse(id) + client(id) + accounting(id) + subscription() + barn(id)
     }
 }
@@ -610,7 +610,7 @@ final class RouteFormTests: XCTestCase {
 
     /// The add/edit screens, spelled out by name so a route can't silently
     /// become (or stop being) a form.
-    private func expectedForm(_ route: any Hashable) -> Bool {
+    private func expectedForm(_ route: any AppRoute) -> Bool {
         switch route {
         case let r as HorseRoute:
             switch r {
@@ -637,14 +637,10 @@ final class RouteFormTests: XCTestCase {
 
     func test_isForm_matchesEveryAddAndEditRoute() {
         let routes = AllRoutes.all(id)
-        XCTAssertEqual(routes.count, 9 + 16 + 8 + 3 + 1 + 21)
+        XCTAssertEqual(routes.count, 3 + 15 + 7 + 3 + 1 + 21)
         for route in routes {
             XCTAssertEqual(Router.isForm(route), expectedForm(route), "isForm wrong for \(route)")
         }
-    }
-
-    func test_isForm_unknownRouteType_isNotForm() {
-        XCTAssertFalse(Router.isForm("not a route"))
     }
 
     func test_navigate_presentsEveryFormAsSheet_andPushesTheRest() {
@@ -653,7 +649,7 @@ final class RouteFormTests: XCTestCase {
             router.presentsFormsAsSheets = true
             router.navigate(to: route, tab: .home)
             if Router.isForm(route) {
-                XCTAssertEqual(router.presentedForm?.route, AnyHashable(route), "\(route)")
+                XCTAssertEqual(router.presentedForm.map { AnyHashable($0.route) }, AnyHashable(route), "\(route)")
                 XCTAssertTrue(router.homePath.isEmpty, "\(route) should not push")
             } else {
                 XCTAssertNil(router.presentedForm, "\(route)")
@@ -726,7 +722,7 @@ final class ModalOverlayPreferenceTests: XCTestCase {
 final class FormSheetCloseTests: XCTestCase {
     func testShowAndDismiss_closesTheFormSheetWhenInOne() async throws {
         let router = Router()
-        router.presentedForm = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
+        router.presentedForm = Router.PresentedForm(route: HorseRoute.edit(nil))
         let toast = ToastState()
         toast.closeFormSheet = { router.presentedForm = nil }
 
@@ -769,8 +765,8 @@ final class FormSheetCloseTests: XCTestCase {
 
     func testCloseForm_fromAnEarlierSheetLeavesANewerFormOpen() {
         let router = Router()
-        let first = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
-        let second = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
+        let first = Router.PresentedForm(route: HorseRoute.edit(nil))
+        let second = Router.PresentedForm(route: HorseRoute.edit(nil))
         router.presentedForm = second
         router.closeForm(id: first.id)
         XCTAssertEqual(router.presentedForm?.id, second.id)
