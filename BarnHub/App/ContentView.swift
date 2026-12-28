@@ -217,6 +217,7 @@ struct ContentView: View {
                 tabStack(for: tab)
                     .tabItem { Label(tab.title, systemImage: tab.icon) }
                     .tag(tab)
+            }
         }
         .tint(.barnGreen)
     }
