@@ -12,6 +12,7 @@
 - Horse detail screens show assigned clients only to Pro users (#277).
 - New feed plan entries use the selected product's default unit, including products created from the entry form (#275).
 - Tap vet, farrier, and dentist entries in a horse's Health Timeline to edit them, or tap a weight entry to open the weight chart (#278).
+- Log a horse’s weight directly from Weight Trend and see the new entry in the chart and history (#279).
 - Photo imports and camera scans now use localized default document titles (#283).
 - Reuse the shared tab navigation stacks in the iOS tab bar and format compact dates with the active calendar time zone (#288).
 - Expense, negative balance, low-stock and overdue care amounts use a higher-contrast red that meets WCAG AA on cards in Light and Dark Mode. The Home finance metrics stack vertically at accessibility text sizes, and VoiceOver announces each document's type once instead of twice (#261).

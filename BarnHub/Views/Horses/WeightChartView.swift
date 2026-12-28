@@ -6,6 +6,7 @@ struct WeightChartView: View {
     let horseID: PersistentIdentifier
     @Environment(\.modelContext) private var modelContext
     @State private var toast = ToastState()
+    @State private var showAddWeight = false
     @State private var showDeleteConfirmation = false
     @State private var entryToDelete: PendingDeletion?
 
@@ -13,12 +14,10 @@ struct WeightChartView: View {
         modelContext.existingModel(for: horseID)
     }
 
-    private var entries: [WeightEntry] {
-        (horse?.weightEntries ?? []).sorted { $0.date < $1.date }
-    }
-
     var body: some View {
-        let sortedEntries = entries
+        let horse = horse
+        let canLogWeight = horse != nil
+        let sortedEntries = (horse?.weightEntries ?? []).sorted { $0.date < $1.date }
         let minWeight = sortedEntries.map(\.weight).min() ?? 0
         let maxWeight = sortedEntries.map(\.weight).max() ?? 0
         return Group {
@@ -26,7 +25,7 @@ struct WeightChartView: View {
                 EmptyStateView(
                     icon: "scalemass",
                     title: "No Weight Records",
-                    subtitle: "Log weights from the Health Timeline to see trends."
+                    subtitle: canLogWeight ? "Tap + to log a weight entry." : nil
                 )
             } else {
                 ScrollView {
@@ -42,6 +41,19 @@ struct WeightChartView: View {
         }
         .navigationTitle("Weight Trend")
         .inlineNavTitle()
+        .toolbar {
+            if canLogWeight {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showAddWeight = true
+                    } label: {
+                        Label("Log Weight", systemImage: "plus")
+                    }
+                    .modalBackground(isBlocked: showDeleteConfirmation)
+                }
+            }
+        }
+        .modifier(WeightLoggingAlert(horseID: horseID, isPresented: $showAddWeight, toast: toast))
         .modalOverlay(isPresented: showDeleteConfirmation) {
             ConfirmationDialog(
                 isPresented: $showDeleteConfirmation,
@@ -192,6 +204,54 @@ struct WeightChartView: View {
         RecordRemoval.stageDeletion(of: entry, from: horse, in: modelContext)
         guard modelContext.saveEdit(reportingTo: toast) else { return }
         toast.show(appLocalized("Weight entry deleted", comment: "Confirmation after deleting a weight entry"))
+    }
+}
+
+struct WeightLoggingAlert: ViewModifier {
+    let horseID: PersistentIdentifier
+    @Binding var isPresented: Bool
+    let toast: ToastState
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.locale) private var locale
+    @State private var newWeight = ""
+
+    init(horseID: PersistentIdentifier, isPresented: Binding<Bool>, toast: ToastState) {
+        self.horseID = horseID
+        _isPresented = isPresented
+        self.toast = toast
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Log Weight", isPresented: $isPresented) {
+                TextField("Weight (lbs)", text: $newWeight)
+                    .decimalKeyboard()
+                Button("Save") { saveWeight() }
+                Button("Cancel", role: .cancel) { newWeight = "" }
+            } message: {
+                Text("Enter the current weight in pounds.")
+            }
+    }
+
+    private func saveWeight() {
+        guard let weightValue = CurrencyField.parse(newWeight, locale: locale), weightValue > 0,
+              let pounds = Int(exactly: weightValue.rounded(.towardZero)) else {
+            newWeight = ""
+            toast.show(appLocalized("Enter a valid weight greater than zero.", comment: "Validation error when logging a horse weight"), isError: true)
+            return
+        }
+        guard let horse: Horse = modelContext.existingModel(for: horseID) else { return }
+        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
+
+        let entry = WeightEntry(date: .now, weight: weightValue)
+        modelContext.insert(entry)
+        horse.weightEntries = (horse.weightEntries ?? []) + [entry]
+        horse.weight = weightValue
+        guard modelContext.saveEdit(reportingTo: toast) else { return }
+        BarnHubLogger.success("Weight logged weight=\(weightValue)")
+        toast.show(appLocalized("Weight logged: \(pounds) lbs", comment: "Weight logging confirmation"))
+        newWeight = ""
     }
 }
 
