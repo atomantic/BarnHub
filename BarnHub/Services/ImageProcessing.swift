@@ -175,12 +175,17 @@ enum DocumentImport {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
+                // Reject local oversized files before asking a File Provider to
+                // materialize them. Some providers do not report a file size
+                // until the coordinated URL is resolved, so check again below.
                 try checkSize(of: url)
-                let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                // The size from resource values can be missing (e.g. a file
-                // provider); check what was actually read too.
-                guard data.count <= maxFileSize else { throw ImportError.fileTooLarge(bytes: data.count) }
-                return data
+                return try FileCoordination.read(url) { resolved in
+                    try checkSize(of: resolved)
+                    let data = try Data(contentsOf: resolved)
+                    // Resource values can omit the size (e.g. a file provider).
+                    guard data.count <= maxFileSize else { throw ImportError.fileTooLarge(bytes: data.count) }
+                    return data
+                }
             } catch let error as ImportError {
                 throw error
             } catch {
