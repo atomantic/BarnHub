@@ -245,7 +245,6 @@ struct HealthTimelineView: View {
 
     @State private var activeFilters: Set<TimelineEventType> = Set(TimelineEventType.allCases)
     @State private var showAddWeight = false
-    @State private var newWeight: String = ""
     @State private var toast = ToastState()
 
     @State private var cache: Cache?
@@ -371,14 +370,7 @@ struct HealthTimelineView: View {
                 }
             }
         }
-        .alert("Log Weight", isPresented: $showAddWeight) {
-            TextField("Weight (lbs)", text: $newWeight)
-                .decimalKeyboard()
-            Button("Save") { saveWeight() }
-            Button("Cancel", role: .cancel) { newWeight = "" }
-        } message: {
-            Text("Enter the current weight in pounds.")
-        }
+        .modifier(WeightLoggingAlert(horseID: horseID, isPresented: $showAddWeight, toast: toast))
         .toast(toast)
     }
 
@@ -474,25 +466,5 @@ struct HealthTimelineView: View {
                 }
             }
         }
-    }
-
-    private func saveWeight() {
-        guard let weightValue = CurrencyField.parse(newWeight, locale: locale), weightValue > 0,
-              let pounds = Int(exactly: weightValue.rounded(.towardZero)) else {
-            newWeight = ""
-            toast.show(appLocalized("Enter a valid weight greater than zero.", comment: "Validation error when logging a horse weight"), isError: true)
-            return
-        }
-        guard let horse: Horse = modelContext.existingModel(for: horseID) else { return }
-        guard modelContext.prepareForEdit(reportingTo: toast) else { return }
-
-        let entry = WeightEntry(date: .now, weight: weightValue)
-        entry.horse = horse
-        modelContext.insert(entry)
-        horse.weight = weightValue
-        guard modelContext.saveEdit(reportingTo: toast) else { return }
-        BarnHubLogger.success("Weight logged weight=\(weightValue)")
-        toast.show(appLocalized("Weight logged: \(pounds) lbs", comment: "Weight logging confirmation"))
-        newWeight = ""
     }
 }

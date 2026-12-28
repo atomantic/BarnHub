@@ -1,3 +1,5 @@
+import SwiftData
+import SwiftUI
 import XCTest
 @testable import BarnHub
 
@@ -52,7 +54,7 @@ final class DeepLinkHandlerTests: XCTestCase {
         DeepLinkHandler.handle(url: url, router: router)
 
         XCTAssertEqual(router.selectedTab, .home)
-        XCTAssertEqual(router.homePath.count, 1)
+        XCTAssertEqual(router.homePath, NavigationPath([BarnRoute.supplies]))
     }
 
     func testReportsDeepLink() {
@@ -70,7 +72,7 @@ final class DeepLinkHandlerTests: XCTestCase {
         DeepLinkHandler.handle(url: url, router: router)
 
         XCTAssertEqual(router.selectedTab, .schedule)
-        XCTAssertEqual(router.schedulePath.count, 1)
+        XCTAssertEqual(router.schedulePath, NavigationPath([BarnRoute.supplies]))
     }
 
     func testBarnRemindersPathComponent() {
@@ -88,7 +90,7 @@ final class DeepLinkHandlerTests: XCTestCase {
         DeepLinkHandler.handle(url: url, router: router)
 
         XCTAssertEqual(router.selectedTab, .schedule)
-        XCTAssertEqual(router.schedulePath.count, 1)
+        XCTAssertEqual(router.schedulePath, NavigationPath([BarnRoute.supplies]))
     }
 
     func testHomeDeepLinkPopsHomeAndSelectsIt() {
@@ -156,8 +158,9 @@ final class DeepLinkHandlerTests: XCTestCase {
     func testDeepLinkResetsExistingPathBeforeNavigating() {
         let router = Router()
         // Pre-populate horses path
-        router.navigate(to: HorseRoute.list, tab: .horses)
-        router.navigate(to: HorseRoute.list, tab: .horses)
+        let route: any AppRoute = HorseRoute.detail(Horse().persistentModelID)
+        router.navigate(to: route, tab: .horses)
+        router.navigate(to: route, tab: .horses)
         XCTAssertEqual(router.horsesPath.count, 2)
 
         // Deep link to horses should reset the path

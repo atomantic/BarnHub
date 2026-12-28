@@ -261,16 +261,19 @@ struct HorseDetailView: View {
         }
     }
 
+    @ViewBuilder
     private func clientsSection() -> some View {
-        let sortedHorseClients = self.sortedHorseClients  // sorted once per render
-        return Section("Clients") {
-            if sortedHorseClients.isEmpty {
-                Text("No assigned clients")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(sortedHorseClients, id: \.persistentModelID) { client in
-                    NavigationLink(value: ClientRoute.detail(client.persistentModelID)) {
-                        Text(client.fullName)
+        if FeatureGate.canAccessClients(storeService.isPro) {
+            let sortedHorseClients = self.sortedHorseClients  // sorted once per render
+            Section("Clients") {
+                if sortedHorseClients.isEmpty {
+                    Text("No assigned clients")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(sortedHorseClients, id: \.persistentModelID) { client in
+                        NavigationLink(value: ClientRoute.detail(client.persistentModelID)) {
+                            Text(client.fullName)
+                        }
                     }
                 }
             }

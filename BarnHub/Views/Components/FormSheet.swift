@@ -15,7 +15,7 @@ struct FormSheet: View {
         // Pro lock) push here, in front of the user, instead of onto the tab
         // stack hidden behind the sheet (#46).
         NavigationStack(path: $router.formPath) {
-            content
+            form.route.destinationView
                 .onPreferenceChange(ModalOverlayPresentedKey.self) { hasModalOverlay = $0 }
                 // Only the form at the root closes the whole sheet; screens pushed
                 // inside it (declared below) still just pop.
@@ -33,19 +33,6 @@ struct FormSheet: View {
         #if os(macOS)
         .frame(minWidth: 600, idealWidth: 680, minHeight: 520, idealHeight: 680)
         #endif
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if let route = form.route.base as? HorseRoute {
-            route.destination
-        } else if let route = form.route.base as? ClientRoute {
-            route.destination
-        } else if let route = form.route.base as? AccountingRoute {
-            route.destination
-        } else if let route = form.route.base as? BarnRoute {
-            route.destination
-        }
     }
 }
 

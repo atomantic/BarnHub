@@ -110,8 +110,8 @@ struct ScreenshotRouter {
 
         // Home
         case "reports": return push(HomeRoute.reports, on: .home)
-        case "supplies": return push(HomeRoute.supplies, on: .home)
-        case "homeBarnNotes": return push(HomeRoute.barnNotes, on: .home)
+        case "supplies": return push(BarnRoute.supplies, on: .home)
+        case "homeBarnNotes": return push(BarnRoute.barnNotes, on: .home)
         case "dataManagement": return push(HomeRoute.dataManagement, on: .home)
         case "paywall": return push(SubscriptionRoute.paywall, on: .home)
         case "settings":
@@ -206,7 +206,7 @@ struct ScreenshotRouter {
         return try? modelContext.fetch(d).first
     }
 
-    private func push(_ route: any Hashable, on tab: Router.AppTab) -> Page {
+    private func push(_ route: any AppRoute, on tab: Router.AppTab) -> Page {
         (tab, { router.navigate(to: route, tab: tab) })
     }
 
@@ -221,7 +221,7 @@ struct ScreenshotRouter {
     /// Opens the route for the most recent record of a type.
     private func pushLatest<T: PersistentModel>(
         _ type: T.Type, sort: KeyPath<T, Date>, on tab: Router.AppTab,
-        _ route: @escaping (PersistentIdentifier) -> any Hashable
+        _ route: @escaping (PersistentIdentifier) -> any AppRoute
     ) -> Page {
         (tab, {
             var d = FetchDescriptor<T>(sortBy: [SortDescriptor(sort, order: .reverse)])
@@ -235,7 +235,7 @@ struct ScreenshotRouter {
     /// Opens the route for the first record of a type, sorted by name or title.
     private func pushFirst<T: PersistentModel>(
         _ type: T.Type, sort: KeyPath<T, String>, on tab: Router.AppTab,
-        _ route: @escaping (PersistentIdentifier) -> any Hashable
+        _ route: @escaping (PersistentIdentifier) -> any AppRoute
     ) -> Page {
         (tab, {
             var d = FetchDescriptor<T>(sortBy: [SortDescriptor(sort)])

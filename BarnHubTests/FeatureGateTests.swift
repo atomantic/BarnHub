@@ -2,7 +2,7 @@ import XCTest
 import SwiftData
 @testable import BarnHub
 
-/// Pro screens are locked where they're built (`Route.destination` via
+/// Pro screens are locked where they're built (`AppRoute.gatedDestination` via
 /// `ProGated`), so these walk every route rather than the entry points.
 final class FeatureGateTests: XCTestCase {
     private var container: ModelContainer!
@@ -28,10 +28,8 @@ final class FeatureGateTests: XCTestCase {
     }
 
     /// The Pro-only screens, spelled out so a route can't lose its gate unnoticed.
-    private func expectedFeature(_ route: any Hashable) -> ProFeature? {
+    private func expectedFeature(_ route: any AppRoute) -> ProFeature? {
         switch route {
-        case let r as HomeRoute:
-            return r == .clients ? .clients : nil
         case let r as HorseRoute:
             if case .documents = r { return .documents }
             return nil
@@ -69,7 +67,6 @@ final class FeatureGateTests: XCTestCase {
         XCTAssertFalse(FeatureGate.canOpen(ClientRoute.documents(id), isPro: false))
         XCTAssertFalse(FeatureGate.canOpen(ClientRoute.invoiceHistory(id), isPro: false))
         XCTAssertFalse(FeatureGate.canOpen(ClientRoute.detail(id), isPro: false))
-        XCTAssertFalse(FeatureGate.canOpen(HomeRoute.clients, isPro: false))
         XCTAssertFalse(FeatureGate.canOpen(HorseRoute.documents(id), isPro: false))
     }
 
@@ -78,11 +75,6 @@ final class FeatureGateTests: XCTestCase {
         XCTAssertTrue(FeatureGate.canOpen(HomeRoute.reports, isPro: false), "Reports gates its Pro sections itself")
         XCTAssertTrue(FeatureGate.canOpen(SubscriptionRoute.paywall, isPro: false))
         XCTAssertTrue(FeatureGate.canOpen(BarnRoute.lessonEdit(nil), isPro: false))
-    }
-
-    func test_unknownRouteType_needsNothing() {
-        XCTAssertNil(FeatureGate.requiredFeature(for: 42))
-        XCTAssertTrue(FeatureGate.canOpen(42, isPro: false))
     }
 
     func test_everyProFeature_isLockedForFreeAndOpenForPro() {

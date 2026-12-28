@@ -181,6 +181,26 @@ final class StoreServiceTests: XCTestCase {
         XCTAssertEqual(SettingsView.currencyLabel(code: "USD", symbol: "$", locale: Locale(identifier: "fr")).first, "D")
     }
 
+    func testFeedbackMailtoURLIncludesSubjectAndEncodedSupportDetails() throws {
+        let body = SettingsView.feedbackBody(
+            appVersion: "1.2.3",
+            buildNumber: "45",
+            deviceInfo: "macOS 27.0 (Build 26A1)"
+        )
+        let url = try XCTUnwrap(SettingsView.feedbackMailtoURL(body: body))
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        let query = Dictionary(uniqueKeysWithValues: try XCTUnwrap(components.queryItems).map { ($0.name, $0.value) })
+        let encodedBody = try XCTUnwrap(query["body"] ?? nil)
+
+        XCTAssertEqual(components.scheme, "mailto")
+        XCTAssertEqual(components.path, "support@barnhub.online")
+        XCTAssertEqual(query["subject"], "BarnHub Feedback")
+        XCTAssertEqual(encodedBody, body)
+        XCTAssertTrue(url.absoluteString.contains("%0A"))
+        XCTAssertTrue(encodedBody.contains("BarnHub v1.2.3 (45)"))
+        XCTAssertTrue(encodedBody.contains("macOS 27.0 (Build 26A1)"))
+    }
+
     #if os(iOS)
     // MARK: - Loading products
 

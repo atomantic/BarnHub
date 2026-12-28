@@ -46,7 +46,7 @@ struct DeepLinkHandler {
 
         case "supplies":
             show(.home, router: router)
-            router.navigate(to: HomeRoute.supplies, tab: .home)
+            router.navigate(to: BarnRoute.supplies, tab: .home)
 
         case "reports":
             show(.home, router: router)
