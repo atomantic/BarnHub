@@ -16,6 +16,7 @@ struct SupplyEditView: View {
     @State private var showLastOrderedDate = false
 
     @State private var showDeleteConfirmation = false
+    @State private var didLoad = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { supplyItemID == nil }
@@ -97,6 +98,8 @@ struct SupplyEditView: View {
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
+        didLoad = true
         guard let item = existingItem else { return }
         name = item.name
         categoryRaw = item.categoryRaw

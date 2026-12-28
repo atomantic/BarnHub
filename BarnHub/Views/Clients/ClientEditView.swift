@@ -15,6 +15,7 @@ struct ClientEditView: View {
     @State private var emergencyPhone = ""
     @State private var notes = ""
     @State private var isActive = true
+    @State private var didLoad = false
 
     @State private var toast = ToastState()
 
@@ -82,6 +83,8 @@ struct ClientEditView: View {
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
+        didLoad = true
         guard let client = existingClient else { return }
         firstName = client.firstName
         lastName = client.lastName
