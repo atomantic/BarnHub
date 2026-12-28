@@ -20,6 +20,7 @@ struct FeedPlanEntryEditView: View {
     @State private var toast = ToastState()
     @State private var showProductSheet = false
     @State private var productIDsBeforeCreation: Set<PersistentIdentifier> = []
+    @State private var didLoad = false
 
     private var isNew: Bool { entryID == nil }
     private var existingEntry: FeedPlanEntry? { modelContext.existingModel(for: entryID) }
@@ -114,6 +115,13 @@ struct FeedPlanEntryEditView: View {
         .deletedRecordNotice(wasDeletedElsewhere)
         .toast(toast)
         .task { loadExisting() }
+        .onChange(of: selectedProductID) { _, _ in
+            unit = FeedPlanEntryUnitSelection.resolve(
+                productDefaultUnit: selectedProduct?.defaultUnit,
+                currentUnit: unit,
+                didLoad: didLoad
+            )
+        }
         .sheet(isPresented: $showProductSheet, onDismiss: autoSelectNewProduct) {
             NavigationStack {
                 FeedProductEditView(productID: nil)
@@ -153,6 +161,7 @@ struct FeedPlanEntryEditView: View {
         } else if let initialTime {
             feedTime = initialTime
         }
+        didLoad = true
     }
 
     private func save() {
@@ -195,5 +204,12 @@ struct FeedPlanEntryEditView: View {
             isNew ? appLocalized("Feed item added") : appLocalized("Feed item updated"),
             dismiss: dismiss
         )
+    }
+}
+
+enum FeedPlanEntryUnitSelection {
+    static func resolve(productDefaultUnit: FeedUnit?, currentUnit: FeedUnit, didLoad: Bool) -> FeedUnit {
+        guard didLoad, let productDefaultUnit else { return currentUnit }
+        return productDefaultUnit
     }
 }

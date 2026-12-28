@@ -70,6 +70,21 @@ final class BarnHubTests: XCTestCase {
         XCTAssertTrue(two.summary.hasPrefix("2 scoops "), two.summary)
     }
 
+    func testFeedPlanEntryProductDefaultUnit_doesNotReplaceSavedEntryUnitOnLoad() {
+        XCTAssertEqual(
+            FeedPlanEntryUnitSelection.resolve(productDefaultUnit: .flakes, currentUnit: .lbs, didLoad: false),
+            .lbs
+        )
+        XCTAssertEqual(
+            FeedPlanEntryUnitSelection.resolve(productDefaultUnit: .flakes, currentUnit: .scoops, didLoad: true),
+            .flakes
+        )
+        XCTAssertEqual(
+            FeedPlanEntryUnitSelection.resolve(productDefaultUnit: nil, currentUnit: .lbs, didLoad: true),
+            .lbs
+        )
+    }
+
     func testClientFullName() {
         let client = Client()
         client.firstName = "Jane"
