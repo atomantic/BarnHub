@@ -159,7 +159,7 @@ struct DocumentListView<Owner: DocumentOwner>: View {
                         )
                         guard !Task.isCancelled else { return }
                         if let jpeg {
-                            addDocument(title: "Photo \(Date.now.shortFormatted)", type: .photo, data: jpeg)
+                            addDocument(title: appLocalized("Photo \(Date.now.shortFormatted)", comment: "Default title for an imported photo document; argument is the formatted date"), type: .photo, data: jpeg)
                         } else {
                             showPhotoLoadError()
                         }
@@ -187,7 +187,7 @@ struct DocumentListView<Owner: DocumentOwner>: View {
                     )
                     guard !Task.isCancelled else { return }
                     if let jpeg {
-                        addDocument(title: "Scan \(Date.now.shortFormatted)", type: .photo, data: jpeg)
+                        addDocument(title: appLocalized("Scan \(Date.now.shortFormatted)", comment: "Default title for a camera-scanned photo document; argument is the formatted date"), type: .photo, data: jpeg)
                     } else {
                         showPhotoLoadError()
                     }
