@@ -364,7 +364,7 @@ private struct HomeDashboard: View {
                 router.switchTab(.schedule)
             }
             FeatureTile(icon: "shippingbox.fill", title: "Supplies", color: .barnBrown, badge: stockAlert > 0 ? appLocalized("\(stockAlert) Low", comment: "Home Supplies tile badge: number of supplies at or below their reorder level") : nil, badgeColor: stockAlert > 0 ? .barnExpenseRed : nil, tag: "tile_supplies") {
-                router.navigate(to: HomeRoute.supplies)
+                router.navigate(to: BarnRoute.supplies)
             }
             FeatureTile(icon: "dollarsign.circle.fill", title: "Accounting", color: .barnBrown, badge: balance?.asCurrency, badgeColor: (balance ?? 0) >= 0 ? .barnIncomeGreen : .barnExpenseRed, badgeDetail: balancePeriod.displayName, tag: "tile_accounting") {
                 router.switchTab(.accounting)
@@ -373,7 +373,7 @@ private struct HomeDashboard: View {
                 router.navigate(to: HomeRoute.reports)
             }
             FeatureTile(icon: "note.text", title: "Barn Notes", color: .barnBrown, tag: "tile_notes") {
-                router.navigate(to: HomeRoute.barnNotes)
+                router.navigate(to: BarnRoute.barnNotes)
             }
         }
         .padding(.horizontal, 24)
@@ -430,7 +430,7 @@ private struct HomeDashboard: View {
                 title: appLocalized("Low Stock", comment: "Dashboard stat"),
                 value: "\(lowStockCount)",
                 accent: lowStockCount > 0 ? .red : .secondary
-            ) { router.navigate(to: HomeRoute.supplies) }
+            ) { router.navigate(to: BarnRoute.supplies) }
         }
         .padding(.horizontal, 24)
     }

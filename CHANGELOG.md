@@ -9,6 +9,7 @@
 
 ### Improvements
 
+- Navigation uses a shared route type for tab stacks, forms, and Pro checks. Home and Schedule open the same Supplies and Barn Notes destinations (#287).
 - Send Feedback pre-fills the app version, build number, and device and operating system details in the email on macOS and when iOS Mail is unavailable (#282).
 - Horse detail screens show assigned clients only to Pro users (#277).
 - New feed plan entries use the selected product's default unit, including products created from the entry form (#275).
