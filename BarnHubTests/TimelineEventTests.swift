@@ -56,6 +56,7 @@ final class TimelineEventTests: XCTestCase {
 
         XCTAssertNil(event.detail)
         XCTAssertNil(event.cost)
+        XCTAssertNil(event.modelID)
     }
 
     @MainActor
@@ -153,14 +154,24 @@ final class TimelineEventTests: XCTestCase {
         let filters = Set(TimelineEventType.allCases)
         let initial = try await HealthTimelinePage.load(in: container, horseID: horseID, filters: filters)
         XCTAssertEqual(initial.events.map(\.title), ["Initial vet record", "Initial farrier record", "Initial dentist record"])
+        XCTAssertEqual(initial.events.map(\.modelID), [
+            vet.persistentModelID, farrier.persistentModelID, dentist.persistentModelID,
+        ])
+        XCTAssertEqual(initial.events.map { $0.destination(horseID: horseID) }, [
+            .editVetRecord(vet.persistentModelID),
+            .editFarrierVisit(farrier.persistentModelID),
+            .editDentistVisit(dentist.persistentModelID),
+        ])
 
         let localSave = expectation(description: "An open timeline receives a local save")
+        let localDeletion = expectation(description: "An open timeline receives a record deletion")
         let remoteChange = expectation(description: "An open timeline receives the remote store change signal")
         var saves = 0
         let subscription = HealthTimelinePage.changes(in: container).sink {
             saves += 1
             if saves == 1 { localSave.fulfill() }
-            if saves == 2 { remoteChange.fulfill() }
+            if saves == 2 { localDeletion.fulfill() }
+            if saves == 3 { remoteChange.fulfill() }
         }
         defer { subscription.cancel() }
 
@@ -170,12 +181,23 @@ final class TimelineEventTests: XCTestCase {
         vet.descriptionText = "Edited vet record"
         farrier.serviceDescription = "Edited farrier record"
         dentist.serviceDescription = "Edited dentist record"
-        XCTAssertTrue(context.saveWithLogging())
+        XCTAssertTrue(context.saveEdit(reportingTo: ToastState()))
         await fulfillment(of: [localSave], timeout: 3)
 
         let refreshed = try await HealthTimelinePage.load(in: container, horseID: horseID, filters: filters)
         XCTAssertEqual(refreshed.events.map(\.title), [
             "900 lbs", "Edited vet record", "Edited farrier record", "Edited dentist record",
+        ])
+        XCTAssertEqual(refreshed.events.first?.modelID, weight.persistentModelID)
+        XCTAssertEqual(refreshed.events.first?.destination(horseID: horseID), .weightChart(horseID))
+
+        context.delete(farrier)
+        XCTAssertTrue(context.saveEdit(reportingTo: ToastState()))
+        await fulfillment(of: [localDeletion], timeout: 3)
+
+        let afterDeletion = try await HealthTimelinePage.load(in: container, horseID: horseID, filters: filters)
+        XCTAssertEqual(afterDeletion.events.map(\.title), [
+            "900 lbs", "Edited vet record", "Edited dentist record",
         ])
 
         // Save through a second container so the timeline's local-save
@@ -195,7 +217,7 @@ final class TimelineEventTests: XCTestCase {
 
         let imported = try await HealthTimelinePage.load(in: container, horseID: horseID, filters: filters)
         XCTAssertEqual(imported.events.map(\.title), [
-            "Edited vet record", "Edited farrier record", "Edited dentist record", "925 lbs",
+            "Edited vet record", "Edited dentist record", "925 lbs",
         ])
     }
 

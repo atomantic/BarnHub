@@ -36,12 +36,42 @@ enum TimelineEventType: String, CaseIterable, Sendable {
 
 struct TimelineEvent: Identifiable, Sendable {
     let id: String
+    let modelID: PersistentIdentifier?
     let date: Date
     let type: TimelineEventType
     let title: String
     let subtitle: String
     let detail: String?
     let cost: Double?
+
+    init(
+        id: String,
+        modelID: PersistentIdentifier? = nil,
+        date: Date,
+        type: TimelineEventType,
+        title: String,
+        subtitle: String,
+        detail: String?,
+        cost: Double?
+    ) {
+        self.id = id
+        self.modelID = modelID
+        self.date = date
+        self.type = type
+        self.title = title
+        self.subtitle = subtitle
+        self.detail = detail
+        self.cost = cost
+    }
+
+    func destination(horseID: PersistentIdentifier) -> HorseRoute? {
+        switch type {
+        case .vet: modelID.map(HorseRoute.editVetRecord)
+        case .farrier: modelID.map(HorseRoute.editFarrierVisit)
+        case .dentist: modelID.map(HorseRoute.editDentistVisit)
+        case .weight: .weightChart(horseID)
+        }
+    }
 }
 
 /// Fetch the visible window and one lookahead per selected category. Read
@@ -133,6 +163,7 @@ extension VetRecord: TimelineRecord {
     fileprivate var timelineEvent: TimelineEvent {
         TimelineEvent(
             id: "vet-\(persistentModelID)",
+            modelID: persistentModelID,
             date: date,
             type: .vet,
             title: descriptionText.isEmpty ? appLocalized("Vet Visit", comment: "Health timeline title for a vet record without a description") : descriptionText,
@@ -153,6 +184,7 @@ extension FarrierVisit: TimelineRecord {
     fileprivate var timelineEvent: TimelineEvent {
         TimelineEvent(
             id: "farrier-\(persistentModelID)",
+            modelID: persistentModelID,
             date: date,
             type: .farrier,
             title: serviceDescription.isEmpty ? appLocalized("Farrier Visit", comment: "Health timeline title for a farrier visit without a description") : serviceDescription,
@@ -173,6 +205,7 @@ extension DentistVisit: TimelineRecord {
     fileprivate var timelineEvent: TimelineEvent {
         TimelineEvent(
             id: "dentist-\(persistentModelID)",
+            modelID: persistentModelID,
             date: date,
             type: .dentist,
             title: serviceDescription.isEmpty ? appLocalized("Dentist Visit", comment: "Health timeline title for a dentist visit without a description") : serviceDescription,
@@ -193,6 +226,7 @@ extension WeightEntry: TimelineRecord {
     fileprivate var timelineEvent: TimelineEvent {
         TimelineEvent(
             id: "weight-\(persistentModelID)",
+            modelID: persistentModelID,
             date: date,
             type: .weight,
             title: appLocalized("\(Int(exactly: weight.rounded(.towardZero)) ?? 0) lbs", comment: "Health timeline title for a weight entry: the weight in pounds"),
@@ -262,7 +296,17 @@ struct HealthTimelineView: View {
             }
 
             ForEach(visible?.events ?? []) { event in
-                timelineRow(event)
+                if let destination = event.destination(horseID: horseID) {
+                    Button {
+                        router.navigate(to: destination)
+                    } label: {
+                        timelineRow(event)
+                            .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(.primary)
+                } else {
+                    timelineRow(event)
+                }
             }
 
             if isLoading {

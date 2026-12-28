@@ -9,6 +9,10 @@
 
 ### Improvements
 
+- New feed plan entries use the selected product's default unit, including products created from the entry form (#275).
+- Tap vet, farrier, and dentist entries in a horse's Health Timeline to edit them, or tap a weight entry to open the weight chart (#278).
+- Photo imports and camera scans now use localized default document titles (#283).
+- Reuse the shared tab navigation stacks in the iOS tab bar and format compact dates with the active calendar time zone (#288).
 - Expense, negative balance, low-stock and overdue care amounts use a higher-contrast red that meets WCAG AA on cards in Light and Dark Mode. The Home finance metrics stack vertically at accessibility text sizes, and VoiceOver announces each document's type once instead of twice (#261).
 - Health Timeline loads long histories in pages and updates when you save changes or iCloud imports new records (#113).
 - Horse and client documents share the same import, preview, sharing, and deletion code (#153).
@@ -31,6 +35,8 @@
 
 ### Bug Fixes
 
+- Go and File ▸ New keyboard commands stay disabled while a form sheet is open, preserving unsaved edits (#289).
+- Importing a PDF from iCloud Drive or another File Provider now coordinates access before reading and keeps a standalone copy of its bytes, so evicted files can materialize and later source changes cannot invalidate the imported document (#294).
 - When a record is deleted while you are editing it, Done and Escape close the form sheet on Mac and iPad, and keyboard and VoiceOver focus move to the notice. A form's Cancel button is disabled while a confirmation or notice is showing, so it can't discard your edits from behind it (#259).
 - Export and import notices in Data settings are announced to VoiceOver, stay up for 4 seconds when they report an error, and respect Reduce Motion like other toasts (#260).
 - iCloud sync status checks CloudKit directly, rather than requiring iCloud Drive. Imports refresh cached dashboard data even while account status is pending.

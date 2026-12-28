@@ -85,6 +85,11 @@ final class Router {
         blockingSheet != nil || isReplayingWelcome
     }
 
+    /// Menu navigation must not replace a form sheet that may contain edits.
+    var blocksMenuNavigation: Bool {
+        blocksForms || presentedForm != nil
+    }
+
     func dismissForm() {
         presentedForm = nil
         formPath = NavigationPath()

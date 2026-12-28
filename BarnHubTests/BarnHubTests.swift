@@ -70,6 +70,25 @@ final class BarnHubTests: XCTestCase {
         XCTAssertTrue(two.summary.hasPrefix("2 scoops "), two.summary)
     }
 
+    func testFeedPlanEntryUnitSelection_usesProductDefaultAndPreservesHydratedUnit() {
+        let product = FeedProduct(name: "Timothy Hay", defaultUnit: .flakes)
+        let otherProduct = FeedProduct(name: "Grain", defaultUnit: .cups)
+        context.insert(product)
+        context.insert(otherProduct)
+        let entry = FeedPlanEntry(amount: 2, unit: .lbs)
+        entry.product = product
+
+        XCTAssertEqual(FeedPlanEntryUnitSelection.unitAfterSelection(
+            currentUnit: entry.unit, previousID: product.persistentModelID, product: otherProduct
+        ), .cups)
+        XCTAssertEqual(FeedPlanEntryUnitSelection.unitAfterSelection(
+            currentUnit: entry.unit, previousID: product.persistentModelID, product: product
+        ), .lbs)
+        XCTAssertEqual(FeedPlanEntryUnitSelection.unitAfterSelection(
+            currentUnit: entry.unit, previousID: product.persistentModelID, product: nil
+        ), .lbs)
+    }
+
     func testClientFullName() {
         let client = Client()
         client.firstName = "Jane"

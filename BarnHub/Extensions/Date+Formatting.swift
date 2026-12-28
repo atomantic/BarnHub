@@ -11,15 +11,13 @@ extension Date {
         formatted(Date.FormatStyle.dateTime.month(.twoDigits).day(.twoDigits).year().locale(locale))
     }
 
-    private static let compactFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyyMMdd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        return f
-    }()
-
     var compactFormatted: String {
-        Self.compactFormatter.string(from: self)
+        compactFormatted(calendar: .current)
+    }
+
+    func compactFormatted(calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: self)
+        return String(format: "%04d%02d%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     var isOverdue: Bool {

@@ -20,6 +20,7 @@ struct FeedPlanEntryEditView: View {
     @State private var toast = ToastState()
     @State private var showProductSheet = false
     @State private var productIDsBeforeCreation: Set<PersistentIdentifier> = []
+    @State private var didLoad = false
 
     private var isNew: Bool { entryID == nil }
     private var existingEntry: FeedPlanEntry? { modelContext.existingModel(for: entryID) }
@@ -43,7 +44,10 @@ struct FeedPlanEntryEditView: View {
                             .foregroundStyle(.barnGreen)
                     }
                 } else {
-                    Picker("Product", selection: $selectedProductID) {
+                    Picker("Product", selection: Binding(
+                        get: { selectedProductID },
+                        set: selectProduct
+                    )) {
                         Text("Select a product").tag(nil as PersistentIdentifier?)
                         ForEach(products, id: \.persistentModelID) { product in
                             HStack {
@@ -138,11 +142,21 @@ struct FeedPlanEntryEditView: View {
     private func autoSelectNewProduct() {
         // Find any product inserted while the sheet was open and auto-select it
         if let newProduct = products.first(where: { !productIDsBeforeCreation.contains($0.persistentModelID) }) {
-            selectedProductID = newProduct.persistentModelID
+            selectProduct(newProduct.persistentModelID)
         }
     }
 
+    private func selectProduct(_ productID: PersistentIdentifier?) {
+        let previousID = selectedProductID
+        selectedProductID = productID
+        guard didLoad else { return }
+        unit = FeedPlanEntryUnitSelection.unitAfterSelection(
+            currentUnit: unit, previousID: previousID, product: selectedProduct
+        )
+    }
+
     private func loadExisting() {
+        guard !didLoad else { return }
         if let entry = existingEntry {
             selectedProductID = entry.product?.persistentModelID
             amount = entry.amount
@@ -153,6 +167,7 @@ struct FeedPlanEntryEditView: View {
         } else if let initialTime {
             feedTime = initialTime
         }
+        didLoad = true
     }
 
     private func save() {
@@ -195,5 +210,16 @@ struct FeedPlanEntryEditView: View {
             isNew ? appLocalized("Feed item added") : appLocalized("Feed item updated"),
             dismiss: dismiss
         )
+    }
+}
+
+enum FeedPlanEntryUnitSelection {
+    static func unitAfterSelection(
+        currentUnit: FeedUnit,
+        previousID: PersistentIdentifier?,
+        product: FeedProduct?
+    ) -> FeedUnit {
+        guard let product, product.persistentModelID != previousID else { return currentUnit }
+        return product.defaultUnit
     }
 }

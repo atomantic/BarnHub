@@ -213,55 +213,11 @@ struct ContentView: View {
     private var tabBarLayout: some View {
         @Bindable var router = router
         TabView(selection: $router.selectedTab) {
-            NavigationStack(path: $router.homePath) {
-                HomeView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router, onBrandHeader: true)
-                    #endif
+            ForEach(Router.AppTab.allCases, id: \.self) { tab in
+                tabStack(for: tab)
+                    .tabItem { Label(tab.title, systemImage: tab.icon) }
+                    .tag(tab)
             }
-            .tabItem { Label(Router.AppTab.home.title, systemImage: Router.AppTab.home.icon) }
-            .tag(Router.AppTab.home)
-
-            NavigationStack(path: $router.horsesPath) {
-                HorseListView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
-            }
-            .tabItem { Label(Router.AppTab.horses.title, systemImage: Router.AppTab.horses.icon) }
-            .tag(Router.AppTab.horses)
-
-            NavigationStack(path: $router.clientsPath) {
-                ClientListView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
-            }
-            .tabItem { Label(Router.AppTab.clients.title, systemImage: Router.AppTab.clients.icon) }
-            .tag(Router.AppTab.clients)
-
-            NavigationStack(path: $router.schedulePath) {
-                BarnDashboardView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
-            }
-            .tabItem { Label(Router.AppTab.schedule.title, systemImage: Router.AppTab.schedule.icon) }
-            .tag(Router.AppTab.schedule)
-
-            NavigationStack(path: $router.accountingPath) {
-                AccountingDashboardView()
-                    .withRouteDestinations()
-                    #if os(iOS)
-                    .withNavControls(router: router)
-                    #endif
-            }
-            .tabItem { Label(Router.AppTab.accounting.title, systemImage: Router.AppTab.accounting.icon) }
-            .tag(Router.AppTab.accounting)
         }
         .tint(.barnGreen)
     }
@@ -269,13 +225,6 @@ struct ContentView: View {
 
     private var sidebarDetailView: some View {
         tabStack(for: router.selectedTab)
-    }
-
-    private var sidebarSelection: Binding<Router.AppTab?> {
-        Binding(
-            get: { router.selectedTab },
-            set: { if let tab = $0 { router.selectedTab = tab } }
-        )
     }
 
     /// The navigation stack for one tab, bound to that tab's path in the router.
