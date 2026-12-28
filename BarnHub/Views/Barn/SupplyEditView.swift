@@ -12,7 +12,7 @@ struct SupplyEditView: View {
     @State private var quantity: Double = 0
     @State private var unit = ""
     @State private var reorderThreshold: Double = 0
-    @State private var lastOrderedDate: Date?
+    @State private var lastOrderedDate = Date.now
     @State private var showLastOrderedDate = false
 
     @State private var showDeleteConfirmation = false
@@ -58,10 +58,7 @@ struct SupplyEditView: View {
                 if showLastOrderedDate {
                     DatePicker(
                         "Last Ordered",
-                        selection: Binding(
-                            get: { lastOrderedDate ?? .now },
-                            set: { lastOrderedDate = $0 }
-                        ),
+                        selection: $lastOrderedDate,
                         displayedComponents: .date
                     )
                 }
@@ -116,7 +113,7 @@ struct SupplyEditView: View {
         quantity = item.quantity
         unit = item.unit
         reorderThreshold = item.reorderThreshold
-        lastOrderedDate = item.lastOrderedDate
+        lastOrderedDate = item.lastOrderedDate ?? .now
         showLastOrderedDate = item.lastOrderedDate != nil
     }
 
