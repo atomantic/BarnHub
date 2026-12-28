@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(AppearanceManager.self) private var appearanceManager
     @Environment(StoreService.self) private var storeService
     @Environment(SyncMonitor.self) private var syncMonitor
+    @Environment(NotificationService.self) private var notificationService
     #if os(iOS)
     @Environment(Router.self) private var router
     #endif
@@ -395,6 +396,7 @@ struct SettingsView: View {
             }
             .onChange(of: appLocaleID) { _, newValue in
                 Bundle.resetAppBundleCache()
+                notificationService.requestSync(delay: .zero)
                 if newValue.isEmpty {
                     UserDefaults.standard.removeObject(forKey: "AppleLanguages")
                 } else {

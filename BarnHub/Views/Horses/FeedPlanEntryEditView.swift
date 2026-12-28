@@ -72,13 +72,7 @@ struct FeedPlanEntryEditView: View {
             }
 
             Section("Amount") {
-                LabeledContent("Quantity") {
-                    TextField("1", value: $amount, format: .number)
-                        .labelsHidden()
-                        .decimalKeyboard()
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 80)
-                }
+                DecimalField(label: "Quantity", value: $amount, prompt: "1")
                 Picker("Unit", selection: $unit) {
                     ForEach(FeedUnit.allCases) { u in
                         Text(u.displayName).tag(u)
@@ -121,7 +115,7 @@ struct FeedPlanEntryEditView: View {
             }
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
-                    .disabled(selectedProduct == nil)
+                    .disabled(selectedProduct == nil || amount <= 0)
                     .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || showDeleteConfirmation)
             }
         }
@@ -204,6 +198,7 @@ struct FeedPlanEntryEditView: View {
             selectedProductID = nil
             return
         }
+        guard amount > 0 else { return }
 
         if let entry = existingEntry {
             entry.product = product

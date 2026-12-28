@@ -135,7 +135,7 @@ struct HorseDetailView: View {
             }
         }
         let sortedFeedEntries = self.sortedFeedEntries  // sorted once per render
-        if !sortedFeedEntries.isEmpty {
+        if !sortedFeedEntries.isEmpty || !horse.feedingSchedule.isEmpty {
             Section("Feeding Schedule") {
                 ForEach(sortedFeedEntries, id: \.persistentModelID) { entry in
                     HStack(spacing: 8) {
@@ -152,10 +152,10 @@ struct HorseDetailView: View {
                         }
                     }
                 }
-            }
-        } else if !horse.feedingSchedule.isEmpty {
-            Section("Feeding Schedule") {
-                Text(horse.feedingSchedule)
+                if !horse.feedingSchedule.isEmpty {
+                    Text(horse.feedingSchedule)
+                        .foregroundStyle(sortedFeedEntries.isEmpty ? .primary : .secondary)
+                }
             }
         }
     }

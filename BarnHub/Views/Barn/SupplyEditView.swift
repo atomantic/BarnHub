@@ -34,23 +34,13 @@ struct SupplyEditView: View {
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                 }
-                LabeledContent("Quantity") {
-                    TextField("0", value: $quantity, format: .number)
-                        .labelsHidden()
-                        .decimalKeyboard()
-                        .multilineTextAlignment(.trailing)
-                }
+                DecimalField(label: "Quantity", value: $quantity)
                 LabeledContent("Unit") {
                     TextField("Unit (e.g., lbs, bags)", text: $unit)
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                 }
-                LabeledContent("Reorder Threshold") {
-                    TextField("0", value: $reorderThreshold, format: .number)
-                        .labelsHidden()
-                        .decimalKeyboard()
-                        .multilineTextAlignment(.trailing)
-                }
+                DecimalField(label: "Reorder Threshold", value: $reorderThreshold)
             }
 
             Section("Last Ordered") {

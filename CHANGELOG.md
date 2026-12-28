@@ -9,6 +9,7 @@
 
 ### Improvements
 
+- Shared app environment objects are injected consistently across main windows, macOS Settings, and root-presented sheets (#286).
 - Navigation uses a shared route type for tab stacks, forms, and Pro checks. Home and Schedule open the same Supplies and Barn Notes destinations (#287).
 - Send Feedback pre-fills the app version, build number, and device and operating system details in the email on macOS and when iOS Mail is unavailable (#282).
 - Horse detail screens show assigned clients only to Pro users (#277).
@@ -39,6 +40,10 @@
 
 ### Bug Fixes
 
+- Feed Plan, Health Timeline, and Weight Trend show a "Horse Not Found" state and hide add actions if the horse was deleted, and logging a weight after deletion reports that the item was deleted (#280).
+- Horse Detail now displays feeding schedule notes alongside structured feed plan entries when both are present (#281).
+- Changing the app language in Settings now immediately resyncs scheduled local notifications so pending reminders and summaries use the newly selected language (#290).
+- Typing a horse's weight, a feed item's quantity, or a supply's quantity or reorder threshold now saves immediately without needing to dismiss the keyboard first, and feed items require a positive quantity (#292).
 - Creating or selecting a horse or client in split view now keeps a visible detail selection, clearing a search filter when needed and preserving the current selection when a new inactive record is added (#295).
 - Existing feed plan entries can be removed directly from their edit form, with the standard confirmation and dismissal toast (#276).
 - Go and File ▸ New keyboard commands stay disabled while a form sheet is open, preserving unsaved edits (#289).

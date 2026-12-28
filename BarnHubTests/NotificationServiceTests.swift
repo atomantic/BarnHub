@@ -954,6 +954,43 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertEqual(NotificationPlanner.summaryBody(overdue: 0, dueToday: 2), "Sie haben 2 heute fällige Aufgaben.")
     }
 
+    func test_languageChange_replacesPendingRequestsInNewLanguage() async throws {
+        let key = "net.shadowpuppet.BarnBook.appLocale"
+        let saved = UserDefaults.standard.string(forKey: key)
+        defer {
+            if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+            Bundle.resetAppBundleCache()
+        }
+
+        UserDefaults.standard.set("en", forKey: key)
+        Bundle.resetAppBundleCache()
+
+        let context = try makeContext()
+        let horse = addHorse("Arrow", to: context)
+        let visit = FarrierVisit(date: day(-1), farrierName: "Joe", nextDueDate: day(2))
+        context.insert(visit)
+        visit.horse = horse
+        context.insert(Reminder(title: "Deworm", dueDate: day(1)))
+        try context.save()
+
+        let center = FakeNotificationCenter()
+        let service = makeService(center)
+        await service.sync(context: context)
+
+        let englishSummary = try XCTUnwrap(center.requests[NotificationPlanner.summaryIdentifier]?.content.body)
+        XCTAssertEqual(englishSummary, "You have 1 task due today.")
+        let englishTitles = Set(itemRequests(center).map(\.content.title))
+
+        UserDefaults.standard.set("de", forKey: key)
+        Bundle.resetAppBundleCache()
+        await service.sync(context: context)
+
+        let germanSummary = try XCTUnwrap(center.requests[NotificationPlanner.summaryIdentifier]?.content.body)
+        XCTAssertEqual(germanSummary, "Sie haben 1 heute fällige Aufgabe.")
+        let germanTitles = Set(itemRequests(center).map(\.content.title))
+        XCTAssertNotEqual(germanTitles, englishTitles)
+    }
+
     func test_requestsCarryDeepLinks() async throws {
         let context = try makeContext()
         let horse = addHorse("Arrow", to: context)

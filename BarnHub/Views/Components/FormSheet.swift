@@ -64,10 +64,11 @@ extension EnvironmentValues {
     }
 }
 
-// MARK: - App environment for sheets
+// MARK: - App environment for scenes and sheets
 
-/// The app's shared `@Observable` objects, handed to sheets presented from the root view.
+/// The app's shared `@Observable` objects, injected into scenes and sheets presented from root views.
 struct AppEnvironmentObjects {
+    let dataOperations: DataOperationCoordinator
     let router: Router
     let storeService: StoreService
     let appearanceManager: AppearanceManager
@@ -76,17 +77,37 @@ struct AppEnvironmentObjects {
     let careRecords: NewestCareRecordsStore
 }
 
+private struct AppEnvironmentObjectsKey: EnvironmentKey {
+    static let defaultValue: AppEnvironmentObjects? = nil
+}
+
+extension EnvironmentValues {
+    /// The app's shared `@Observable` objects, carried in the environment so
+    /// root-presented sheets can forward them via `withAppEnvironment(_:)`.
+    var appEnvironmentObjects: AppEnvironmentObjects? {
+        get { self[AppEnvironmentObjectsKey.self] }
+        set { self[AppEnvironmentObjectsKey.self] = newValue }
+    }
+}
+
 extension View {
-    /// Passes the app's shared objects into a sheet presented from the root view.
-    /// Mac Catalyst doesn't carry the window's @Observable environment into these
+    /// Passes the app's shared objects into a scene or a sheet presented from a root view.
+    /// Mac Catalyst doesn't carry the window's @Observable environment into root-presented
     /// sheets, and a view reading a missing object traps.
-    func withAppEnvironment(_ objects: AppEnvironmentObjects) -> some View {
-        self
-            .environment(objects.router)
-            .environment(objects.storeService)
-            .environment(objects.appearanceManager)
-            .environment(objects.notificationService)
-            .environment(objects.syncMonitor)
-            .environment(objects.careRecords)
+    @ViewBuilder
+    func withAppEnvironment(_ objects: AppEnvironmentObjects?) -> some View {
+        if let objects {
+            self
+                .environment(\.appEnvironmentObjects, objects)
+                .environment(objects.dataOperations)
+                .environment(objects.router)
+                .environment(objects.storeService)
+                .environment(objects.appearanceManager)
+                .environment(objects.notificationService)
+                .environment(objects.syncMonitor)
+                .environment(objects.careRecords)
+        } else {
+            self
+        }
     }
 }
