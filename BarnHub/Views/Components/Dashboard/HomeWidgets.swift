@@ -72,6 +72,8 @@ struct HomeTodayWidget: View {
 struct HomeActionItemsWidget: View {
     let summary: HomeSummary
     @Environment(Router.self) private var router
+    @Environment(\.appCurrencyCode) private var currencyCode
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let reminders = summary.overdueReminders
@@ -102,11 +104,12 @@ struct HomeActionItemsWidget: View {
                     }
                     ForEach(unpaid.prefix(4), id: \.persistentModelID) { lesson in
                         let name = lesson.client?.fullName ?? appLocalized("Unknown client", comment: "Unknown client fallback")
+                        let formattedCost = CurrencyText.formatted(lesson.cost, currencyCode: currencyCode, locale: locale)
                         DashboardActionRow(
                             icon: "dollarsign.circle.fill",
                             iconColor: .orange,
                             title: appLocalized("Unpaid: \(name)", comment: "Unpaid lesson row title"),
-                            subtitle: appLocalized("\(lesson.cost.asCurrency) · \(lesson.date.shortFormatted)", comment: "Action Items subtitle for an unpaid lesson: the amount owed, then the lesson date")
+                            subtitle: appLocalized("\(formattedCost) · \(lesson.date.shortFormatted)", comment: "Action Items subtitle for an unpaid lesson: the amount owed, then the lesson date")
                         ) {
                             router.navigate(to: BarnRoute.lessonEdit(lesson.persistentModelID), tab: .schedule)
                         }

@@ -118,7 +118,9 @@ struct HorseDetailView: View {
                 }
             }
             if horse.purchasePrice > 0 {
-                LabeledContent("Purchase Price", value: horse.purchasePrice.asCurrency)
+                LabeledContent("Purchase Price") {
+                    CurrencyText(horse.purchasePrice)
+                }
             }
             LabeledContent("Stall", value: horse.stallNumber.isEmpty ? "--" : horse.stallNumber)
             LabeledContent("Status") {
@@ -219,7 +221,7 @@ struct HorseDetailView: View {
                     .font(.subheadline)
                     .fontWeight(.medium)
                 Spacer()
-                Text(cost.asCurrency)
+                CurrencyText(cost)
                     .font(.subheadline)
             }
             Text(providerName)

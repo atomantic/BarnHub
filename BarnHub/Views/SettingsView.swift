@@ -24,12 +24,12 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @State private var showPaywall = false
     /// The Settings window reopens on the tab used last, like other Mac apps.
-    @AppStorage("net.shadowpuppet.BarnBook.settings.tab") private var settingsTab = "general"
+    @AppStorage(AppPreferenceKey.settingsTab) private var settingsTab = "general"
     #endif
 
-    @AppStorage("net.shadowpuppet.BarnBook.balancePeriod") private var balancePeriodRaw: Int = BalancePeriod.thisMonth.rawValue
-    @AppStorage("net.shadowpuppet.BarnBook.appLocale") private var appLocaleID: String = ""
-    @AppStorage("net.shadowpuppet.BarnBook.currencyCode") private var currencyCode: String = ""
+    @AppStorage(AppPreferenceKey.balancePeriod) private var balancePeriodRaw: Int = BalancePeriod.thisMonth.rawValue
+    @AppStorage(AppPreferenceKey.appLocale) private var appLocaleID: String = ""
+    @AppStorage(AppPreferenceKey.currencyCode) private var currencyCode: String = ""
 
     private static let supportedCurrencies: [(code: String, symbol: String)] = [
         ("USD", "$"),
@@ -57,20 +57,9 @@ struct SettingsView: View {
         return "\(name.prefix(1).uppercased(with: locale))\(name.dropFirst()) (\(symbol))"
     }
 
-    private var supportedLocales: [(id: String, name: String)] {[
-        ("",       appLocalized("System Default", comment: "Language picker option")),
-        ("en",     "English"),
-        ("de",     "Deutsch"),
-        ("fr",     "Français"),
-        ("nl",     "Nederlands"),
-        ("sv",     "Svenska"),
-        ("es-ES",  "Español (España)"),
-        ("es-MX",  "Español (México)"),
-        ("pt-BR",  "Português (Brasil)"),
-        ("it",     "Italiano"),
-    ]}
-
-    private static let feedbackEmail = "support@barnhub.online"
+    private var supportedLocales: [(id: String, name: String)] {
+        AppLanguage.pickerOptions
+    }
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
@@ -103,7 +92,7 @@ struct SettingsView: View {
     static func feedbackMailtoURL(body: String) -> URL? {
         var components = URLComponents()
         components.scheme = "mailto"
-        components.path = feedbackEmail
+        components.path = BugReport.supportEmail
         components.queryItems = [
             URLQueryItem(name: "subject", value: "BarnHub Feedback"),
             URLQueryItem(name: "body", value: body),
@@ -134,7 +123,7 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showingMailComposer) {
                 MailComposer(
-                    recipient: Self.feedbackEmail,
+                    recipient: BugReport.supportEmail,
                     subject: "BarnHub Feedback",
                     body: feedbackBody,
                     onDismiss: { showingMailComposer = false }

@@ -144,7 +144,7 @@ struct LessonListView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 4) {
-                    Text(lesson.cost.asCurrency)
+                    CurrencyText(lesson.cost)
                         .font(.caption)
                     Image(systemName: lesson.isPaid ? "checkmark.circle.fill" : "xmark.circle")
                         .foregroundStyle(lesson.isPaid ? Color.barnGreen : .orange)

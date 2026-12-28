@@ -21,6 +21,7 @@
 		00BC5C60B37697E8C3A198D0 /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11223344556677AABB0005 /* PaywallView.swift */; };
 		03674AD350F1487688C795DF /* Invoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11204D4698E5472A9F981077 /* Invoice.swift */; };
 		0590894709F843FEB7156414 /* Double+Currency.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBA744D61AAEE032A230817D /* Double+Currency.swift */; };
+		APPPREF02850000000000002 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = APPPREF02850000000000001 /* AppPreferences.swift */; };
 		05C6DAC9B032919D312E892D /* View+BarnCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = VIEWBARNCARD00AABB000001 /* View+BarnCard.swift */; };
 		081908AE0AEFB9CFC5DD75ED /* PreviewSampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D8AAAAA5C2182ACCF51C9C2 /* PreviewSampleData.swift */; };
 		0A07620D5186E24DDCA66836 /* DataImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBCC001122334455DATA0003 /* DataImportService.swift */; };
@@ -130,6 +131,7 @@
 		77313261E0469C1A89D5632C /* AccountingDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E145A0ED03726A87CB92407 /* AccountingDashboardView.swift */; };
 		79CEBC2D5217C4F19E415478 /* HorseEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C38356F6D87FBDFB2290568 /* HorseEditView.swift */; };
 		7A7879ABF7C15CC5A0BA3265 /* Double+Currency.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBA744D61AAEE032A230817D /* Double+Currency.swift */; };
+		APPPREF02850000000000003 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = APPPREF02850000000000001 /* AppPreferences.swift */; };
 		7AFFC59964194DACA68DE0AC /* InvoiceGeneratorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F74F1093CC7348AB905C23BF /* InvoiceGeneratorView.swift */; };
 		7B9F554D51AC55067789DD55 /* View+Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE768E67ED8208EC1BC695B8 /* View+Toast.swift */; };
 		7DA874751B873AA29E9BE973 /* ContractPDFService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD2C59B075EDA3A27237ABE5 /* ContractPDFService.swift */; };
@@ -533,6 +535,7 @@
 		F7850193B3E5ED0B66616F80 /* Logger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logger.swift; sourceTree = "<group>"; };
 		F9D22AD988431229927A9911 /* BarnHubTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BarnHubTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		FBA744D61AAEE032A230817D /* Double+Currency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Double+Currency.swift"; sourceTree = "<group>"; };
+		APPPREF02850000000000001 /* AppPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPreferences.swift; sourceTree = "<group>"; };
 		FEA99F03E1B72A946035663D /* TransactionRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionRowView.swift; sourceTree = "<group>"; };
 		FF8A6A12276BB472310E25E6 /* VetRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetRecord.swift; sourceTree = "<group>"; };
 		SCHEDLIST00112233AABB0001 /* ScheduleListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleListView.swift; sourceTree = "<group>"; };
@@ -701,6 +704,7 @@
 				BC9D153E3F9DEEA5A6B3B004 /* Date+Formatting.swift */,
 				95E4BB286DA44769A7EBBFC3 /* Locale+App.swift */,
 				FBA744D61AAEE032A230817D /* Double+Currency.swift */,
+				APPPREF02850000000000001 /* AppPreferences.swift */,
 				CE768E67ED8208EC1BC695B8 /* View+Toast.swift */,
 				VIEWBARNCARD00AABB000001 /* View+BarnCard.swift */,
 				24679C3DFC35D8458271D8C1 /* View+PlatformCompat.swift */,
@@ -1259,6 +1263,7 @@
 				18FE0CAF8DAE45A73B5D62B8 /* Date+Formatting.swift in Sources */,
 				F486DFDDF4594EE2BB0CDB49 /* Locale+App.swift in Sources */,
 				0590894709F843FEB7156414 /* Double+Currency.swift in Sources */,
+				APPPREF02850000000000002 /* AppPreferences.swift in Sources */,
 				7B9F554D51AC55067789DD55 /* View+Toast.swift in Sources */,
 				05C6DAC9B032919D312E892D /* View+BarnCard.swift in Sources */,
 				77313261E0469C1A89D5632C /* AccountingDashboardView.swift in Sources */,
@@ -1411,6 +1416,7 @@
 				0EDA5BFBB09EAA910489125D /* Date+Formatting.swift in Sources */,
 				31C4F96A12A64238920C018A /* Locale+App.swift in Sources */,
 				7A7879ABF7C15CC5A0BA3265 /* Double+Currency.swift in Sources */,
+				APPPREF02850000000000003 /* AppPreferences.swift in Sources */,
 				3FE40BA4C276A613491FE525 /* View+Toast.swift in Sources */,
 				VIEWBARNCARD00AABB000002 /* View+BarnCard.swift in Sources */,
 				F703EA69FB8159D262DA3AC8 /* AccountingDashboardView.swift in Sources */,

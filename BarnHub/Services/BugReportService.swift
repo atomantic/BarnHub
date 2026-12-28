@@ -155,8 +155,8 @@ enum DiagnosticsCollector {
     ) async -> AppDiagnostics {
         let info = Bundle.main.infoDictionary
         let defaults = UserDefaults.standard
-        let appLocale = defaults.string(forKey: "net.shadowpuppet.BarnBook.appLocale") ?? ""
-        let currency = defaults.string(forKey: "net.shadowpuppet.BarnBook.currencyCode") ?? ""
+        let appLocale = defaults.string(forKey: AppPreferenceKey.appLocale) ?? ""
+        let currency = defaults.string(forKey: AppPreferenceKey.currencyCode) ?? ""
 
         return AppDiagnostics(
             generatedAt: Date(),

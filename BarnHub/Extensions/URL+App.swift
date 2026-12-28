@@ -43,10 +43,10 @@ extension URL {
     /// Returns the barnhub.online locale path segment for the current app language,
     /// or "" for English (which uses the default URLs).
     private static var barnhubLocalePrefix: String {
-        let supported = ["de", "fr", "nl", "sv", "es-ES", "es-MX", "pt-BR", "it"]
+        let supported = AppLanguage.nonEnglishIDs
         // The in-app choice (Settings → Language) applies without a restart, so read it
         // first; empty means System Default, which the bundle's localization reflects.
-        let choice = UserDefaults.standard.string(forKey: "net.shadowpuppet.BarnBook.appLocale") ?? ""
+        let choice = UserDefaults.standard.string(forKey: AppPreferenceKey.appLocale) ?? ""
         let lang = choice.isEmpty ? Bundle.main.preferredLocalizations.first ?? "en" : choice
         let normalized = lang.replacingOccurrences(of: "_", with: "-")
         if supported.contains(normalized) { return normalized }

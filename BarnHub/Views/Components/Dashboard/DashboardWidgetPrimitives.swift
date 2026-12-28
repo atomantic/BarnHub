@@ -213,7 +213,7 @@ struct FinanceMetric: View {
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text(amount.asCurrency)
+            CurrencyText(amount)
                 .font(.subheadline.weight(.bold))
                 .fontDesign(.rounded)
                 .foregroundStyle(color)
