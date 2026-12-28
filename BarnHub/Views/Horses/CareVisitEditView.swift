@@ -71,7 +71,7 @@ struct CareVisitEditView<Visit: CareVisit>: View {
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
                     .disabled(providerName.trimmingCharacters(in: .whitespaces).isEmpty || (isNew && resolvedHorseID == nil))
-                    .modalBackground(isBlocked: wasDeletedElsewhere || showDeleteConfirmation)
+                    .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || showDeleteConfirmation)
             }
         }
         .inlineNavTitle()
@@ -91,7 +91,7 @@ struct CareVisitEditView<Visit: CareVisit>: View {
                 onConfirm: deleteVisit
             )
         }
-        .deletedRecordNotice(wasDeletedElsewhere)
+        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
         .toast(toast)
     }
 
