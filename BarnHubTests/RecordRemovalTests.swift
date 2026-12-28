@@ -278,6 +278,8 @@ final class RecordRemovalTests: XCTestCase {
         XCTAssertTrue(RecordRemoval.deactivate(client, in: context))
 
         XCTAssertFalse(client.isActive)
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(try ModelContext(container).fetch(FetchDescriptor<Client>()).first?.isActive, false)
         XCTAssertEqual(try count(Client.self), 1)
         XCTAssertEqual(client.transactions?.count, 2)
         XCTAssertEqual(client.invoices?.count, 1)
@@ -359,6 +361,8 @@ final class RecordRemovalTests: XCTestCase {
         XCTAssertTrue(RecordRemoval.markInactive(horse, in: context))
 
         XCTAssertFalse(horse.isActive)
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(try ModelContext(container).fetch(FetchDescriptor<Horse>()).first?.isActive, false)
         XCTAssertEqual(horse.vetRecords?.count, 1)
     }
 
@@ -503,8 +507,10 @@ final class RecordRemovalTests: XCTestCase {
 
         XCTAssertFalse(RecordRemoval.deactivate(client, in: context))
         XCTAssertTrue(client.isActive)
+        XCTAssertFalse(context.hasChanges)
         XCTAssertFalse(RecordRemoval.markInactive(horse, in: context))
         XCTAssertTrue(horse.isActive)
+        XCTAssertFalse(context.hasChanges)
         XCTAssertFalse(RecordRemoval.delete(client, in: context))
         XCTAssertFalse(RecordRemoval.delete(horse, in: context))
         XCTAssertFalse(context.deleteWithLogging(lesson))

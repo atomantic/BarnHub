@@ -111,10 +111,10 @@ extension ModelContext {
         }
     }
 
-    /// Save earlier edits before attempting a deletion. Discard the isolated
-    /// writer on failure to leave the shared context and relationships intact.
+    /// Save earlier edits first. If a removal or deactivation fails, discard the
+    /// isolated writer and leave the shared context and relationships intact.
     fileprivate func withRemovalWriter(_ mutate: (ModelContext) throws -> Void) -> Bool {
-        guard flushPendingChanges() else { return false }
+        guard !hasChanges || saveWithLogging() else { return false }
 
         // SwiftData can lose or trap restoring inverse relationships on rollback.
         let writer = ModelContext(container)
@@ -123,7 +123,7 @@ extension ModelContext {
             try mutate(writer)
             return writer.saveWithLogging()
         } catch {
-            BarnHubLogger.error("ModelContext delete lookup failed \(BarnHubLogger.errorSummary(error))")
+            BarnHubLogger.error("ModelContext removal lookup failed \(BarnHubLogger.errorSummary(error))")
             return false
         }
     }
@@ -135,16 +135,14 @@ extension ModelContext {
         return try fetch(descriptor).first
     }
 
-    fileprivate func flushPendingChanges() -> Bool {
-        !hasChanges || saveWithLogging()
-    }
-
-    fileprivate func saveRemoval() -> Bool {
-        guard saveWithLogging() else {
-            rollback()
-            return false
+    /// On iOS 26, rolling back a failed save can leave isActive false on the
+    /// object the view holds. Only refresh that object after the writer succeeds.
+    fileprivate func markInactive<T: PersistentModel>(_ record: T, active: ReferenceWritableKeyPath<T, Bool>) -> Bool {
+        let saved = withRemovalWriter { writer in
+            try writer.storedModel(matching: record)?[keyPath: active] = false
         }
-        return true
+        guard saved else { return false }
+        return (try? storedModel(matching: record)) != nil
     }
 
     /// The live model for `id`, or nil once it has been deleted (or never existed).
@@ -430,9 +428,7 @@ extension RecordRemoval {
     /// document stays linked, so Reports and history are unchanged.
     @discardableResult
     static func deactivate(_ client: Client, in context: ModelContext) -> Bool {
-        guard context.flushPendingChanges() else { return false }
-        client.isActive = false
-        return context.saveRemoval()
+        context.markInactive(client, active: \.isActive)
     }
 
     /// Deletes the client with its invoices and documents (they're only reachable
@@ -455,9 +451,7 @@ extension RecordRemoval {
     /// Hides the horse from the list; all of its records stay.
     @discardableResult
     static func markInactive(_ horse: Horse, in context: ModelContext) -> Bool {
-        guard context.flushPendingChanges() else { return false }
-        horse.isActive = false
-        return context.saveRemoval()
+        context.markInactive(horse, active: \.isActive)
     }
 
     /// Stages the history removal and current weight change for a single save.

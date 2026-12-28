@@ -43,6 +43,7 @@
 
 ### Bug Fixes
 
+- If saving fails when marking a horse or client inactive on iOS 26, the record stays active on screen.
 - Deleting a horse or client document, feed plan item, or invoice now immediately updates its list and parent detail counts without needing to leave and reopen the screen (#291).
 - Editing a care visit, vet record, client, transaction, barn note, lesson, reminder, or supply no longer overwrites unsaved form changes if SwiftUI re-runs `.task` after a disappear/reappear cycle (#293).
 - Swiping vertically on the Weight Trend chart now scrolls the page on iOS instead of being captured by chart scrubbing (#296).
