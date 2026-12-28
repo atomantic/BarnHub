@@ -276,7 +276,65 @@ struct HealthTimelineView: View {
         let page: HealthTimelinePage
     }
 
+    private var horse: Horse? {
+        modelContext.existingModel(for: horseID)
+    }
+
     var body: some View {
+        let horse = horse
+        Group {
+            if horse == nil {
+                EmptyStateView(
+                    icon: "exclamationmark.triangle",
+                    title: "Horse Not Found",
+                    subtitle: "This horse may have been deleted."
+                )
+            } else {
+                timelineContent
+            }
+        }
+        .navigationTitle("Health Timeline")
+        .inlineNavTitle()
+        .toolbar {
+            if horse != nil {
+                ToolbarItem(placement: .trailingBar) {
+                    NavigationLink(value: HorseRoute.weightChart(horseID)) {
+                        Label("Weight Trend", systemImage: "chart.line.uptrend.xyaxis")
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button {
+                            router.navigate(to: HorseRoute.addVetRecord(horseID))
+                        } label: {
+                            Label("Add Vet Record", systemImage: TimelineEventType.vet.icon)
+                        }
+                        Button {
+                            router.navigate(to: HorseRoute.addFarrierVisit(horseID))
+                        } label: {
+                            Label("Add Farrier Visit", systemImage: TimelineEventType.farrier.icon)
+                        }
+                        Button {
+                            router.navigate(to: HorseRoute.addDentistVisit(horseID))
+                        } label: {
+                            Label("Add Dentist Visit", systemImage: TimelineEventType.dentist.icon)
+                        }
+                        Button {
+                            showAddWeight = true
+                        } label: {
+                            Label("Log Weight", systemImage: TimelineEventType.weight.icon)
+                        }
+                    } label: {
+                        Label("Add Event", systemImage: "plus")
+                    }
+                }
+            }
+        }
+        .modifier(WeightLoggingAlert(horseID: horseID, isPresented: $showAddWeight, toast: toast))
+        .toast(toast)
+    }
+
+    private var timelineContent: some View {
         let container = modelContext.container
         let scope = Scope(horseID: horseID, containerID: ObjectIdentifier(container),
                           filters: activeFilters, locale: locale)
@@ -335,43 +393,6 @@ struct HealthTimelineView: View {
             }
         }
         .onAppear { storeRevision += 1 }
-        .navigationTitle("Health Timeline")
-        .inlineNavTitle()
-        .toolbar {
-            ToolbarItem(placement: .trailingBar) {
-                NavigationLink(value: HorseRoute.weightChart(horseID)) {
-                    Label("Weight Trend", systemImage: "chart.line.uptrend.xyaxis")
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button {
-                        router.navigate(to: HorseRoute.addVetRecord(horseID))
-                    } label: {
-                        Label("Add Vet Record", systemImage: TimelineEventType.vet.icon)
-                    }
-                    Button {
-                        router.navigate(to: HorseRoute.addFarrierVisit(horseID))
-                    } label: {
-                        Label("Add Farrier Visit", systemImage: TimelineEventType.farrier.icon)
-                    }
-                    Button {
-                        router.navigate(to: HorseRoute.addDentistVisit(horseID))
-                    } label: {
-                        Label("Add Dentist Visit", systemImage: TimelineEventType.dentist.icon)
-                    }
-                    Button {
-                        showAddWeight = true
-                    } label: {
-                        Label("Log Weight", systemImage: TimelineEventType.weight.icon)
-                    }
-                } label: {
-                    Label("Add Event", systemImage: "plus")
-                }
-            }
-        }
-        .modifier(WeightLoggingAlert(horseID: horseID, isPresented: $showAddWeight, toast: toast))
-        .toast(toast)
     }
 
     private func load(_ request: Request) async {
