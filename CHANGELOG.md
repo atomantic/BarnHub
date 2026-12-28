@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements
+
+- Photo imports and camera scans now use localized default document titles (#283).
+
 ### Documentation
 
 - README now describes manual CI, local TestFlight deployment, supported Xcode targets, and the distinct test and screenshot simulator profiles (#145).
