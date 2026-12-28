@@ -30,7 +30,7 @@ final class AppearanceManager {
 
     var colorScheme: ColorScheme? { mode.colorScheme }
 
-    private static let defaultsKey = "net.shadowpuppet.BarnBook.appearanceMode"
+    private static let defaultsKey = AppPreferenceKey.appearanceMode
 
     init() {
         let stored = UserDefaults.standard.integer(forKey: AppearanceManager.defaultsKey)

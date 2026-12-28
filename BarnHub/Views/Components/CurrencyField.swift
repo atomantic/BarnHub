@@ -10,12 +10,13 @@ struct CurrencyField: View {
     @Binding var value: Double
 
     @Environment(\.locale) private var locale
+    @Environment(\.appCurrencyCode) private var currencyCode
     @FocusState private var isFocused: Bool
     @State private var text = ""
 
     var body: some View {
         LabeledContent(label) {
-            TextField(label, text: $text, prompt: Text(0.0.asCurrency))
+            TextField(label, text: $text, prompt: Text(CurrencyText.formatted(0, currencyCode: currencyCode, locale: locale)))
                 .labelsHidden()
                 .decimalKeyboard()
                 .multilineTextAlignment(.trailing)
@@ -28,18 +29,26 @@ struct CurrencyField: View {
                     }
                 }
                 .onChange(of: isFocused) { _, focused in
-                    text = focused ? Self.editingText(value, locale: locale) : Self.displayText(value)
+                    text = focused
+                        ? Self.editingText(value, locale: locale)
+                        : Self.displayText(value, currencyCode: currencyCode, locale: locale)
                 }
                 .onChange(of: value) { _, newValue in
                     // Loaded or changed elsewhere (e.g. an edit form filling in).
-                    if !isFocused { text = Self.displayText(newValue) }
+                    if !isFocused { text = Self.displayText(newValue, currencyCode: currencyCode, locale: locale) }
                 }
-                .onAppear { text = Self.displayText(value) }
+                .onChange(of: currencyCode) { _, newCode in
+                    if !isFocused { text = Self.displayText(value, currencyCode: newCode, locale: locale) }
+                }
+                .onChange(of: locale) { _, newLocale in
+                    if !isFocused { text = Self.displayText(value, currencyCode: currencyCode, locale: newLocale) }
+                }
+                .onAppear { text = Self.displayText(value, currencyCode: currencyCode, locale: locale) }
         }
     }
 
-    private static func displayText(_ value: Double) -> String {
-        value == 0 ? "" : value.asCurrency
+    static func displayText(_ value: Double, currencyCode: String, locale: Locale) -> String {
+        value == 0 ? "" : CurrencyText.formatted(value, currencyCode: currencyCode, locale: locale)
     }
 
     /// The amount as a plain number to edit, e.g. "12.5" or "12,5".
@@ -115,6 +124,11 @@ struct DecimalField: View {
                     // Loaded or changed elsewhere (e.g. an edit form filling in).
                     if !isFocused {
                         text = Self.displayText(newValue, locale: locale, allowsNegative: allowsNegative)
+                    }
+                }
+                .onChange(of: locale) { _, newLocale in
+                    if !isFocused {
+                        text = Self.displayText(value, locale: newLocale, allowsNegative: allowsNegative)
                     }
                 }
                 .onAppear {

@@ -14,6 +14,7 @@ struct VetRecordEditView: View {
     @State private var followUp = VetFollowUp()
     @State private var selectedHorseID: PersistentIdentifier?
     @State private var showDeleteConfirmation = false
+    @State private var didLoad = false
 
     @State private var toast = ToastState()
 
@@ -108,6 +109,8 @@ struct VetRecordEditView: View {
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
+        didLoad = true
         guard let record = existingRecord else { return }
         date = record.date
         vetName = record.vetName

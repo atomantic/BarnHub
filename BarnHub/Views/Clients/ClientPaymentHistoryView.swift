@@ -32,17 +32,21 @@ struct ClientPaymentHistoryView: View {
                 } else {
                     List {
                         Section {
-                            LabeledContent("Total", value: balance.charged.asCurrency)
+                            LabeledContent("Total") {
+                                CurrencyText(balance.charged)
+                            }
                             LabeledContent("Paid") {
-                                Text(balance.paid.asCurrency)
+                                CurrencyText(balance.paid)
                                     .foregroundStyle(.green)
                             }
                             LabeledContent("Unpaid") {
-                                Text(balance.unpaid.asCurrency)
+                                CurrencyText(balance.unpaid)
                                     .foregroundStyle(balance.unpaid > 0 ? .red : .secondary)
                             }
                             if balance.linkedExpenses > 0 {
-                                LabeledContent("Linked Expenses", value: (-balance.linkedExpenses).asCurrency)
+                                LabeledContent("Linked Expenses") {
+                                    CurrencyText(-balance.linkedExpenses)
+                                }
                             }
                         } header: {
                             Text("Summary")
@@ -76,7 +80,7 @@ struct ClientPaymentHistoryView: View {
                                         Spacer()
 
                                         VStack(alignment: .trailing, spacing: 4) {
-                                            Text(transaction.signedAmount.asCurrency)
+                                            CurrencyText(transaction.signedAmount)
                                                 .font(.subheadline)
                                                 .fontWeight(.medium)
                                                 .foregroundStyle(transaction.type == .income ? .green : .primary)

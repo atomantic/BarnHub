@@ -46,10 +46,15 @@ struct BarnHubApp: App {
     @State private var syncMonitor: SyncMonitor
     @State private var careRecords: NewestCareRecordsStore
     @State private var dataOperations = DataOperationCoordinator(recovery: Self.replacementRecovery)
-    @AppStorage("net.shadowpuppet.BarnBook.appLocale") private var appLocaleID: String = ""
+    @AppStorage(AppPreferenceKey.appLocale) private var appLocaleID: String = ""
+    @AppStorage(AppPreferenceKey.currencyCode) private var currencyCode: String = ""
 
     private var appLocale: Locale {
         appLocaleID.isEmpty ? .current : Locale(identifier: appLocaleID)
+    }
+
+    private var appCurrencyCode: String {
+        Double.resolvedCurrencyCode(currencyCode)
     }
 
     #if os(macOS)
@@ -168,6 +173,7 @@ struct BarnHubApp: App {
             .withAppEnvironment(appEnvironment)
             .preferredColorScheme(appearanceManager.colorScheme)
             .environment(\.locale, appLocale)
+            .environment(\.appCurrencyCode, appCurrencyCode)
             .tint(.barnGreen)
     }
 

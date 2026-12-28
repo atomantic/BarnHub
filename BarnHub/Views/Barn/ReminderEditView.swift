@@ -15,6 +15,7 @@ struct ReminderEditView: View {
     @State private var selectedHorseID: PersistentIdentifier?
 
     @State private var showDeleteConfirmation = false
+    @State private var didLoad = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { reminderID == nil }
@@ -91,6 +92,8 @@ struct ReminderEditView: View {
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
+        didLoad = true
         guard let reminder = existingReminder else { return }
         title = reminder.title
         notes = reminder.notes

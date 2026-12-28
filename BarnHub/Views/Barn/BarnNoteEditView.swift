@@ -13,6 +13,7 @@ struct BarnNoteEditView: View {
     @State private var selectedHorseID: PersistentIdentifier?
 
     @State private var showDeleteConfirmation = false
+    @State private var didLoad = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { noteID == nil }
@@ -81,6 +82,8 @@ struct BarnNoteEditView: View {
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
+        didLoad = true
         guard let note = existingNote else { return }
         content = note.content
         date = note.date

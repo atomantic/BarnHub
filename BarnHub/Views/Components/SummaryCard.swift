@@ -31,7 +31,7 @@ struct SummaryCard: View {
                     .foregroundStyle(color)
                 Text(title)
                     .font(.caption)
-                Text(amount.asCurrency)
+                CurrencyText(amount)
                     .font(.subheadline)
                     .fontWeight(.bold)
                     .foregroundStyle(color)
@@ -46,7 +46,7 @@ struct SummaryCard: View {
             VStack(spacing: 4) {
                 Text(title)
                     .font(.caption)
-                Text(amount.asCurrency)
+                CurrencyText(amount)
                     .font(.headline)
                     .foregroundStyle(color)
             }

@@ -23,12 +23,91 @@ extension ModelContext {
     @discardableResult
     func deleteWithLogging(_ models: [any PersistentModel]) -> Bool {
         guard !models.isEmpty else { return true }
-        return withRemovalWriter { writer in
+        let affectedParents = AffectedParentIDs(for: models)
+        let deleted = withRemovalWriter { writer in
             for model in models {
                 if let stored = try writer.storedModel(matching: model) {
                     writer.delete(stored)
                 }
             }
+        }
+        if deleted {
+            refreshParents(affectedParents)
+        }
+        return deleted
+    }
+
+    private struct AffectedParentIDs {
+        var horses = Set<PersistentIdentifier>()
+        var clients = Set<PersistentIdentifier>()
+        var feedProducts = Set<PersistentIdentifier>()
+
+        var isEmpty: Bool {
+            horses.isEmpty && clients.isEmpty && feedProducts.isEmpty
+        }
+
+        init(for models: [any PersistentModel]) {
+            for model in models where !model.isDeleted {
+                switch model {
+                case let document as HorseDocument:
+                    if let id = document.horse?.persistentModelID { horses.insert(id) }
+                case let document as ClientDocument:
+                    if let id = document.client?.persistentModelID { clients.insert(id) }
+                case let entry as FeedPlanEntry:
+                    if let id = entry.horse?.persistentModelID { horses.insert(id) }
+                    if let id = entry.product?.persistentModelID { feedProducts.insert(id) }
+                case let invoice as Invoice:
+                    if let id = invoice.client?.persistentModelID { clients.insert(id) }
+                case let transaction as Transaction:
+                    if let id = transaction.client?.persistentModelID { clients.insert(id) }
+                case let vet as VetRecord:
+                    if let id = vet.horse?.persistentModelID { horses.insert(id) }
+                case let farrier as FarrierVisit:
+                    if let id = farrier.horse?.persistentModelID { horses.insert(id) }
+                case let dentist as DentistVisit:
+                    if let id = dentist.horse?.persistentModelID { horses.insert(id) }
+                case let reminder as Reminder:
+                    if let id = reminder.horse?.persistentModelID { horses.insert(id) }
+                case let weight as WeightEntry:
+                    if let id = weight.horse?.persistentModelID { horses.insert(id) }
+                case let note as BarnNote:
+                    if let id = note.horse?.persistentModelID { horses.insert(id) }
+                case let lesson as Lesson:
+                    if let id = lesson.horse?.persistentModelID { horses.insert(id) }
+                    if let id = lesson.client?.persistentModelID { clients.insert(id) }
+                case let product as FeedProduct:
+                    for entry in product.planEntries ?? [] {
+                        if let id = entry.horse?.persistentModelID { horses.insert(id) }
+                    }
+                case let horse as Horse:
+                    for client in horse.clients ?? [] {
+                        clients.insert(client.persistentModelID)
+                    }
+                case let client as Client:
+                    for horse in client.horses ?? [] {
+                        horses.insert(horse.persistentModelID)
+                    }
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    /// Refreshes affected parent records in `self` after an isolated-writer delete
+    /// so cached relationship arrays drop deleted children immediately (#291).
+    private func refreshParents(_ parents: AffectedParentIDs) {
+        guard !parents.isEmpty, !hasChanges else { return }
+        refreshExisting(Horse.self, ids: Array(parents.horses))
+        refreshExisting(Client.self, ids: Array(parents.clients))
+        refreshExisting(FeedProduct.self, ids: Array(parents.feedProducts))
+    }
+
+    private func refreshExisting<T: PersistentModel>(_ type: T.Type, ids: [PersistentIdentifier]) {
+        guard !ids.isEmpty else { return }
+        for start in stride(from: 0, to: ids.count, by: 500) {
+            let batch = Array(ids[start..<min(start + 500, ids.count)])
+            _ = try? fetchExisting(type, ids: batch)
         }
     }
 

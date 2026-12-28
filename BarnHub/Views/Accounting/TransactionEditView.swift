@@ -19,6 +19,7 @@ struct TransactionEditView: View {
     @State private var selectedClientID: PersistentIdentifier?
 
     @State private var showDeleteConfirmation = false
+    @State private var didLoad = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { transactionID == nil }
@@ -102,6 +103,8 @@ struct TransactionEditView: View {
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
+        didLoad = true
         guard let txn = existingTransaction else { return }
         amount = txn.amount
         date = txn.date

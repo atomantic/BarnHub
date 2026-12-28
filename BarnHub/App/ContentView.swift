@@ -14,7 +14,7 @@ struct ContentView: View {
     #if os(macOS) && DEBUG
     @Environment(\.openSettings) private var openSettings  // screenshot routes only
     #endif
-    @AppStorage("net.shadowpuppet.BarnBook.hasCompletedFirstLaunch") private var hasCompletedFirstLaunch = false
+    @AppStorage(AppPreferenceKey.hasCompletedFirstLaunch) private var hasCompletedFirstLaunch = false
     /// Whether the showing tab is wide enough for a list beside its detail. A
     /// Bool, not the width, so resizing doesn't redraw on every point (#32).
     @State private var detailFitsSplit = false

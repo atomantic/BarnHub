@@ -8,6 +8,7 @@ struct ReportsView: View {
 
     @State private var selectedPeriod: ReportPeriod = .thisMonth
     @Environment(\.locale) private var locale
+    @Environment(\.appCurrencyCode) private var currencyCode
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -155,7 +156,7 @@ struct ReportsView: View {
                 AxisMarks(position: .leading) { value in
                     AxisValueLabel {
                         if let amount = value.as(Double.self) {
-                            Text(amount.asShortCurrency)
+                            CurrencyText(amount, style: .short)
                         }
                     }
                     AxisGridLine()
@@ -215,7 +216,7 @@ struct ReportsView: View {
                 AxisMarks(position: .leading) { value in
                     AxisValueLabel {
                         if let amount = value.as(Double.self) {
-                            Text(amount.asShortCurrency)
+                            CurrencyText(amount, style: .short)
                         }
                     }
                     AxisGridLine()
@@ -262,7 +263,7 @@ struct ReportsView: View {
                 .cornerRadius(4)
                 .accessibilityLabel(item.category.displayName)
                 .accessibilityValue(Text(verbatim:
-                    "\(item.amount.asCurrency), \(percentString(item.amount, of: total))"
+                    "\(CurrencyText.formatted(item.amount, currencyCode: currencyCode, locale: locale)), \(percentString(item.amount, of: total))"
                 ))
             }
             .frame(height: 200)
@@ -277,7 +278,7 @@ struct ReportsView: View {
                         Text(item.category.displayName)
                             .font(.subheadline)
                         Spacer()
-                        Text(item.amount.asCurrency)
+                        CurrencyText(item.amount)
                             .font(.subheadline)
                             .fontWeight(.medium)
                         Text(percentString(item.amount, of: total))

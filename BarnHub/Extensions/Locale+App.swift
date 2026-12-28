@@ -15,7 +15,7 @@ extension Bundle {
     /// The .lproj bundle for the user's chosen language.
     /// Cached until the locale preference changes. Safe to call from any thread.
     static var app: Bundle {
-        let id = UserDefaults.standard.string(forKey: "net.shadowpuppet.BarnBook.appLocale") ?? ""
+        let id = UserDefaults.standard.string(forKey: AppPreferenceKey.appLocale) ?? ""
         return appBundleCache.withLock { cache in
             if let cache, cache.localeID == id { return cache.bundle }
             let bundle = resolveAppBundle(localeID: id)
@@ -51,7 +51,7 @@ extension Locale {
     /// locale when none is set. Matches the `\.locale` the root view injects, for
     /// formatting outside SwiftUI views.
     static var app: Locale {
-        let id = UserDefaults.standard.string(forKey: "net.shadowpuppet.BarnBook.appLocale") ?? ""
+        let id = UserDefaults.standard.string(forKey: AppPreferenceKey.appLocale) ?? ""
         return id.isEmpty ? .current : Locale(identifier: id)
     }
 

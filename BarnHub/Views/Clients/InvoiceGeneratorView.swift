@@ -67,7 +67,7 @@ struct InvoiceGeneratorView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Text(txn.amount.asCurrency)
+                                CurrencyText(txn.amount)
                                     .font(.subheadline)
                                     .monospacedDigit()
                             }
@@ -76,7 +76,7 @@ struct InvoiceGeneratorView: View {
                             Text("Total Due")
                                 .font(.headline)
                             Spacer()
-                            Text(built.totalDue.asCurrency)
+                            CurrencyText(built.totalDue)
                                 .font(.headline)
                                 .monospacedDigit()
                         }

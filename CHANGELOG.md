@@ -9,6 +9,7 @@
 
 ### Improvements
 
+- Changing the currency in Settings now updates amounts across open screens and currency fields immediately, and shared preference keys and supported languages are centralized (#285).
 - Shared app environment objects are injected consistently across main windows, macOS Settings, and root-presented sheets (#286).
 - Navigation uses a shared route type for tab stacks, forms, and Pro checks. Home and Schedule open the same Supplies and Barn Notes destinations (#287).
 - Send Feedback pre-fills the app version, build number, and device and operating system details in the email on macOS and when iOS Mail is unavailable (#282).
@@ -40,6 +41,9 @@
 
 ### Bug Fixes
 
+- Deleting a horse or client document, feed plan item, or invoice now immediately updates its list and parent detail counts without needing to leave and reopen the screen (#291).
+- Editing a care visit, vet record, client, transaction, barn note, lesson, reminder, or supply no longer overwrites unsaved form changes if SwiftUI re-runs `.task` after a disappear/reappear cycle (#293).
+- Swiping vertically on the Weight Trend chart now scrolls the page on iOS instead of being captured by chart scrubbing (#296).
 - Feed Plan, Health Timeline, and Weight Trend show a "Horse Not Found" state and hide add actions if the horse was deleted, and logging a weight after deletion reports that the item was deleted (#280).
 - Horse Detail now displays feeding schedule notes alongside structured feed plan entries when both are present (#281).
 - Changing the app language in Settings now immediately resyncs scheduled local notifications so pending reminders and summaries use the newly selected language (#290).

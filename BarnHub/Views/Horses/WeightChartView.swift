@@ -283,6 +283,7 @@ private struct WeightTrendChart: View {
     let minWeight: Double
     let maxWeight: Double
 
+    @State private var selectedDate: Date?
     @State private var selectedEntryID: PersistentIdentifier?
 
     var body: some View {
@@ -350,37 +351,21 @@ private struct WeightTrendChart: View {
                     AxisGridLine()
                 }
             }
-            .chartOverlay { proxy in
-                GeometryReader { geometry in
-                    Rectangle()
-                        .fill(Color.clear)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    selectEntry(at: value.location, proxy: proxy, geometry: geometry, entries: sortedEntries)
-                                }
-                                .onEnded { _ in
-                                    selectedEntryID = nil
-                                }
-                        )
+            .chartXSelection(value: $selectedDate)
+            .onChange(of: selectedDate) { _, newDate in
+                guard let newDate,
+                      let nearest = Self.nearestIndex(to: newDate, in: sortedEntries) else {
+                    if selectedEntryID != nil { selectedEntryID = nil }
+                    return
                 }
+                let id = sortedEntries[nearest].persistentModelID
+                // Only a change of entry invalidates the view, not every drag event.
+                if id != selectedEntryID { selectedEntryID = id }
             }
             .frame(height: 240)
         }
         .padding()
         .barnCard()
-    }
-
-    private func selectEntry(at location: CGPoint, proxy: ChartProxy, geometry: GeometryProxy, entries: [WeightEntry]) {
-        guard let frame = proxy.plotFrame else { return }
-        let plotFrame = geometry[frame]
-        let xPosition = location.x - plotFrame.origin.x
-        guard let date: Date = proxy.value(atX: xPosition),
-              let nearest = Self.nearestIndex(to: date, in: entries) else { return }
-        let id = entries[nearest].persistentModelID
-        // Only a change of entry invalidates the view, not every drag event.
-        if id != selectedEntryID { selectedEntryID = id }
     }
 
     /// The index of the entry closest to `date` in date-sorted `entries`, by
