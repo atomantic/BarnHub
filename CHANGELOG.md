@@ -8,11 +8,13 @@
 
 ### Improvements
 
+- Expense, negative balance, low-stock and overdue care amounts use a higher-contrast red that meets WCAG AA on cards in Light and Dark Mode. The Home finance metrics stack vertically at accessibility text sizes, and VoiceOver announces each document's type once instead of twice (#261).
 - Health Timeline loads long histories in pages and updates when you save changes or iCloud imports new records (#113).
 - Horse and client documents share the same import, preview, sharing, and deletion code (#153).
 - Schedule responds faster when you pick another day in the same month or switch between Day, Week and Month: events are no longer reloaded and rebuilt each time (#185).
 - Replacing your data from a backup needs less free storage and starts sooner: the backup is checked without writing a second temporary copy of its photos and documents. BarnHub still stops before deleting anything if there isn't room for the restored data (#188).
 - `./scripts/test.sh` also runs the unit tests natively on macOS (the new `BarnHubMacTests` target), so the Mac PDF and file-sharing code is tested before release (#180).
+- Home's horse, client and balance totals update right after a CSV import of horses, clients or transactions, including an import that stopped partway (#266).
 - Home, Schedule and the vet, farrier and dentist lists no longer reread every care record after each save. Only the kind of record that changed is read again, in the background, so large imports, restores and everyday edits stutter less (#183).
 - Reminders, Lessons and Barn Notes load only the records they are showing, so they stay quick as barn history grows (#186).
 - Unit tests now cover loading, buying, restoring and revoking BarnHub Pro against the local StoreKit configuration, which gains the Lifetime product (#179).
@@ -22,14 +24,18 @@
 - Tap a client's phone number, emergency number or email to call or write. Tap a transaction on a client to edit it or mark it paid. Payment History now shows the balance first, and an empty Horses section has a Manage Horses button (#196).
 - The feed item form has a single Add or Save button in the toolbar, and the Feed Plan's removal confirmation uses the same toast as the rest of the app. Weight cards and history use the shared card style (#155).
 - Reports loads only the transaction fields it shows, totals income, expenses and categories in one pass, and keeps monthly trend points stable while the chart redraws (#187).
+- Filled green buttons and the PRO badge use a darker green (`barnGreenFill`) so their white text meets WCAG AA contrast in Dark Mode (#262).
 - The Privacy Policy and Terms of Use now cover Delete All Data and iCloud deletion, optional feedback and bug report emails, BarnHub Pro subscriptions and Lifetime purchases, and the MIT-licensed source code (#204).
 - Invoices and client and horse documents have a right-click (or long-press) menu to Preview, Share or Delete them, so Mac users can do all three. Invoice History gets a + button to generate an invoice, and imports show a progress indicator (#199).
 
 ### Bug Fixes
 
+- When a record is deleted while you are editing it, Done and Escape close the form sheet on Mac and iPad, and keyboard and VoiceOver focus move to the notice. A form's Cancel button is disabled while a confirmation or notice is showing, so it can't discard your edits from behind it (#259).
+- Export and import notices in Data settings are announced to VoiceOver, stay up for 4 seconds when they report an error, and respect Reduce Motion like other toasts (#260).
 - iCloud sync status checks CloudKit directly, rather than requiring iCloud Drive. Imports refresh cached dashboard data even while account status is pending.
 
 - Bulk deletion, All Data export, and restore skip records removed by another window or iCloud sync while the operation is running (#173).
+- Deleting a lesson, barn note, feed product, supply, vet record, farrier visit or dentist visit from its edit form no longer flashes the "This item was deleted" notice while the deletion toast closes (#264).
 - Horse and client picker placeholders, weight summaries, client status, and horse weight labels follow the app’s selected language (#209).
 - The Gemini translation workflow preserves plural forms and substitution rules in the string catalog (#211).
 - Confirmation dialogs keep keyboard and VoiceOver focus in the dialog, support Escape, and scroll at larger text sizes. Deleted-record notices announce the deletion and hide the underlying form from assistive technology (#125).

@@ -29,7 +29,7 @@ struct DataManagementView: View {
                     Spacer()
                     Button("All Data") { exportData(.all) }
                         .buttonStyle(.borderedProminent)
-                        .tint(.barnGreen)
+                        .tint(.barnGreenFill)
                 }
             } header: {
                 Text("Export")
@@ -45,7 +45,7 @@ struct DataManagementView: View {
                     Spacer()
                     Button("Restore All Data") { startRestore() }
                         .buttonStyle(.borderedProminent)
-                        .tint(.barnGreen)
+                        .tint(.barnGreenFill)
                 }
             } header: {
                 Text("Import")
@@ -180,16 +180,8 @@ struct DataManagementView: View {
         } message: {
             if let result = jobs.importResult { Text(importSummary(result)) }
         }
-        .overlay(alignment: .top) {
-            if let notice = jobs.notice {
-                ToastView(message: notice.message, isError: notice.isError)
-                    .padding(.top, 8)
-                    .task(id: notice.id) {
-                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                        jobs.dismissNotice(notice.id)
-                    }
-            }
-        }
+        .toastNotice(message: jobs.notice?.message, isError: jobs.notice?.isError ?? false,
+                     id: jobs.notice?.id, onExpire: jobs.dismissNotice)
 
     }
 
@@ -275,7 +267,7 @@ struct DataManagementView: View {
         pendingImportURL = nil
 
         guard jobs.canStart, modelContext.prepareForEdit(reportingTo: toast) else { return }
-        jobs.importCSV(type, from: url, container: modelContext.container, notifications: notificationService)
+        jobs.importCSV(type, from: url, context: modelContext, notifications: notificationService)
     }
 
     private func importSummary(_ r: DataImportService.ImportResult) -> String {

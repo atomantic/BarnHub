@@ -277,23 +277,27 @@ final class DataOperationCoordinator {
         }
     }
 
-    func importCSV(_ type: ImportDataType, from url: URL, container: ModelContainer,
+    func importCSV(_ type: ImportDataType, from url: URL, context modelContext: ModelContext,
                    notifications: NotificationService? = nil) {
         guard canStart else { return }
-        guard url.startAccessingSecurityScopedResource() else {
-            notify(appLocalized("Cannot access file"), isError: true)
-            return
-        }
-
+        let container = modelContext.container
         let options = CSVOptions()
         run(.importCSV, title: appLocalized("Importing…", comment: "CSV import progress title"),
             suspending: notifications) { progress, _ in
-            defer { url.stopAccessingSecurityScopedResource() }
+            // A picked file is security scoped on iOS and in the Mac sandbox;
+            // otherwise reading still works or reports a real error.
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let actor = CSVDataActor(modelContainer: container)
             return try await actor.importCSV(type, from: url, options: options, progress: progress)
         } onSuccess: { result in
             self.importResult = result
+            if result.imported > 0 {
+                NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)
+            }
         } onFailure: { error in
+            // A mid-file failure keeps the batches saved before it, so refresh derived state too.
+            NotificationCenter.default.post(name: .barnHubModelContextDidSave, object: modelContext)
             if error is CocoaError {
                 self.notify(appLocalized("Could not read file"), isError: true)
             } else {

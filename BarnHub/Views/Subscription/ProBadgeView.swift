@@ -9,7 +9,10 @@ struct ProBadgeView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(
-                Capsule().fill(Color.barnGreen)
+                Capsule().fill(Color.barnGreenFill)
+            )
+            .overlay(
+                Capsule().strokeBorder(.white.opacity(0.45), lineWidth: 1)
             )
     }
 }
