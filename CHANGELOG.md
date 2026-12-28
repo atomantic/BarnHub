@@ -22,6 +22,7 @@
 - Tap a client's phone number, emergency number or email to call or write. Tap a transaction on a client to edit it or mark it paid. Payment History now shows the balance first, and an empty Horses section has a Manage Horses button (#196).
 - The feed item form has a single Add or Save button in the toolbar, and the Feed Plan's removal confirmation uses the same toast as the rest of the app. Weight cards and history use the shared card style (#155).
 - Reports loads only the transaction fields it shows, totals income, expenses and categories in one pass, and keeps monthly trend points stable while the chart redraws (#187).
+- Filled green buttons and the PRO badge use a darker green (`barnGreenFill`) so their white text meets WCAG AA contrast in Dark Mode (#262).
 - The Privacy Policy and Terms of Use now cover Delete All Data and iCloud deletion, optional feedback and bug report emails, BarnHub Pro subscriptions and Lifetime purchases, and the MIT-licensed source code (#204).
 - Invoices and client and horse documents have a right-click (or long-press) menu to Preview, Share or Delete them, so Mac users can do all three. Invoice History gets a + button to generate an invoice, and imports show a progress indicator (#199).
 
