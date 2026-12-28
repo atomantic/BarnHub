@@ -40,6 +40,7 @@
 ### Bug Fixes
 
 - Go and File ▸ New keyboard commands stay disabled while a form sheet is open, preserving unsaved edits (#289).
+- Importing a PDF from iCloud Drive or another File Provider now coordinates access before reading and keeps a standalone copy of its bytes, so evicted files can materialize and later source changes cannot invalidate the imported document (#294).
 - When a record is deleted while you are editing it, Done and Escape close the form sheet on Mac and iPad, and keyboard and VoiceOver focus move to the notice. A form's Cancel button is disabled while a confirmation or notice is showing, so it can't discard your edits from behind it (#259).
 - Export and import notices in Data settings are announced to VoiceOver, stay up for 4 seconds when they report an error, and respect Reduce Motion like other toasts (#260).
 - iCloud sync status checks CloudKit directly, rather than requiring iCloud Drive. Imports refresh cached dashboard data even while account status is pending.

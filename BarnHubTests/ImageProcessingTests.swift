@@ -161,12 +161,19 @@ final class ImageProcessingTests: XCTestCase {
         }
     }
 
-    func test_readFile_readsSmallFile() async throws {
+    func test_readFile_returnsIndependentDataAfterSourceIsRemoved() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("small-\(UUID().uuidString).pdf")
-        try Data("%PDF-1.4".utf8).write(to: url)
+        var expected = Data(repeating: 0x42, count: 1024 * 1024)
+        expected.replaceSubrange(0..<8, with: Data("%PDF-1.4".utf8))
+        try expected.write(to: url)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         let data = try await DocumentImport.readFile(at: url)
-        XCTAssertEqual(data, Data("%PDF-1.4".utf8))
+
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.write(contentsOf: Data([0x58]))
+        try handle.close()
+        try FileManager.default.removeItem(at: url)
+        XCTAssertEqual(data, expected)
     }
 
     func test_photoDecodeCache_removeAllEvictsImagesAndRejectsPendingDecodes() throws {
