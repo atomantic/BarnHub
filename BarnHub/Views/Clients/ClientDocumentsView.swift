@@ -23,6 +23,13 @@ extension Client: DocumentOwner {
 
     static var documentOwnerLogName: String { "Client" }
 
+    static func documentsDescriptor(for ownerID: PersistentIdentifier) -> FetchDescriptor<ClientDocument> {
+        FetchDescriptor<ClientDocument>(
+            predicate: #Predicate { $0.client?.persistentModelID == ownerID },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+    }
+
     func makeDocument(title: String, type: DocumentType, data: Data) -> ClientDocument {
         let document = ClientDocument(title: title, documentType: type, fileData: data)
         document.client = self

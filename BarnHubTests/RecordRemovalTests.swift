@@ -398,6 +398,100 @@ final class RecordRemovalTests: XCTestCase {
         XCTAssertEqual(try freshContext.fetch(FetchDescriptor<Horse>()).map(\.name), ["Pending edit"])
     }
 
+    /// #291: `deleteWithLogging` deletes in an isolated writer context, so the
+    /// caller's `mainContext` must immediately drop deleted children from
+    /// already-loaded parent relationships without needing a new context or `@Query`.
+    @MainActor
+    func test_deleteWithLogging_refreshesLoadedParentRelationshipsOnMainContext() throws {
+        let main = container.mainContext
+        let horse = Horse(name: "Blaze")
+        let client = Client(firstName: "Anna", lastName: "Smith")
+        let product = FeedProduct(name: "Oats")
+        let horseDoc = HorseDocument(title: "Coggins")
+        let clientDoc = ClientDocument(title: "Contract")
+        let feedEntry = FeedPlanEntry(amount: 2, unit: .scoops, feedTime: .morning)
+        let invoice = Invoice(totalAmount: 350)
+
+        main.insert(horse)
+        main.insert(client)
+        main.insert(product)
+        main.insert(horseDoc)
+        main.insert(clientDoc)
+        main.insert(feedEntry)
+        main.insert(invoice)
+        horseDoc.horse = horse
+        clientDoc.client = client
+        feedEntry.horse = horse
+        feedEntry.product = product
+        invoice.client = client
+        try main.save()
+
+        // Materialize every parent relationship in `main` before deleting.
+        XCTAssertEqual(horse.documents?.count, 1)
+        XCTAssertEqual(horse.feedPlanEntries?.count, 1)
+        XCTAssertEqual(client.documents?.count, 1)
+        XCTAssertEqual(client.invoices?.count, 1)
+        XCTAssertEqual(product.planEntries?.count, 1)
+
+        XCTAssertTrue(main.deleteWithLogging(horseDoc))
+        XCTAssertEqual(horse.documents?.count, 0)
+        XCTAssertFalse(main.hasChanges)
+
+        XCTAssertTrue(main.deleteWithLogging(feedEntry))
+        XCTAssertEqual(horse.feedPlanEntries?.count, 0)
+        XCTAssertEqual(product.planEntries?.count, 0)
+        XCTAssertFalse(main.hasChanges)
+
+        XCTAssertTrue(main.deleteWithLogging(clientDoc))
+        XCTAssertEqual(client.documents?.count, 0)
+        XCTAssertFalse(main.hasChanges)
+
+        XCTAssertTrue(main.deleteWithLogging(invoice))
+        XCTAssertEqual(client.invoices?.count, 0)
+        XCTAssertFalse(main.hasChanges)
+    }
+
+    @MainActor
+    func test_documentsDescriptor_filtersByOwnerAndSortsNewestFirst() throws {
+        let main = container.mainContext
+        let horseA = Horse(name: "Blaze")
+        let horseB = Horse(name: "Storm")
+        let clientA = Client(firstName: "Anna", lastName: "Smith")
+        let clientB = Client(firstName: "Ben", lastName: "Jones")
+        let oldHorseDoc = HorseDocument(title: "Old Coggins")
+        oldHorseDoc.createdAt = Date(timeIntervalSince1970: 100)
+        let newHorseDoc = HorseDocument(title: "New Coggins")
+        newHorseDoc.createdAt = Date(timeIntervalSince1970: 200)
+        let otherHorseDoc = HorseDocument(title: "Other Horse Doc")
+        let oldClientDoc = ClientDocument(title: "Old Contract")
+        oldClientDoc.createdAt = Date(timeIntervalSince1970: 100)
+        let newClientDoc = ClientDocument(title: "New Contract")
+        newClientDoc.createdAt = Date(timeIntervalSince1970: 200)
+        let otherClientDoc = ClientDocument(title: "Other Client Doc")
+
+        for model in [horseA, horseB, clientA, clientB, oldHorseDoc, newHorseDoc, otherHorseDoc, oldClientDoc, newClientDoc, otherClientDoc] as [any PersistentModel] {
+            main.insert(model)
+        }
+        oldHorseDoc.horse = horseA
+        newHorseDoc.horse = horseA
+        otherHorseDoc.horse = horseB
+        oldClientDoc.client = clientA
+        newClientDoc.client = clientA
+        otherClientDoc.client = clientB
+        try main.save()
+
+        let horseDocs = try main.fetch(Horse.documentsDescriptor(for: horseA.persistentModelID))
+        XCTAssertEqual(horseDocs.map(\.title), ["New Coggins", "Old Coggins"])
+        let clientDocs = try main.fetch(Client.documentsDescriptor(for: clientA.persistentModelID))
+        XCTAssertEqual(clientDocs.map(\.title), ["New Contract", "Old Contract"])
+
+        XCTAssertTrue(main.deleteWithLogging([newHorseDoc, newClientDoc]))
+        XCTAssertEqual(try main.fetch(Horse.documentsDescriptor(for: horseA.persistentModelID)).map(\.title), ["Old Coggins"])
+        XCTAssertEqual(try main.fetch(Client.documentsDescriptor(for: clientA.persistentModelID)).map(\.title), ["Old Contract"])
+        XCTAssertEqual(horseA.documents?.count, 1)
+        XCTAssertEqual(clientA.documents?.count, 1)
+    }
+
     func test_removals_rollBackWhenTheStoreRejectsWrites() throws {
         try openReadOnlyStoreWithHistory()
         let client = try XCTUnwrap(context.fetch(FetchDescriptor<Client>()).first)

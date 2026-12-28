@@ -23,6 +23,13 @@ extension Horse: DocumentOwner {
 
     static var documentOwnerLogName: String { "Horse" }
 
+    static func documentsDescriptor(for ownerID: PersistentIdentifier) -> FetchDescriptor<HorseDocument> {
+        FetchDescriptor<HorseDocument>(
+            predicate: #Predicate { $0.horse?.persistentModelID == ownerID },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+    }
+
     func makeDocument(title: String, type: DocumentType, data: Data) -> HorseDocument {
         let document = HorseDocument(title: title, documentType: type, fileData: data)
         document.horse = self
