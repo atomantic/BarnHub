@@ -94,10 +94,10 @@ struct SidebarView: View {
     @State private var selection: SidebarSelection? = .home
     @State private var selectionSync = SidebarSelectionSync()
 
-    @AppStorage("net.shadowpuppet.BarnBook.sidebar.horsesExpanded") private var horsesExpanded = true
-    @AppStorage("net.shadowpuppet.BarnBook.sidebar.clientsExpanded") private var clientsExpanded = true
-    @AppStorage("net.shadowpuppet.BarnBook.sidebar.scheduleExpanded") private var scheduleExpanded = true
-    @AppStorage("net.shadowpuppet.BarnBook.sidebar.accountingExpanded") private var accountingExpanded = true
+    @AppStorage(AppPreferenceKey.sidebarHorsesExpanded) private var horsesExpanded = true
+    @AppStorage(AppPreferenceKey.sidebarClientsExpanded) private var clientsExpanded = true
+    @AppStorage(AppPreferenceKey.sidebarScheduleExpanded) private var scheduleExpanded = true
+    @AppStorage(AppPreferenceKey.sidebarAccountingExpanded) private var accountingExpanded = true
 
     private var isPro: Bool { storeService.isPro }
 

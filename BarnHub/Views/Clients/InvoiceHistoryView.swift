@@ -50,7 +50,7 @@ struct InvoiceHistoryView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Text(invoice.totalAmount.asCurrency)
+                                CurrencyText(invoice.totalAmount)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(invoice.totalAmount >= 0 ? .green : .red)
                                 Image(systemName: "square.and.arrow.up")

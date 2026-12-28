@@ -194,7 +194,7 @@ private struct ScheduleCalendar: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     // Remembered across launches (and settable via launch argument for screenshots).
-    @AppStorage("net.shadowpuppet.BarnBook.schedule.viewMode") private var viewMode: CalendarViewMode = .week
+    @AppStorage(AppPreferenceKey.scheduleViewMode) private var viewMode: CalendarViewMode = .week
 
     private var selectedDate: Date {
         get { selection.selectedDate }

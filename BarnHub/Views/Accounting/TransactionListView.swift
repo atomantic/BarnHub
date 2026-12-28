@@ -156,7 +156,7 @@ struct TransactionListView: View {
             }
             .width(min: 80, ideal: 130, max: 200)
             TableColumn("Amount", value: \.signedAmount) { txn in
-                Text(txn.amount.asCurrency)
+                CurrencyText(txn.amount)
                     .monospacedDigit()
                     .foregroundStyle(txn.type == .income ? .green : .red)
             }

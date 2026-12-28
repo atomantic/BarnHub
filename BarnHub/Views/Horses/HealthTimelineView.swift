@@ -481,7 +481,7 @@ struct HealthTimelineView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let cost = event.cost {
-                    Text(cost.asCurrency)
+                    CurrencyText(cost)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

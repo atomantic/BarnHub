@@ -16,7 +16,7 @@ struct FirstLaunchSheet: View {
     @Environment(NotificationService.self) private var notificationService
     @Environment(StoreService.self) private var storeService
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("net.shadowpuppet.BarnBook.hasCompletedFirstLaunch") private var hasCompletedFirstLaunch = false
+    @AppStorage(AppPreferenceKey.hasCompletedFirstLaunch) private var hasCompletedFirstLaunch = false
 
     var isReplay = false
 

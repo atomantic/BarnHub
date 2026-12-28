@@ -161,7 +161,7 @@ final class LocaleFormattingTests: XCTestCase {
     }
 
     func testFormatKeysResolveInTheAppLanguage() {
-        let key = "net.shadowpuppet.BarnBook.appLocale"
+        let key = AppPreferenceKey.appLocale
         let saved = UserDefaults.standard.string(forKey: key)
         UserDefaults.standard.set("de", forKey: key)
         Bundle.resetAppBundleCache()
@@ -179,7 +179,7 @@ final class LocaleFormattingTests: XCTestCase {
     // MARK: - Legal links follow the app language (#205)
 
     func testLegalLinksFollowTheAppLanguageWithoutRestart() {
-        let key = "net.shadowpuppet.BarnBook.appLocale"
+        let key = AppPreferenceKey.appLocale
         let saved = UserDefaults.standard.string(forKey: key)
         defer {
             if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
@@ -199,5 +199,71 @@ final class LocaleFormattingTests: XCTestCase {
         // System Default follows the bundle's language, English under test.
         assertLinks("de", privacy: "https://barnhub.online/de/privacy.html", terms: "https://barnhub.online/de/terms.html")
         assertLinks("", privacy: englishPrivacy, terms: englishTerms)
+    }
+
+    // MARK: - Reactive currency environment & centralized preferences (#285)
+
+    func testCurrencyCodeResolutionDefaultsToUSDAndPreservesConfiguredCode() {
+        XCTAssertEqual(Double.resolvedCurrencyCode(""), "USD")
+        XCTAssertEqual(Double.resolvedCurrencyCode("EUR"), "EUR")
+        XCTAssertEqual(Double.resolvedCurrencyCode("SEK"), "SEK")
+
+        let key = AppPreferenceKey.currencyCode
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+
+        UserDefaults.standard.removeObject(forKey: key)
+        XCTAssertEqual(Double.appCurrencyCode, "USD")
+
+        UserDefaults.standard.set("", forKey: key)
+        XCTAssertEqual(Double.appCurrencyCode, "USD")
+
+        UserDefaults.standard.set("EUR", forKey: key)
+        XCTAssertEqual(Double.appCurrencyCode, "EUR")
+    }
+
+    func testCurrencyTextAndFieldFormatWithExplicitCurrencyAndLocale() {
+        XCTAssertEqual(CurrencyText.formatted(1250, currencyCode: "USD", locale: us), "$1,250.00")
+        XCTAssertEqual(CurrencyText.formatted(1250, currencyCode: "", locale: us), "$1,250.00")
+        XCTAssertEqual(
+            CurrencyText.formatted(1250, currencyCode: "EUR", locale: german),
+            Double.currency(1250, code: "EUR", locale: german)
+        )
+        XCTAssertEqual(CurrencyText.formatted(-1500, style: .short, currencyCode: "USD", locale: us), "-$1.5K")
+        XCTAssertEqual(
+            CurrencyText.formatted(500, style: .short, currencyCode: "EUR", locale: german),
+            Double.shortCurrency(500, code: "EUR", locale: german)
+        )
+
+        XCTAssertEqual(CurrencyField.displayText(0, currencyCode: "EUR", locale: german), "")
+        XCTAssertEqual(
+            CurrencyField.displayText(1250, currencyCode: "EUR", locale: german),
+            Double.currency(1250, code: "EUR", locale: german)
+        )
+    }
+
+    func testSupportedLanguagesParityBetweenSettingsAndLegalLinks() {
+        let supportedIDs = AppLanguage.supported.map(\.id)
+        XCTAssertEqual(Set(supportedIDs).count, supportedIDs.count, "Supported language IDs must be unique")
+        XCTAssertTrue(supportedIDs.contains("en"))
+        XCTAssertEqual(AppLanguage.nonEnglishIDs, supportedIDs.filter { $0 != "en" })
+
+        let pickerIDs = AppLanguage.pickerOptions.map(\.id)
+        XCTAssertEqual(pickerIDs.first, "")
+        XCTAssertEqual(Array(pickerIDs.dropFirst()), supportedIDs)
+
+        let key = AppPreferenceKey.appLocale
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+
+        for id in AppLanguage.nonEnglishIDs {
+            UserDefaults.standard.set(id, forKey: key)
+            XCTAssertEqual(URL.privacyPolicy.absoluteString, "https://barnhub.online/\(id)/privacy.html")
+            XCTAssertEqual(URL.termsOfUse.absoluteString, "https://barnhub.online/\(id)/terms.html")
+        }
     }
 }

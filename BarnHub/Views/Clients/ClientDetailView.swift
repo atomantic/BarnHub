@@ -182,7 +182,7 @@ struct ClientDetailView: View {
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text(transaction.signedAmount.asCurrency)
+                                CurrencyText(transaction.signedAmount)
                                     .font(.subheadline)
                                     .foregroundStyle(transaction.type == .income ? .green : .primary)
                                 if transaction.isPaid {

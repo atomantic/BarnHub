@@ -47,7 +47,7 @@ struct TransactionRowView: View {
                 HStack(spacing: 2) {
                     Image(systemName: transaction.type == .income ? "arrow.down.circle.fill" : "arrow.up.circle.fill")
                         .font(.caption)
-                    Text(transaction.amount.asCurrency)
+                    CurrencyText(transaction.amount)
                         .font(.headline)
                 }
                 .foregroundStyle(amountColor)

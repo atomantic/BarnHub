@@ -9,6 +9,7 @@
 
 ### Improvements
 
+- Changing the currency in Settings now updates amounts across open screens and currency fields immediately, and shared preference keys and supported languages are centralized (#285).
 - Shared app environment objects are injected consistently across main windows, macOS Settings, and root-presented sheets (#286).
 - Navigation uses a shared route type for tab stacks, forms, and Pro checks. Home and Schedule open the same Supplies and Barn Notes destinations (#287).
 - Send Feedback pre-fills the app version, build number, and device and operating system details in the email on macOS and when iOS Mail is unavailable (#282).

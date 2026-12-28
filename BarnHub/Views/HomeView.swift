@@ -63,10 +63,12 @@ private struct HomeDashboard: View {
     @Environment(SyncMonitor.self) private var syncMonitor
     @Environment(NewestCareRecordsStore.self) private var careRecords
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.appCurrencyCode) private var currencyCode
+    @Environment(\.locale) private var locale
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
-    @AppStorage("net.shadowpuppet.BarnBook.balancePeriod") private var balancePeriodRaw: Int = BalancePeriod.thisMonth.rawValue
+    @AppStorage(AppPreferenceKey.balancePeriod) private var balancePeriodRaw: Int = BalancePeriod.thisMonth.rawValue
 
     private var balancePeriod: BalancePeriod {
         BalancePeriod(rawValue: balancePeriodRaw) ?? .thisMonth
@@ -366,7 +368,7 @@ private struct HomeDashboard: View {
             FeatureTile(icon: "shippingbox.fill", title: "Supplies", color: .barnBrown, badge: stockAlert > 0 ? appLocalized("\(stockAlert) Low", comment: "Home Supplies tile badge: number of supplies at or below their reorder level") : nil, badgeColor: stockAlert > 0 ? .barnExpenseRed : nil, tag: "tile_supplies") {
                 router.navigate(to: BarnRoute.supplies)
             }
-            FeatureTile(icon: "dollarsign.circle.fill", title: "Accounting", color: .barnBrown, badge: balance?.asCurrency, badgeColor: (balance ?? 0) >= 0 ? .barnIncomeGreen : .barnExpenseRed, badgeDetail: balancePeriod.displayName, tag: "tile_accounting") {
+            FeatureTile(icon: "dollarsign.circle.fill", title: "Accounting", color: .barnBrown, badge: balance.map { CurrencyText.formatted($0, currencyCode: currencyCode, locale: locale) }, badgeColor: (balance ?? 0) >= 0 ? .barnIncomeGreen : .barnExpenseRed, badgeDetail: balancePeriod.displayName, tag: "tile_accounting") {
                 router.switchTab(.accounting)
             }
             FeatureTile(icon: "chart.bar.fill", title: "Reports", color: .barnBrown, tag: "tile_reports") {
@@ -422,7 +424,7 @@ private struct HomeDashboard: View {
             DashboardStatCard(
                 icon: "dollarsign.circle.fill",
                 title: appLocalized("This Month", comment: "Dashboard stat"),
-                value: monthlyBalance.asCurrency,
+                value: CurrencyText.formatted(monthlyBalance, currencyCode: currencyCode, locale: locale),
                 accent: monthlyBalance >= 0 ? .barnGreen : .red
             ) { router.switchTab(.accounting) }
             DashboardStatCard(

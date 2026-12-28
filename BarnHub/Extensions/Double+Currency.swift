@@ -1,11 +1,16 @@
 import Foundation
 
 extension Double {
-    private static let currencyKey = "net.shadowpuppet.BarnBook.currencyCode"
+    static let defaultCurrencyCode = "USD"
+
+    /// Resolves a stored currency preference (where `""` means USD) into a
+    /// non-empty ISO 4217 currency code.
+    static func resolvedCurrencyCode(_ rawCode: String) -> String {
+        rawCode.isEmpty ? defaultCurrencyCode : rawCode
+    }
 
     static var appCurrencyCode: String {
-        let code = UserDefaults.standard.string(forKey: currencyKey) ?? ""
-        return code.isEmpty ? "USD" : code
+        resolvedCurrencyCode(UserDefaults.standard.string(forKey: AppPreferenceKey.currencyCode) ?? "")
     }
 
     /// The amount in the app currency, formatted for the in-app language
