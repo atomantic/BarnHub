@@ -9,6 +9,7 @@
 
 ### Improvements
 
+- Send Feedback pre-fills the app version, build number, and device and operating system details in the email on macOS and when iOS Mail is unavailable (#282).
 - Horse detail screens show assigned clients only to Pro users (#277).
 - New feed plan entries use the selected product's default unit, including products created from the entry form (#275).
 - Tap vet, farrier, and dentist entries in a horse's Health Timeline to edit them, or tap a weight entry to open the weight chart (#278).

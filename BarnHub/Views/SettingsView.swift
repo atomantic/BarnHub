@@ -87,12 +87,31 @@ struct SettingsView: View {
         #else
         let deviceInfo = "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
         #endif
-        return """
+        return Self.feedbackBody(appVersion: appVersion, buildNumber: buildNumber, deviceInfo: deviceInfo)
+    }
+
+    static func feedbackBody(appVersion: String, buildNumber: String, deviceInfo: String) -> String {
+        """
 
         ---
         App: BarnHub v\(appVersion) (\(buildNumber))
         Device: \(deviceInfo)
         """
+    }
+
+    static func feedbackMailtoURL(body: String) -> URL? {
+        var components = URLComponents()
+        components.scheme = "mailto"
+        components.path = feedbackEmail
+        components.queryItems = [
+            URLQueryItem(name: "subject", value: "BarnHub Feedback"),
+            URLQueryItem(name: "body", value: body),
+        ]
+        return components.url
+    }
+
+    private var feedbackMailtoURL: URL? {
+        Self.feedbackMailtoURL(body: feedbackBody)
     }
 
     var body: some View {
@@ -213,7 +232,7 @@ struct SettingsView: View {
                         settingsRow("Send Feedback", icon: "envelope")
                     }
                 } else {
-                    if let url = URL(string: "mailto:\(Self.feedbackEmail)?subject=BarnHub%20Feedback") {
+                    if let url = feedbackMailtoURL {
                         Link(destination: url) {
                             settingsRow("Send Feedback", icon: "envelope")
                         }
@@ -337,7 +356,7 @@ struct SettingsView: View {
     private var feedbackSection: some View {
         Section("Feedback") {
             // A button like the other actions here (it opens Mail, but stays in the app's voice).
-            if let url = URL(string: "mailto:\(Self.feedbackEmail)?subject=BarnHub%20Feedback") {
+            if let url = feedbackMailtoURL {
                 Button {
                     openURL(url)
                 } label: {
