@@ -280,16 +280,14 @@ final class DataOperationCoordinator {
     func importCSV(_ type: ImportDataType, from url: URL, context modelContext: ModelContext,
                    notifications: NotificationService? = nil) {
         guard canStart else { return }
-        guard url.startAccessingSecurityScopedResource() else {
-            notify(appLocalized("Cannot access file"), isError: true)
-            return
-        }
-
         let container = modelContext.container
         let options = CSVOptions()
         run(.importCSV, title: appLocalized("Importing…", comment: "CSV import progress title"),
             suspending: notifications) { progress, _ in
-            defer { url.stopAccessingSecurityScopedResource() }
+            // A picked file is security scoped on iOS and in the Mac sandbox;
+            // otherwise reading still works or reports a real error.
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let actor = CSVDataActor(modelContainer: container)
             return try await actor.importCSV(type, from: url, options: options, progress: progress)
         } onSuccess: { result in
