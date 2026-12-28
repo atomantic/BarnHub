@@ -40,6 +40,7 @@
 ### Bug Fixes
 
 - Feed Plan, Health Timeline, and Weight Trend show a "Horse Not Found" state and hide add actions if the horse was deleted, and logging a weight after deletion reports that the item was deleted (#280).
+- Horse Detail now displays feeding schedule notes alongside structured feed plan entries when both are present (#281).
 - Creating or selecting a horse or client in split view now keeps a visible detail selection, clearing a search filter when needed and preserving the current selection when a new inactive record is added (#295).
 - Existing feed plan entries can be removed directly from their edit form, with the standard confirmation and dismissal toast (#276).
 - Go and File ▸ New keyboard commands stay disabled while a form sheet is open, preserving unsaved edits (#289).
