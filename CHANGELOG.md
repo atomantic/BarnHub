@@ -9,6 +9,7 @@
 
 ### Improvements
 
+- Shared app environment objects are injected consistently across main windows, macOS Settings, and root-presented sheets (#286).
 - Navigation uses a shared route type for tab stacks, forms, and Pro checks. Home and Schedule open the same Supplies and Barn Notes destinations (#287).
 - Send Feedback pre-fills the app version, build number, and device and operating system details in the email on macOS and when iOS Mail is unavailable (#282).
 - Horse detail screens show assigned clients only to Pro users (#277).

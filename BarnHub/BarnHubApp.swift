@@ -151,21 +151,32 @@ struct BarnHubApp: App {
         dataOperations.blocksEditing || router.blocksMenuNavigation || StorageMode.current == .inMemoryFallback
     }
 
+    private var appEnvironment: AppEnvironmentObjects {
+        AppEnvironmentObjects(
+            dataOperations: dataOperations,
+            router: router,
+            storeService: storeService,
+            appearanceManager: appearanceManager,
+            notificationService: notificationService,
+            syncMonitor: syncMonitor,
+            careRecords: careRecords
+        )
+    }
+
+    private func configuredSceneContent<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .withAppEnvironment(appEnvironment)
+            .preferredColorScheme(appearanceManager.colorScheme)
+            .environment(\.locale, appLocale)
+            .tint(.barnGreen)
+    }
+
     private var mainContent: some View {
-        Group {
+        configuredSceneContent {
             if StorageMode.current == .inMemoryFallback { StorageFailureView() }
             else if dataOperations.blocksEditing { DataOperationStatusView() }
             else { ContentView() }
         }
-        .environment(dataOperations)
-        .preferredColorScheme(appearanceManager.colorScheme)
-        .environment(\.locale, appLocale)
-        .environment(router)
-        .environment(storeService)
-        .environment(appearanceManager)
-        .environment(notificationService)
-        .environment(syncMonitor)
-        .environment(careRecords)
         .task {
             ShareTempFiles.purgeLeftoversAtLaunch()
             let recovery = Self.replacementRecovery
@@ -257,19 +268,12 @@ struct BarnHubApp: App {
 
         #if os(macOS)
         Settings {
-            Group {
+            configuredSceneContent {
                 if StorageMode.current == .inMemoryFallback { StorageFailureView() }
                 else if dataOperations.blocksEditing { DataOperationStatusView() }
                 else { SettingsView() }
             }
-                .environment(dataOperations)
-                .preferredColorScheme(appearanceManager.colorScheme)
-                .environment(\.locale, appLocale)
-                .environment(storeService)
-                .environment(appearanceManager)
-                .environment(syncMonitor)
-                .environment(notificationService)
-                .modelContainer(modelContainer)
+            .modelContainer(modelContainer)
         }
         #endif
     }
