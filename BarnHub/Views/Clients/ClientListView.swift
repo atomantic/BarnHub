@@ -44,6 +44,12 @@ struct ClientListView: View {
         .onChange(of: filteredClients.map(\.persistentModelID), initial: true) { _, ids in
             keepSelection(in: ids)
         }
+        .onChange(of: clients.map(\.persistentModelID)) { _, _ in
+            updateSelectionForCurrentFilters()
+        }
+        .onChange(of: router.selectedClientID) { _, _ in
+            updateSelectionForCurrentFilters()
+        }
         .onChange(of: hasInactiveClients) { _, hasInactive in
             // The toggle hides with the last inactive client; don't leave it on unseen.
             if !hasInactive { showInactive = false }
@@ -189,6 +195,18 @@ struct ClientListView: View {
     private func keepSelection(in ids: [PersistentIdentifier]) {
         if let id = router.selectedClientID, ids.contains(id) { return }
         router.selectedClientID = ids.first
+    }
+
+    private func updateSelectionForCurrentFilters() {
+        guard let id = router.selectedClientID,
+              let client = clients.first(where: { $0.persistentModelID == id }),
+              !filteredClients.contains(where: { $0.persistentModelID == id }) else { return }
+
+        if client.isActive, !searchText.isEmpty {
+            searchText = ""
+        } else {
+            keepSelection(in: filteredClients.map(\.persistentModelID))
+        }
     }
 }
 

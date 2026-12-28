@@ -133,7 +133,7 @@ struct ClientEditView: View {
 
         guard modelContext.saveEdit(reportingTo: toast) else { return }
         // Show the new client beside the list; read the ID after saving (see HorseEditView).
-        if let newClient, router.showsSplit {
+        if let newClient, newClient.isActive, router.showsSplit {
             router.selectedClientID = newClient.persistentModelID
         }
         toast.showAndDismiss(isNew ? appLocalized("Client added") : appLocalized("Client updated"), dismiss: dismiss)

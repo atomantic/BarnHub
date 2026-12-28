@@ -77,6 +77,12 @@ struct HorseListView: View {
         .onChange(of: filteredHorses.map(\.persistentModelID), initial: true) { _, ids in
             keepSelection(in: ids)
         }
+        .onChange(of: horses.map(\.persistentModelID)) { _, _ in
+            updateSelectionForCurrentFilters()
+        }
+        .onChange(of: router.selectedHorseID) { _, _ in
+            updateSelectionForCurrentFilters()
+        }
         .onChange(of: hasInactiveHorses) { _, hasInactive in
             // The toggle hides with the last inactive horse; don't leave it on unseen.
             if !hasInactive { showInactive = false }
@@ -174,6 +180,18 @@ struct HorseListView: View {
     private func keepSelection(in ids: [PersistentIdentifier]) {
         if let id = router.selectedHorseID, ids.contains(id) { return }
         router.selectedHorseID = ids.first
+    }
+
+    private func updateSelectionForCurrentFilters() {
+        guard let id = router.selectedHorseID,
+              let horse = horses.first(where: { $0.persistentModelID == id }),
+              !filteredHorses.contains(where: { $0.persistentModelID == id }) else { return }
+
+        if horse.isActive, !searchText.isEmpty {
+            searchText = ""
+        } else {
+            keepSelection(in: filteredHorses.map(\.persistentModelID))
+        }
     }
 }
 

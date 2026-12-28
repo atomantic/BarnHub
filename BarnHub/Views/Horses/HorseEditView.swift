@@ -262,7 +262,7 @@ struct HorseEditView: View {
         // Show the new horse beside the list when the split is up. Read the ID only
         // after saving: before that it's temporary, and a view that resolves a
         // temporary ID traps once SwiftData swaps in the permanent one.
-        if let newHorse, router.showsSplit {
+        if let newHorse, newHorse.isActive, router.showsSplit {
             router.selectedHorseID = newHorse.persistentModelID
         }
         toast.showAndDismiss(isNew ? appLocalized("Horse added") : appLocalized("Horse updated"), dismiss: dismiss)

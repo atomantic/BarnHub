@@ -39,6 +39,7 @@
 
 ### Bug Fixes
 
+- Creating or selecting a horse or client in split view now keeps a visible detail selection, clearing a search filter when needed and preserving the current selection when a new inactive record is added (#295).
 - Existing feed plan entries can be removed directly from their edit form, with the standard confirmation and dismissal toast (#276).
 - Go and File ▸ New keyboard commands stay disabled while a form sheet is open, preserving unsaved edits (#289).
 - Importing a PDF from iCloud Drive or another File Provider now coordinates access before reading and keeps a standalone copy of its bytes, so evicted files can materialize and later source changes cannot invalidate the imported document (#294).
