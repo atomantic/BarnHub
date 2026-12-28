@@ -9,6 +9,7 @@
 
 ### Improvements
 
+- Tap vet, farrier, and dentist entries in a horse's Health Timeline to edit them, or tap a weight entry to open the weight chart (#278).
 - Expense, negative balance, low-stock and overdue care amounts use a higher-contrast red that meets WCAG AA on cards in Light and Dark Mode. The Home finance metrics stack vertically at accessibility text sizes, and VoiceOver announces each document's type once instead of twice (#261).
 - Health Timeline loads long histories in pages and updates when you save changes or iCloud imports new records (#113).
 - Horse and client documents share the same import, preview, sharing, and deletion code (#153).
