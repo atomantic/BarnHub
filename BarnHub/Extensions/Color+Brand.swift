@@ -58,6 +58,7 @@ extension Color {
 extension ShapeStyle where Self == Color {
     static var barnGreen: Color { .barnGreen }
     static var barnGreenFill: Color { .barnGreenFill }
+    static var barnExpenseRed: Color { .barnExpenseRed }
     static var barnBrown: Color { .barnBrown }
     static var barnTan: Color { .barnTan }
     static var barnOffWhite: Color { .barnOffWhite }

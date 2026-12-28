@@ -233,7 +233,7 @@ struct HorseDetailView: View {
             if let nextDueDate {
                 Text("Next due: \(nextDueDate.shortFormatted)")
                     .font(.caption2)
-                    .foregroundStyle(nextDueDate.isOverdue ? .red : .secondary)
+                    .foregroundStyle(nextDueDate.isOverdue ? Color.barnExpenseRed : Color.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -88,7 +88,7 @@ struct WeightChartView: View {
                     title: "Change",
                     value: "\(change >= 0 ? "+" : "")\(Int(change))",
                     unit: "lbs",
-                    color: change >= 0 ? .barnGreen : .red
+                    color: change >= 0 ? Color.barnGreen : Color.barnExpenseRed
                 )
             }
         }
@@ -152,7 +152,7 @@ struct WeightChartView: View {
                     if let change = row.change {
                         Text("\(change >= 0 ? "+" : "")\(Int(change))")
                             .font(.caption)
-                            .foregroundStyle(change >= 0 ? .barnGreen : .red)
+                            .foregroundStyle(change >= 0 ? Color.barnGreen : Color.barnExpenseRed)
                             .frame(width: 50, alignment: .trailing)
                     }
                     Button {
