@@ -43,7 +43,7 @@ struct BarnHubApp: App {
     @State private var storeService = StoreService()
     @State private var appearanceManager = AppearanceManager()
     @State private var notificationService = NotificationService()
-    @State private var syncMonitor = SyncMonitor()
+    @State private var syncMonitor: SyncMonitor
     @State private var careRecords: NewestCareRecordsStore
     @State private var dataOperations = DataOperationCoordinator(recovery: Self.replacementRecovery)
     @AppStorage("net.shadowpuppet.BarnBook.appLocale") private var appLocaleID: String = ""
@@ -59,6 +59,8 @@ struct BarnHubApp: App {
 
     init() {
         _careRecords = State(initialValue: NewestCareRecordsStore(container: modelContainer))
+        // After `modelContainer`, which sets the `StorageMode` the monitor reads.
+        _syncMonitor = State(initialValue: SyncMonitor())
         // Before launch finishes, so a tap that cold-launches the app is delivered.
         UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
     }

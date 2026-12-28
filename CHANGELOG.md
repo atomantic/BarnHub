@@ -117,6 +117,11 @@
 - Both apps include an Apple privacy manifest. Bug reports show the diagnostic preview by default so you can see free disk space before sharing it (#122).
 - The manual CI workflow uses read-only repository permissions and pins actions to verified commits (#117).
 
+### Fixes
+
+- Sample-data and unsigned builds (UI tests and screenshots) no longer crash at launch: BarnHub checks the iCloud account only when it is using the CloudKit store (#269).
+- VoiceOver reads the name of an amount or cost field once instead of twice (#269).
+
 ## 1.7.2
 
 ### Improvements

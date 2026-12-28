@@ -85,6 +85,9 @@ final class SyncMonitor {
         notificationCenter: NotificationCenter = .default,
         accountCheckTimeout: Duration = .seconds(10),
         checkAccount: @escaping AccountCheck = { completion in
+            // Only the CloudKit store has an account to check. Unsigned builds
+            // (UI tests, screenshots) lack the entitlement and would trap.
+            guard StorageMode.current == .cloudKit else { return MainActor.assumeIsolated { completion(.unavailable) } }
             // The SwiftData store uses this entitlement, not iCloud Drive.
             CKContainer(identifier: "iCloud.net.shadowpuppet.BarnBook").accountStatus { status, error in
                 let state: CloudAccountState

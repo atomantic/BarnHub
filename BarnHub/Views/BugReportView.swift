@@ -167,7 +167,7 @@ struct BugReportView: View {
 #Preview {
     BugReportView()
         .environment(StoreService())
-        .environment(SyncMonitor())
+        .environment(SyncMonitor(checkAccount: { $0(.unavailable) }))
         .environment(AppearanceManager())
         .modelContainer(PreviewSampleData.previewContainer)
 }
