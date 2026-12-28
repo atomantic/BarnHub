@@ -89,7 +89,7 @@ struct SupplyEditView: View {
                     save()
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                .modalBackground(isBlocked: wasDeletedElsewhere || (showDeleteConfirmation && existingItem != nil))
+                .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || (showDeleteConfirmation && existingItem != nil))
             }
         }
         .task { loadExisting() }
@@ -105,7 +105,7 @@ struct SupplyEditView: View {
                 )
             }
         }
-        .deletedRecordNotice(wasDeletedElsewhere)
+        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
         .toast(toast)
     }
 

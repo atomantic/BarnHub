@@ -83,7 +83,7 @@ struct VetRecordEditView: View {
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
                     .disabled(vetName.trimmingCharacters(in: .whitespaces).isEmpty || (isNew && resolvedHorseID == nil))
-                    .modalBackground(isBlocked: wasDeletedElsewhere || showDeleteConfirmation)
+                    .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || showDeleteConfirmation)
             }
         }
         .inlineNavTitle()
@@ -103,7 +103,7 @@ struct VetRecordEditView: View {
                 onConfirm: deleteRecord
             )
         }
-        .deletedRecordNotice(wasDeletedElsewhere)
+        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
         .toast(toast)
     }
 

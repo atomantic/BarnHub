@@ -98,7 +98,7 @@ struct LessonEditView: View {
                 Button("Save") {
                     save()
                 }
-                .modalBackground(isBlocked: wasDeletedElsewhere || showDeleteConfirmation)
+                .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || showDeleteConfirmation)
             }
         }
         .task { loadExisting() }
@@ -112,7 +112,7 @@ struct LessonEditView: View {
                 onConfirm: deleteRecord
             )
         }
-        .deletedRecordNotice(wasDeletedElsewhere)
+        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
         .toast(toast)
     }
 

@@ -62,7 +62,7 @@ struct BarnNoteEditView: View {
                     save()
                 }
                 .disabled(content.trimmingCharacters(in: .whitespaces).isEmpty)
-                .modalBackground(isBlocked: wasDeletedElsewhere || showDeleteConfirmation)
+                .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || showDeleteConfirmation)
             }
         }
         .task { loadExisting() }
@@ -76,7 +76,7 @@ struct BarnNoteEditView: View {
                 onConfirm: deleteRecord
             )
         }
-        .deletedRecordNotice(wasDeletedElsewhere)
+        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
         .toast(toast)
     }
 

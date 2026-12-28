@@ -114,7 +114,7 @@ struct FeedProductEditView: View {
             ToolbarItem(placement: .pinnedConfirmation) {
                 Button(isNew ? "Add" : "Save") { save() }
                     .disabled(photo.isLoading || selectedPhoto != nil || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .modalBackground(isBlocked: wasDeletedElsewhere || (showDeleteConfirmation && existingProduct != nil))
+                    .modalBackground(isBlocked: (wasDeletedElsewhere && !toast.isClosing) || (showDeleteConfirmation && existingProduct != nil))
             }
         }
         .inlineNavTitle()
@@ -130,7 +130,7 @@ struct FeedProductEditView: View {
                 )
             }
         }
-        .deletedRecordNotice(wasDeletedElsewhere)
+        .deletedRecordNotice(wasDeletedElsewhere && !toast.isClosing)
         .toast(toast)
         .task { loadExisting() }
         .onChange(of: selectedPhoto) { _, newItem in
