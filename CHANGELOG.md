@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.8.0
+
 ### Documentation
 
 - README now describes manual CI, local TestFlight deployment, supported Xcode targets, and the distinct test and screenshot simulator profiles (#145).
