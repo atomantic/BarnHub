@@ -9,6 +9,7 @@
 
 ### Improvements
 
+- Reuse the shared tab navigation stacks in the iOS tab bar and format compact dates with the active calendar time zone (#288).
 - Expense, negative balance, low-stock and overdue care amounts use a higher-contrast red that meets WCAG AA on cards in Light and Dark Mode. The Home finance metrics stack vertically at accessibility text sizes, and VoiceOver announces each document's type once instead of twice (#261).
 - Health Timeline loads long histories in pages and updates when you save changes or iCloud imports new records (#113).
 - Horse and client documents share the same import, preview, sharing, and deletion code (#153).
