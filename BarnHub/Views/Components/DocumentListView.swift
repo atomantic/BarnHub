@@ -233,7 +233,7 @@ struct DocumentListView<Owner: DocumentOwner>: View {
                     .foregroundStyle(.barnGreen)
                     .font(.title3)
                     .frame(width: 32)
-                    .accessibilityLabel(doc.documentType.displayName)
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(doc.title)

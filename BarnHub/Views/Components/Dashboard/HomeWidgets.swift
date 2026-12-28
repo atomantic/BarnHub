@@ -206,21 +206,22 @@ struct HomeFinanceWidget: View {
             seeAll: (label: "See all accounting activity", action: { router.switchTab(.accounting) })
         ) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
+                // Stacks vertically at accessibility text sizes (see SummaryCardRow).
+                SummaryCardRow {
                     FinanceMetric(
                         label: appLocalized("Income", comment: "Finance label"),
                         amount: income,
-                        color: .barnGreen
+                        color: .barnIncomeGreen
                     )
                     FinanceMetric(
                         label: appLocalized("Expenses", comment: "Finance label"),
                         amount: expenses,
-                        color: .red
+                        color: .barnExpenseRed
                     )
                     FinanceMetric(
                         label: appLocalized("Balance", comment: "Finance label"),
                         amount: balance,
-                        color: balance >= 0 ? .barnGreen : .red
+                        color: balance >= 0 ? .barnIncomeGreen : .barnExpenseRed
                     )
                 }
                 IncomeExpenseBar(income: income, expenses: expenses)

@@ -26,10 +26,10 @@ struct ScheduleRecordRow: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(nextDue.shortFormatted)
                         .font(.subheadline)
-                        .foregroundStyle(nextDue.isOverdue ? .red : .primary)
+                        .foregroundStyle(nextDue.isOverdue ? Color.barnExpenseRed : Color.primary)
                     Text(nextDue.relativeDateString)
                         .font(.caption)
-                        .foregroundStyle(nextDue.isOverdue ? .red : .secondary)
+                        .foregroundStyle(nextDue.isOverdue ? Color.barnExpenseRed : Color.secondary)
                 }
             }
         }
