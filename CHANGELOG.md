@@ -9,6 +9,7 @@
 
 ### Improvements
 
+- Horse detail screens show assigned clients only to Pro users (#277).
 - New feed plan entries use the selected product's default unit, including products created from the entry form (#275).
 - Tap vet, farrier, and dentist entries in a horse's Health Timeline to edit them, or tap a weight entry to open the weight chart (#278).
 - Photo imports and camera scans now use localized default document titles (#283).
