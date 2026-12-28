@@ -5,6 +5,7 @@
 ### Documentation
 
 - README now describes manual CI, local TestFlight deployment, supported Xcode targets, and the distinct test and screenshot simulator profiles (#145).
+- README's screenshot section matches `take_screenshots.sh`: iPhone 17 Pro Max and iPad Pro 13-inch (M5) on the newest installed iOS runtime, with the `IPHONE_SIM`, `IPAD_SIM`, `SIM_OS` and opt-in iPhone Duo overrides (#271).
 
 ### Improvements
 
