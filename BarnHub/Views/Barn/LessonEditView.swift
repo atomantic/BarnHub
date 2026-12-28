@@ -21,6 +21,7 @@ struct LessonEditView: View {
     @State private var selectedClientID: PersistentIdentifier?
 
     @State private var showDeleteConfirmation = false
+    @State private var didLoad = false
     @State private var toast = ToastState()
 
     private var isNew: Bool { lessonID == nil }
@@ -117,6 +118,8 @@ struct LessonEditView: View {
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
+        didLoad = true
         guard let lesson = existingLesson else { return }
         date = lesson.date
         duration = lesson.duration

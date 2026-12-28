@@ -17,6 +17,7 @@ struct CareVisitEditView<Visit: CareVisit>: View {
     @State private var nextDueDate = Date.now
     @State private var selectedHorseID: PersistentIdentifier?
     @State private var showDeleteConfirmation = false
+    @State private var didLoad = false
 
     @State private var toast = ToastState()
 
@@ -96,6 +97,8 @@ struct CareVisitEditView<Visit: CareVisit>: View {
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
+        didLoad = true
         guard let visit = existingVisit else { return }
         date = visit.date
         providerName = visit.providerName

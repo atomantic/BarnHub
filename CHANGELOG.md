@@ -40,6 +40,7 @@
 
 ### Bug Fixes
 
+- Editing a care visit, vet record, client, transaction, barn note, lesson, reminder, or supply no longer overwrites unsaved form changes if SwiftUI re-runs `.task` after a disappear/reappear cycle (#293).
 - Feed Plan, Health Timeline, and Weight Trend show a "Horse Not Found" state and hide add actions if the horse was deleted, and logging a weight after deletion reports that the item was deleted (#280).
 - Horse Detail now displays feeding schedule notes alongside structured feed plan entries when both are present (#281).
 - Changing the app language in Settings now immediately resyncs scheduled local notifications so pending reminders and summaries use the newly selected language (#290).
