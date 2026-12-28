@@ -100,12 +100,24 @@ Both directions passed this particular record-convergence test. The reverse edit
 
 Earlier dedicated simulator attempts also encountered CloudKit account-status callback timeouts; this receipt does not attribute those to BarnHub or to any particular iCloud account-setup prompt.
 
+### Independent native Mac Development receipt (2026-12-28 UTC)
+
+A native macOS Development-signed Debug build from the same source as the physical iPhone (`2838ced97134bd99065c05d2e7bf9359a770df0a`, 1.7.2 build 40) was launched without replacing or launching the installed Production app. Its CloudKit container environment and APNs entitlement were Development. The Mac used a different account from the paired physical iPhone and simulator, so this is independent server verification, not a same-account device-pair test. No existing records were edited, moved or deleted.
+
+| Operation | Observed result |
+| --- | --- |
+| Create locally | At approximately 02:23 UTC, the normal native app UI saved one uniquely marked synthetic, completed, unlinked, nonrecurring reminder. It was marked completed so the test would not schedule a new reminder notification. The reminder and its synthetic note were visible in the app. |
+| Export to Development | Core Data export activity completed at approximately 02:25:19–02:25:46 UTC; the app returned to Up to date with a fresh successful-sync timestamp. A separately signed, read-only probe using the same app identity, Development entitlement and private Core Data zone reported CloudKit account available. Its exact-title query requested only title and notes, yielded one exact title and note match, zero record failures and no continuation cursor. This directly verifies server-side presence rather than inferring it from sync status. The probe did not open a local model container or query unrelated records. |
+| Delete and verify cleanup | The original staged app was reopened, and the exact persisted synthetic reminder was removed using its normal record-specific deletion confirmation at approximately 02:27:45 UTC. The local reminder list returned to its original empty state; Core Data export activity completed around 02:27:45–46 UTC. After the app quit, the same read-only Development query returned zero matches, zero record failures and no continuation cursor. The synthetic record was therefore absent from both the local app and the queried server zone. |
+
+This verifies native Mac Development create/export and delete/export for one synthetic record. It does not establish native Mac/physical iPhone same-account convergence, independent background push, full schema coverage, or the other acceptance cases. The Production app and existing app data were preserved; the test build and read-only probe were closed after the verified cleanup.
+
 ### Remaining for #109
 
-- Repeat the paired convergence checklist using the same exact candidate on a signed physical iPhone and a native Mac in a separate test-only macOS user. A native Mac Development-signed build has been verified, but it has not been launched or tested for convergence.
+- Repeat the paired convergence checklist using the same exact candidate on a signed physical iPhone and a native Mac in a separate test-only macOS user signed in to the same dedicated account. Native Mac Development creation and deletion have now been independently verified above, but the two physical endpoints have not been tested for same-account convergence.
 - Inspect the full Development schema field inventory; verify private subscription and physical background push receipt, not just foreground or cold-launch import.
 - Exercise the complete linked horse/client/transaction/reminder/PDF fixture, compare exported field values and attachment bytes, Home totals, Schedule and actual notification requests.
 - Exercise unique edits and offline/reconnect in both directions, genuine export failure/retry, deletion/unlink and notification replacement, and test-account switch/return isolation.
 - Complete the recurring-reminder and replacement-restore acceptance cases that require two signed devices and real notifications.
 
-**#109 remains open.** This supplemental receipt is evidence of a real physical-device transfer in both directions with a simulator, not a full acceptance pass.
+**#109 remains open.** These supplemental receipts show real physical-device transfer in both directions with a simulator, plus independent native Mac Development export and deletion. They do not constitute a full acceptance pass.
