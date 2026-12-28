@@ -1,5 +1,6 @@
 import XCTest
 import SwiftData
+import SwiftUI
 @testable import BarnHub
 
 final class RouterTests: XCTestCase {
@@ -654,6 +655,54 @@ final class RouteFormTests: XCTestCase {
             XCTAssertNil(router.presentedForm)
             XCTAssertEqual(router.schedulePath.count, 1, "\(route)")
         }
+    }
+}
+
+/// `FormSheet` disables its Cancel button from this preference.
+@MainActor
+final class ModalOverlayPreferenceTests: XCTestCase {
+    func testPresentedKey_isFalseWithoutAPresentedOverlay() async throws {
+        let reported = try await reportedValue(inner: false, outer: false)
+        XCTAssertFalse(reported)
+    }
+
+    func testPresentedKey_survivesAnOuterOverlayThatIsNotPresented() async throws {
+        let reported = try await reportedValue(inner: true, outer: false)
+        XCTAssertTrue(reported)
+    }
+
+    func testPresentedKey_isTrueForTheOuterOverlayAlone() async throws {
+        let reported = try await reportedValue(inner: false, outer: true)
+        XCTAssertTrue(reported)
+    }
+
+    /// Hosts two nested overlays, like a delete dialog inside a deleted-record notice.
+    private func reportedValue(inner: Bool, outer: Bool) async throws -> Bool {
+        var reported = false
+        let view = Color.clear
+            .modalOverlay(isPresented: inner) { EmptyView() }
+            .modalOverlay(isPresented: outer) { EmptyView() }
+            .onPreferenceChange(ModalOverlayPresentedKey.self) { value in
+                MainActor.assumeIsolated { reported = value }
+            }
+        #if os(macOS)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        window.contentView?.layoutSubtreeIfNeeded()
+        defer { window.close() }
+        #else
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        defer { window.isHidden = true }
+        #endif
+        try await Task.sleep(for: .seconds(0.3))
+        return reported
     }
 }
 
