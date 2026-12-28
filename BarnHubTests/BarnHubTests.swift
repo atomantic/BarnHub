@@ -72,11 +72,44 @@ final class BarnHubTests: XCTestCase {
 
     func testFeedPlanEntryUnitSelection_usesProductDefaultAndPreservesHydratedUnit() {
         let product = FeedProduct(name: "Timothy Hay", defaultUnit: .flakes)
+        let otherProduct = FeedProduct(name: "Grain", defaultUnit: .cups)
+        context.insert(product)
+        context.insert(otherProduct)
         let entry = FeedPlanEntry(amount: 2, unit: .lbs)
         entry.product = product
 
-        XCTAssertEqual(FeedPlanEntryUnitSelection.selectedUnit(for: product), .flakes)
-        XCTAssertEqual(FeedPlanEntryUnitSelection.hydratedUnit(for: entry), .lbs)
+        XCTAssertTrue(FeedPlanEntryUnitSelection.shouldApplyDefault(
+            previousID: product.persistentModelID,
+            newID: otherProduct.persistentModelID,
+            didLoad: true
+        ))
+        XCTAssertEqual(FeedPlanEntryUnitSelection.unitAfterSelection(
+            currentUnit: entry.unit,
+            productDefaultUnit: otherProduct.defaultUnit,
+            shouldApplyDefault: true
+        ), .cups)
+
+        XCTAssertFalse(FeedPlanEntryUnitSelection.shouldApplyDefault(
+            previousID: product.persistentModelID,
+            newID: product.persistentModelID,
+            didLoad: true
+        ))
+        XCTAssertEqual(FeedPlanEntryUnitSelection.unitAfterSelection(
+            currentUnit: entry.unit,
+            productDefaultUnit: product.defaultUnit,
+            shouldApplyDefault: false
+        ), .lbs)
+
+        XCTAssertFalse(FeedPlanEntryUnitSelection.shouldApplyDefault(
+            previousID: product.persistentModelID,
+            newID: nil,
+            didLoad: true
+        ))
+        XCTAssertEqual(FeedPlanEntryUnitSelection.unitAfterSelection(
+            currentUnit: entry.unit,
+            productDefaultUnit: nil,
+            shouldApplyDefault: false
+        ), .lbs)
     }
 
     func testClientFullName() {

@@ -147,16 +147,27 @@ struct FeedPlanEntryEditView: View {
     }
 
     private func selectProduct(_ productID: PersistentIdentifier?) {
+        let previousID = selectedProductID
         selectedProductID = productID
-        guard didLoad, let product: FeedProduct = modelContext.existingModel(for: productID) else { return }
-        unit = FeedPlanEntryUnitSelection.selectedUnit(for: product)
+        let shouldApplyDefault = FeedPlanEntryUnitSelection.shouldApplyDefault(
+            previousID: previousID,
+            newID: productID,
+            didLoad: didLoad
+        )
+        let product: FeedProduct? = shouldApplyDefault ? modelContext.existingModel(for: productID) : nil
+        unit = FeedPlanEntryUnitSelection.unitAfterSelection(
+            currentUnit: unit,
+            productDefaultUnit: product?.defaultUnit,
+            shouldApplyDefault: shouldApplyDefault
+        )
     }
 
     private func loadExisting() {
+        guard !didLoad else { return }
         if let entry = existingEntry {
             selectedProductID = entry.product?.persistentModelID
             amount = entry.amount
-            unit = FeedPlanEntryUnitSelection.hydratedUnit(for: entry)
+            unit = entry.unit
             feedTime = entry.feedTime
             assignedPerson = entry.assignedPerson
             notes = entry.notes
@@ -210,11 +221,20 @@ struct FeedPlanEntryEditView: View {
 }
 
 enum FeedPlanEntryUnitSelection {
-    static func selectedUnit(for product: FeedProduct) -> FeedUnit {
-        product.defaultUnit
+    static func unitAfterSelection(
+        currentUnit: FeedUnit,
+        productDefaultUnit: FeedUnit?,
+        shouldApplyDefault: Bool
+    ) -> FeedUnit {
+        guard shouldApplyDefault, let productDefaultUnit else { return currentUnit }
+        return productDefaultUnit
     }
 
-    static func hydratedUnit(for entry: FeedPlanEntry) -> FeedUnit {
-        entry.unit
+    static func shouldApplyDefault(
+        previousID: PersistentIdentifier?,
+        newID: PersistentIdentifier?,
+        didLoad: Bool
+    ) -> Bool {
+        didLoad && newID != nil && previousID != newID
     }
 }
