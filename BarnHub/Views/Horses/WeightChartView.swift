@@ -16,16 +16,21 @@ struct WeightChartView: View {
 
     var body: some View {
         let horse = horse
-        let canLogWeight = horse != nil
         let sortedEntries = (horse?.weightEntries ?? []).sorted { $0.date < $1.date }
         let minWeight = sortedEntries.map(\.weight).min() ?? 0
         let maxWeight = sortedEntries.map(\.weight).max() ?? 0
         return Group {
-            if sortedEntries.isEmpty {
+            if horse == nil {
+                EmptyStateView(
+                    icon: "exclamationmark.triangle",
+                    title: "Horse Not Found",
+                    subtitle: "This horse may have been deleted."
+                )
+            } else if sortedEntries.isEmpty {
                 EmptyStateView(
                     icon: "scalemass",
                     title: "No Weight Records",
-                    subtitle: canLogWeight ? "Tap + to log a weight entry." : nil
+                    subtitle: "Tap + to log a weight entry."
                 )
             } else {
                 ScrollView {
@@ -42,7 +47,7 @@ struct WeightChartView: View {
         .navigationTitle("Weight Trend")
         .inlineNavTitle()
         .toolbar {
-            if canLogWeight {
+            if horse != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         showAddWeight = true
@@ -241,7 +246,11 @@ struct WeightLoggingAlert: ViewModifier {
             toast.show(appLocalized("Enter a valid weight greater than zero.", comment: "Validation error when logging a horse weight"), isError: true)
             return
         }
-        guard let horse: Horse = modelContext.existingModel(for: horseID) else { return }
+        guard let horse: Horse = modelContext.existingModel(for: horseID) else {
+            newWeight = ""
+            toast.show(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true)
+            return
+        }
         guard modelContext.prepareForEdit(reportingTo: toast) else { return }
 
         let entry = WeightEntry(date: .now, weight: weightValue)

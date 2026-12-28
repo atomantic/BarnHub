@@ -50,9 +50,16 @@ struct HorseFeedPlanView: View {
     }
 
     var body: some View {
+        let horse = horse
         let entriesByTime = Dictionary(grouping: entries, by: \.feedTime)
         Group {
-            if useWideLayout {
+            if horse == nil {
+                EmptyStateView(
+                    icon: "exclamationmark.triangle",
+                    title: "Horse Not Found",
+                    subtitle: "This horse may have been deleted."
+                )
+            } else if useWideLayout {
                 wideLayout(entriesByTime)
             } else {
                 compactLayout(entriesByTime)
@@ -61,13 +68,15 @@ struct HorseFeedPlanView: View {
         .navigationTitle("Feed Plan")
         .inlineNavTitle()
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    sheetState = .add(.morning)
-                } label: {
-                    Label("Add", systemImage: "plus")
+            if horse != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        sheetState = .add(.morning)
+                    } label: {
+                        Label("Add", systemImage: "plus")
+                    }
+                    .modalBackground(isBlocked: showDeleteConfirmation)
                 }
-                .modalBackground(isBlocked: showDeleteConfirmation)
             }
         }
         .sheet(item: $sheetState) { state in
