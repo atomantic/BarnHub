@@ -148,7 +148,7 @@ struct BarnHubApp: App {
     /// Go and File ▸ New… would act behind, or collide with, a screen that has
     /// to be dealt with first.
     private var blocksMenuCommands: Bool {
-        dataOperations.blocksEditing || router.blocksForms || StorageMode.current == .inMemoryFallback
+        dataOperations.blocksEditing || router.blocksMenuNavigation || StorageMode.current == .inMemoryFallback
     }
 
     private var mainContent: some View {

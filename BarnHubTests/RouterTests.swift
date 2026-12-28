@@ -325,6 +325,20 @@ final class RouterTests: XCTestCase {
 
     // MARK: - Form sheets
 
+    func testBlocksMenuNavigationWhileFormSheetIsPresented() {
+        let router = Router()
+        XCTAssertFalse(router.blocksMenuNavigation)
+
+        router.presentedForm = Router.PresentedForm(route: AnyHashable(HorseRoute.edit(nil)))
+
+        XCTAssertTrue(router.blocksMenuNavigation)
+        XCTAssertFalse(router.blocksForms, "A presented form must not block programmatic form route transitions")
+
+        router.presentedForm = nil
+
+        XCTAssertFalse(router.blocksMenuNavigation)
+    }
+
     func testNavigate_formRoute_presentsSheetWhenEnabled() {
         let router = Router()
         router.presentsFormsAsSheets = true
