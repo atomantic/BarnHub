@@ -275,7 +275,7 @@ struct DataManagementView: View {
         pendingImportURL = nil
 
         guard jobs.canStart, modelContext.prepareForEdit(reportingTo: toast) else { return }
-        jobs.importCSV(type, from: url, container: modelContext.container, notifications: notificationService)
+        jobs.importCSV(type, from: url, context: modelContext, notifications: notificationService)
     }
 
     private func importSummary(_ r: DataImportService.ImportResult) -> String {

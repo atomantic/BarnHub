@@ -82,7 +82,7 @@ final class DataOperationCoordinatorTests: XCTestCase {
         XCTAssertEqual(jobs.active, .export)
         XCTAssertFalse(jobs.blocksEditing)
         XCTAssertNil(jobs.export(.clients, container: container))
-        jobs.importCSV(.clients, from: folder, container: container)
+        jobs.importCSV(.clients, from: folder, context: container.mainContext)
         XCTAssertNil(jobs.restore(from: folder, context: container.mainContext))
         jobs.deleteAllData(keepDocuments: false, context: container.mainContext)
         jobs.startReplacement(from: folder, context: container.mainContext)
@@ -127,6 +127,24 @@ final class DataOperationCoordinatorTests: XCTestCase {
         jobs.dismissBulkResult()
         XCTAssertFalse(jobs.blocksEditing)
         XCTAssertTrue(jobs.canStart)
+    }
+
+    func testImportCSVPostsModelContextDidSaveAfterCommittingRows() async throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: BarnHubSchema.schema, configurations: configuration)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appendingPathComponent("horses.csv")
+        try Data("Name\nThunder\n".utf8).write(to: url)
+        let jobs = DataOperationCoordinator(recovery: ReplacementRestore(directory: root))
+
+        let posted = expectation(forNotification: .barnHubModelContextDidSave, object: container.mainContext)
+        jobs.importCSV(.horses, from: url, context: container.mainContext)
+        await fulfillment(of: [posted], timeout: 10)
+
+        XCTAssertEqual(jobs.importResult?.imported, 1)
+        XCTAssertNil(jobs.active)
     }
 
     func testDiscardPendingReplacementClearsPendingStateAndUnblocksEditing() async throws {
