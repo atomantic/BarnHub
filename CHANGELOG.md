@@ -107,6 +107,7 @@
 
 ### Privacy and security
 
+- The iOS and macOS privacy manifests declare file metadata access for imports and restores, and the free-space check before a replacement restore (#258).
 - Both apps include an Apple privacy manifest. Bug reports show the diagnostic preview by default so you can see free disk space before sharing it (#122).
 - The manual CI workflow uses read-only repository permissions and pins actions to verified commits (#117).
 
