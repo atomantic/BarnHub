@@ -176,9 +176,12 @@ enum DocumentImport {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
                 // Reject local oversized files before asking a File Provider to
-                // materialize them. Some providers do not report a file size
-                // until the coordinated URL is resolved, so check again below.
-                try checkSize(of: url)
+                // materialize them. An item that isn't on disk yet has no size, or
+                // fails this check, until the coordinated URL is resolved, so go on
+                // and check again below.
+                do {
+                    try checkSize(of: url)
+                } catch let error where !(error is ImportError) {}
                 return try FileCoordination.read(url) { resolved in
                     try checkSize(of: resolved)
                     let data = try Data(contentsOf: resolved)
