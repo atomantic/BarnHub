@@ -161,6 +161,30 @@ final class ImageProcessingTests: XCTestCase {
         }
     }
 
+    func test_readFile_missingFileThrowsUnreadable() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("missing-\(UUID().uuidString).pdf")
+        do {
+            _ = try await DocumentImport.readFile(at: url)
+            XCTFail("Expected unreadable")
+        } catch DocumentImport.ImportError.unreadable {
+            // expected
+        }
+    }
+
+    /// Stands in for a File Provider whose item is not on disk until the
+    /// coordinator asks for it: the file appears only inside `relinquishPresentedItem`.
+    func test_readFile_downloadsItemThatIsNotOnDiskUntilCoordinated() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("provider-\(UUID().uuidString).pdf")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let expected = Data("%PDF-1.4 provider".utf8)
+        let presenter = ProviderPresenter(url: url, data: expected)
+        NSFileCoordinator.addFilePresenter(presenter)
+        defer { NSFileCoordinator.removeFilePresenter(presenter) }
+
+        let data = try await DocumentImport.readFile(at: url)
+        XCTAssertEqual(data, expected)
+    }
+
     func test_readFile_returnsIndependentDataAfterSourceIsRemoved() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("small-\(UUID().uuidString).pdf")
         var expected = Data(repeating: 0x42, count: 1024 * 1024)
@@ -253,5 +277,23 @@ final class PhotoDraftTests: XCTestCase {
         draft.apply(to: horse)
         XCTAssertNil(horse.photoData)
         XCTAssertNil(horse.thumbnailData)
+    }
+}
+
+/// Simulates a File Provider item that is only materialized when a coordinated
+/// reader asks for it.
+private final class ProviderPresenter: NSObject, NSFilePresenter, @unchecked Sendable {
+    let presentedItemURL: URL?
+    let presentedItemOperationQueue = OperationQueue()
+    private let data: Data
+
+    init(url: URL, data: Data) {
+        presentedItemURL = url
+        self.data = data
+    }
+
+    func relinquishPresentedItem(toReader reader: @escaping ((() -> Void)?) -> Void) {
+        if let presentedItemURL { try? data.write(to: presentedItemURL) }
+        reader(nil)
     }
 }
