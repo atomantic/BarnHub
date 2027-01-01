@@ -292,7 +292,7 @@ private final class ProviderPresenter: NSObject, NSFilePresenter, @unchecked Sen
         self.data = data
     }
 
-    func relinquishPresentedItem(toReader reader: @escaping ((() -> Void)?) -> Void) {
+    func relinquishPresentedItem(toReader reader: @escaping @Sendable ((@Sendable () -> Void)?) -> Void) {
         if let presentedItemURL { try? data.write(to: presentedItemURL) }
         reader(nil)
     }
