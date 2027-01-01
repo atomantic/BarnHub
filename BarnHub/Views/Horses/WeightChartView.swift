@@ -202,6 +202,11 @@ struct WeightChartView: View {
     }
 
     private func deleteEntry(id: PersistentIdentifier) {
+        guard !modelContext.isDeletedRecord(horseID, as: Horse.self),
+              !modelContext.isDeletedRecord(id, as: WeightEntry.self) else {
+            toast.show(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true)
+            return
+        }
         guard let horse,
               let entry: WeightEntry = modelContext.existingModel(for: id),
               entry.horse?.persistentModelID == horseID,
@@ -246,7 +251,8 @@ struct WeightLoggingAlert: ViewModifier {
             toast.show(appLocalized("Enter a valid weight greater than zero.", comment: "Validation error when logging a horse weight"), isError: true)
             return
         }
-        guard let horse: Horse = modelContext.existingModel(for: horseID) else {
+        guard !modelContext.isDeletedRecord(horseID, as: Horse.self),
+              let horse: Horse = modelContext.existingModel(for: horseID) else {
             newWeight = ""
             toast.show(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true)
             return
