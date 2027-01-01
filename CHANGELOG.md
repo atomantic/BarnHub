@@ -6,6 +6,12 @@
 
 - The Resume Replacement and OK buttons shown after a restore or data deletion use the darker `barnGreenFill` green, so their white text meets WCAG AA contrast in Dark Mode (#301).
 
+### Bug Fixes
+
+- Deleting a horse or client now removes it right away from the linked client's Horses list or the linked horse's Clients list, instead of leaving a row that opened the deleted record (#303).
+- Logging a weight or adding a document after the horse or client was deleted elsewhere now reports that the item was deleted, instead of confirming an entry that was never saved (#304).
+- Importing a PDF from a cloud storage app whose file isn't downloaded yet now lets the app download it, instead of failing with "Could not open file" (#305).
+
 ## 1.8.0
 
 ### Documentation

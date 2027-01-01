@@ -732,7 +732,9 @@ final class RecordRemovalTests: XCTestCase {
         XCTAssertTrue(context.isDeletedRecord(productID, as: FeedProduct.self))
     }
 
-    func test_isDeletedRecord_detectsRemovalOfAnAlreadyLoadedHorseAndClientViaHelper() throws {
+    /// #304: weight logging and document imports rely on this right after a horse or
+    /// client is removed, while an open screen still holds the loaded model.
+    func test_isDeletedRecord_detectsRemovalOfAnAlreadyLoadedHorseAndClient() throws {
         let horse = Horse(name: "Comet")
         let client = Client(firstName: "Jane", lastName: "Doe")
         context.insert(horse)
@@ -743,10 +745,9 @@ final class RecordRemovalTests: XCTestCase {
         XCTAssertFalse(context.isDeletedRecord(horseID, as: Horse.self))
         XCTAssertFalse(context.isDeletedRecord(clientID, as: Client.self))
 
-        try withExtendedLifetime((horse, client)) {
+        withExtendedLifetime((horse, client)) {
             XCTAssertTrue(RecordRemoval.delete(horse, in: context))
             XCTAssertTrue(RecordRemoval.delete(client, in: context))
-            try context.save()
             XCTAssertTrue(context.isDeletedRecord(horseID, as: Horse.self))
             XCTAssertTrue(context.isDeletedRecord(clientID, as: Client.self))
         }
