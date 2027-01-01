@@ -455,6 +455,70 @@ final class RecordRemovalTests: XCTestCase {
         XCTAssertFalse(main.hasChanges)
     }
 
+    /// #303: `RecordRemoval.delete(_:in:)` deletes in an isolated writer, so the
+    /// caller's `mainContext` must drop the deleted horse from already-loaded client lists.
+    @MainActor
+    func test_deleteHorse_refreshesLoadedClientRelationshipOnMainContext() throws {
+        let main = container.mainContext
+        let client = Client(firstName: "Anna", lastName: "Smith")
+        let removed = Horse(name: "Blaze")
+        let kept = Horse(name: "Daisy")
+        main.insert(client)
+        main.insert(removed)
+        main.insert(kept)
+        client.horses = [removed, kept]
+        try main.save()
+
+        XCTAssertEqual(client.horses?.count, 2)
+
+        XCTAssertTrue(RecordRemoval.delete(removed, in: main))
+        XCTAssertEqual(client.horses?.map(\.name), ["Daisy"])
+        XCTAssertFalse(main.hasChanges)
+    }
+
+    /// #303: deleting a client must drop it from already-loaded horse client lists.
+    @MainActor
+    func test_deleteClient_refreshesLoadedHorseRelationshipOnMainContext() throws {
+        let main = container.mainContext
+        let horse = Horse(name: "Blaze")
+        let removed = Client(firstName: "Anna", lastName: "Smith")
+        let kept = Client(firstName: "Ben", lastName: "Jones")
+        main.insert(horse)
+        main.insert(removed)
+        main.insert(kept)
+        horse.clients = [removed, kept]
+        try main.save()
+
+        XCTAssertEqual(horse.clients?.count, 2)
+
+        XCTAssertTrue(RecordRemoval.delete(removed, in: main))
+        XCTAssertEqual(horse.clients?.map(\.firstName), ["Ben"])
+        XCTAssertFalse(main.hasChanges)
+    }
+
+    /// #303: a record already deleted through another context must not crash the
+    /// removal; it reports success because the record is gone.
+    @MainActor
+    func test_deleteAlreadyDeletedRecord_fromAnotherContext_returnsTrue() throws {
+        let main = container.mainContext
+        let horse = Horse(name: "Blaze")
+        let client = Client(firstName: "Anna", lastName: "Smith")
+        main.insert(horse)
+        main.insert(client)
+        try main.save()
+
+        let other = ModelContext(container)
+        let otherHorse = try XCTUnwrap(other.fetch(FetchDescriptor<Horse>()).first)
+        let otherClient = try XCTUnwrap(other.fetch(FetchDescriptor<Client>()).first)
+        other.delete(otherHorse)
+        other.delete(otherClient)
+        try other.save()
+
+        XCTAssertTrue(RecordRemoval.delete(horse, in: main))
+        XCTAssertTrue(RecordRemoval.delete(client, in: main))
+        XCTAssertFalse(main.hasChanges)
+    }
+
     @MainActor
     func test_documentsDescriptor_filtersByOwnerAndSortsNewestFirst() throws {
         let main = container.mainContext
@@ -666,6 +730,27 @@ final class RecordRemovalTests: XCTestCase {
 
         XCTAssertTrue(context.isDeletedRecord(horseID, as: Horse.self))
         XCTAssertTrue(context.isDeletedRecord(productID, as: FeedProduct.self))
+    }
+
+    /// #304: weight logging and document imports rely on this right after a horse or
+    /// client is removed, while an open screen still holds the loaded model.
+    func test_isDeletedRecord_detectsRemovalOfAnAlreadyLoadedHorseAndClient() throws {
+        let horse = Horse(name: "Comet")
+        let client = Client(firstName: "Jane", lastName: "Doe")
+        context.insert(horse)
+        context.insert(client)
+        try context.save()
+        let horseID = horse.persistentModelID
+        let clientID = client.persistentModelID
+        XCTAssertFalse(context.isDeletedRecord(horseID, as: Horse.self))
+        XCTAssertFalse(context.isDeletedRecord(clientID, as: Client.self))
+
+        withExtendedLifetime((horse, client)) {
+            XCTAssertTrue(RecordRemoval.delete(horse, in: context))
+            XCTAssertTrue(RecordRemoval.delete(client, in: context))
+            XCTAssertTrue(context.isDeletedRecord(horseID, as: Horse.self))
+            XCTAssertTrue(context.isDeletedRecord(clientID, as: Client.self))
+        }
     }
 
     func test_fetchExistingModel_rechecksTheStoreForARegisteredRecord() throws {

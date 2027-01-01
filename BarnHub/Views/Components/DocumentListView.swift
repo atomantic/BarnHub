@@ -290,7 +290,10 @@ struct DocumentListView<Owner: DocumentOwner>: View {
     }
 
     private func addDocument(title: String, type: DocumentType, data: Data) {
-        guard let owner else { return }
+        guard !modelContext.isDeletedRecord(ownerID, as: Owner.self), let owner else {
+            toast.show(appLocalized("This item was deleted", comment: "Toast when saving a record that was deleted elsewhere"), isError: true)
+            return
+        }
         guard modelContext.prepareForEdit(reportingTo: toast) else { return }
         modelContext.insert(owner.makeDocument(title: title, type: type, data: data))
         guard modelContext.saveEdit(reportingTo: toast) else { return }
