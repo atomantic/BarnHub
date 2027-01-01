@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements
+
+- The Resume Replacement and OK buttons shown after a restore or data deletion use the darker `barnGreenFill` green, so their white text meets WCAG AA contrast in Dark Mode (#301).
+
 ## 1.8.0
 
 ### Documentation

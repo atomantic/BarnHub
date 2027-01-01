@@ -547,6 +547,7 @@ struct DataOperationStatusView: View {
                         jobs.startReplacement(context: context, notifications: notificationService)
                     }
                         .buttonStyle(.borderedProminent)
+                        .tint(.barnGreenFill)
                 }
                 Button("Discard Pending Backup", role: .destructive) { confirmingDiscard = true }
                     .buttonStyle(.bordered)
@@ -569,7 +570,9 @@ struct DataOperationStatusView: View {
                     Text("Restore Didn't Finish").font(.headline)
                     Text(failure)
                 }
-                Button("OK") { jobs.dismissBulkResult() }.buttonStyle(.borderedProminent)
+                Button("OK") { jobs.dismissBulkResult() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.barnGreenFill)
             }
         }
         .multilineTextAlignment(.center)
