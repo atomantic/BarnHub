@@ -455,6 +455,70 @@ final class RecordRemovalTests: XCTestCase {
         XCTAssertFalse(main.hasChanges)
     }
 
+    /// #303: `RecordRemoval.delete(_:in:)` deletes in an isolated writer, so the
+    /// caller's `mainContext` must drop the deleted horse from already-loaded client lists.
+    @MainActor
+    func test_deleteHorse_refreshesLoadedClientRelationshipOnMainContext() throws {
+        let main = container.mainContext
+        let client = Client(firstName: "Anna", lastName: "Smith")
+        let removed = Horse(name: "Blaze")
+        let kept = Horse(name: "Daisy")
+        main.insert(client)
+        main.insert(removed)
+        main.insert(kept)
+        client.horses = [removed, kept]
+        try main.save()
+
+        XCTAssertEqual(client.horses?.count, 2)
+
+        XCTAssertTrue(RecordRemoval.delete(removed, in: main))
+        XCTAssertEqual(client.horses?.map(\.name), ["Daisy"])
+        XCTAssertFalse(main.hasChanges)
+    }
+
+    /// #303: deleting a client must drop it from already-loaded horse client lists.
+    @MainActor
+    func test_deleteClient_refreshesLoadedHorseRelationshipOnMainContext() throws {
+        let main = container.mainContext
+        let horse = Horse(name: "Blaze")
+        let removed = Client(firstName: "Anna", lastName: "Smith")
+        let kept = Client(firstName: "Ben", lastName: "Jones")
+        main.insert(horse)
+        main.insert(removed)
+        main.insert(kept)
+        horse.clients = [removed, kept]
+        try main.save()
+
+        XCTAssertEqual(horse.clients?.count, 2)
+
+        XCTAssertTrue(RecordRemoval.delete(removed, in: main))
+        XCTAssertEqual(horse.clients?.map(\.firstName), ["Ben"])
+        XCTAssertFalse(main.hasChanges)
+    }
+
+    /// #303: a record already deleted through another context must not crash the
+    /// removal; it reports success because the record is gone.
+    @MainActor
+    func test_deleteAlreadyDeletedRecord_fromAnotherContext_returnsTrue() throws {
+        let main = container.mainContext
+        let horse = Horse(name: "Blaze")
+        let client = Client(firstName: "Anna", lastName: "Smith")
+        main.insert(horse)
+        main.insert(client)
+        try main.save()
+
+        let other = ModelContext(container)
+        let otherHorse = try XCTUnwrap(other.fetch(FetchDescriptor<Horse>()).first)
+        let otherClient = try XCTUnwrap(other.fetch(FetchDescriptor<Client>()).first)
+        other.delete(otherHorse)
+        other.delete(otherClient)
+        try other.save()
+
+        XCTAssertTrue(RecordRemoval.delete(horse, in: main))
+        XCTAssertTrue(RecordRemoval.delete(client, in: main))
+        XCTAssertFalse(main.hasChanges)
+    }
+
     @MainActor
     func test_documentsDescriptor_filtersByOwnerAndSortsNewestFirst() throws {
         let main = container.mainContext

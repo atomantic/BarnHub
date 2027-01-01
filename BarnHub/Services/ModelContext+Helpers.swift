@@ -37,7 +37,7 @@ extension ModelContext {
         return deleted
     }
 
-    private struct AffectedParentIDs {
+    fileprivate struct AffectedParentIDs {
         var horses = Set<PersistentIdentifier>()
         var clients = Set<PersistentIdentifier>()
         var feedProducts = Set<PersistentIdentifier>()
@@ -96,7 +96,7 @@ extension ModelContext {
 
     /// Refreshes affected parent records in `self` after an isolated-writer delete
     /// so cached relationship arrays drop deleted children immediately (#291).
-    private func refreshParents(_ parents: AffectedParentIDs) {
+    fileprivate func refreshParents(_ parents: AffectedParentIDs) {
         guard !parents.isEmpty, !hasChanges else { return }
         refreshExisting(Horse.self, ids: Array(parents.horses))
         refreshExisting(Client.self, ids: Array(parents.clients))
@@ -436,8 +436,11 @@ extension RecordRemoval {
     /// so income stays in Reports.
     @discardableResult
     static func delete(_ client: Client, in context: ModelContext) -> Bool {
-        context.withRemovalWriter { writer in
+        var parents = ModelContext.AffectedParentIDs(for: [])
+        let deleted = context.withRemovalWriter { writer in
             guard let client = try writer.storedModel(matching: client) else { return }
+            // Read parents from the writer's copy: the caller's model may already be deleted elsewhere.
+            parents = .init(for: [client])
             for transaction in client.transactions ?? [] { transaction.client = nil }
             for lesson in client.lessons ?? [] { lesson.client = nil }
             client.transactions = []
@@ -446,6 +449,10 @@ extension RecordRemoval {
             for document in client.documents ?? [] { writer.delete(document) }
             writer.delete(client)
         }
+        if deleted {
+            context.refreshParents(parents)
+        }
+        return deleted
     }
 
     /// Hides the horse from the list; all of its records stay.
@@ -468,13 +475,17 @@ extension RecordRemoval {
     /// without a horse.
     @discardableResult
     static func delete(_ horse: Horse, in context: ModelContext) -> Bool {
+        var parents = ModelContext.AffectedParentIDs(for: [])
         let deleted = context.withRemovalWriter { writer in
             guard let horse = try writer.storedModel(matching: horse) else { return }
+            // Read parents from the writer's copy: the caller's model may already be deleted elsewhere.
+            parents = .init(for: [horse])
             for lesson in horse.lessons ?? [] { lesson.horse = nil }
             horse.lessons = []
             writer.delete(horse)
         }
         if deleted {
+            context.refreshParents(parents)
             PhotoDecodeCache.shared.removeAll()
         }
         return deleted
