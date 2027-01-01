@@ -668,6 +668,26 @@ final class RecordRemovalTests: XCTestCase {
         XCTAssertTrue(context.isDeletedRecord(productID, as: FeedProduct.self))
     }
 
+    func test_isDeletedRecord_detectsRemovalOfAnAlreadyLoadedHorseAndClientViaHelper() throws {
+        let horse = Horse(name: "Comet")
+        let client = Client(firstName: "Jane", lastName: "Doe")
+        context.insert(horse)
+        context.insert(client)
+        try context.save()
+        let horseID = horse.persistentModelID
+        let clientID = client.persistentModelID
+        XCTAssertFalse(context.isDeletedRecord(horseID, as: Horse.self))
+        XCTAssertFalse(context.isDeletedRecord(clientID, as: Client.self))
+
+        try withExtendedLifetime((horse, client)) {
+            XCTAssertTrue(RecordRemoval.delete(horse, in: context))
+            XCTAssertTrue(RecordRemoval.delete(client, in: context))
+            try context.save()
+            XCTAssertTrue(context.isDeletedRecord(horseID, as: Horse.self))
+            XCTAssertTrue(context.isDeletedRecord(clientID, as: Client.self))
+        }
+    }
+
     func test_fetchExistingModel_rechecksTheStoreForARegisteredRecord() throws {
         let note = BarnNote(content: "Fence")
         context.insert(note)
